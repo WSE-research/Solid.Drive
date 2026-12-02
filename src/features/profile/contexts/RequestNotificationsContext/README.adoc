@@ -34,6 +34,8 @@ spawns a hidden `RequestToastFirer` which resolves the sender's
 profile before showing the toast (falls back to a WebID-derived name
 after `REQUEST_TOAST_PROFILE_RESOLVE_TIMEOUT_MS`).
 
+Each `RequestToastFirer` sits in an link:../../../../shared/components/ErrorBoundary/[ErrorBoundary] of its own. The firer is rendered next to the whole app, so a request whose toast cannot be built loses its toast and nothing else.
+
 == Navigation
 
 .Parent

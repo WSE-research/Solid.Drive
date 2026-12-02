@@ -200,4 +200,17 @@ describe('RequestCard', () => {
     const time = screen.getByText((_, el) => el?.tagName === 'TIME');
     expect(time.getAttribute('datetime')).toBe(baseRequest.timestamp);
   });
+
+  it('renders a request whose target is not valid percent-encoding', () => {
+    const request: AccessRequest = {
+      ...baseRequest,
+      requestType: 'file',
+      accessTo: 'https://owner.example/my-solid-app/100%/',
+    };
+
+    render(<RequestCard request={request} busy={false} onApprove={onApprove} onDeny={onDeny} />);
+
+    expect(screen.getByText('requests file 100%')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+  });
 });

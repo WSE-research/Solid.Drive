@@ -14,6 +14,7 @@ Mark seen:: Every request rendered while the panel is open is marked seen via th
 Approve (catalog):: Creates a per-viewer shared catalog, grants read access to it. Deletes the inbox message on success.
 Approve (file):: Grants the requester read access to the specific file container. Deletes the inbox message on success.
 Approve (type):: Reads the catalog, walks every entry whose `conformsTo` matches the requested class, and grants read on each container. Tolerates per-entry failures; only fails when every matching container is unreachable.
+Unreadable request:: Every row sits in an link:../../../../shared/components/ErrorBoundary/[ErrorBoundary]. A row that fails to render is replaced by a notice with Deny, and the other rows stay.
 Discovery access:: Every approve path also calls `ensureDiscoveryAccess` so the requester gains read on the main catalog and list-only on the app container.
 Deny:: Sends a rejection notification to the requester's inbox, then deletes the message.
 Duplicate sweep:: Approve/deny remove every duplicate inbox message for the same `(requesterWebId, requestType, accessTo, forClass)` tuple — the user only sees and acts on one row even when the sender retried.

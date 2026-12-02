@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { AccessRequest } from '@/infrastructure/inbox/inboxAccess';
 import { RequestsPanel } from '../RequestsPanel-file/RequestsPanel';
@@ -50,9 +50,15 @@ let mockSubjectValue: Record<string, unknown> | null = {
   img: { '@id': 'https://req.example/avatar.png' },
 };
 
+// WebID of a requester whose row throws while rendering.
+const BROKEN_REQUESTER = 'https://broken.example/card#me';
+
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({ isLoading: () => mockResourceLoading }),
-  useSubject: () => mockSubjectValue,
+  useSubject: (_shape: unknown, webId: string) => {
+    if (webId === BROKEN_REQUESTER) throw new Error('profile cannot be rendered');
+    return mockSubjectValue;
+  },
 }));
 
 vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
@@ -373,5 +379,65 @@ describe('RequestsPanel', () => {
     expect(items).toHaveLength(2);
     expect(items[0].getAttribute('data-highlighted')).toBeNull();
     expect(items[1].getAttribute('data-highlighted')).toBe('true');
+  });
+
+  it('renders a request whose target is not valid percent-encoding', () => {
+    hookReturnValue = {
+      ...hookReturnValue,
+      requests: [
+        { messageUri: 'msg2', requesterWebId: 'https://req.example/card#me', accessTo: 'https://owner.example/my-solid-app/100%/', requestType: 'file', timestamp: '' },
+      ],
+    };
+    render(<RequestsPanel />);
+    fireEvent.click(screen.getByText('requestsPanel.heading'));
+    expect(screen.getByText('requestsPanel.requestsFileAccess:100%')).toBeInTheDocument();
+    expect(screen.getByText('requestsPanel.deny')).toBeInTheDocument();
+  });
+
+  describe('when one request cannot be rendered', () => {
+    const fine: AccessRequest = { messageUri: 'msg-fine', requesterWebId: 'https://req.example/card#me', accessTo: '', requestType: 'catalog', timestamp: '' };
+    const broken: AccessRequest = { messageUri: 'msg-broken', requesterWebId: BROKEN_REQUESTER, accessTo: '', requestType: 'catalog', timestamp: '' };
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      hookReturnValue = { ...hookReturnValue, requests: [fine, broken] };
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('keeps the panel and the other requests on screen', () => {
+      render(<RequestsPanel />);
+      fireEvent.click(screen.getByText('requestsPanel.heading'));
+
+      expect(document.querySelectorAll('requests-panel-item')).toHaveLength(2);
+      expect(screen.getByText('requestsPanel.approve')).toBeInTheDocument();
+      expect(screen.getByText('requestsPanel.refresh')).toBeInTheDocument();
+      expect(screen.getByText('requestsPanel.unreadableRequest')).toBeInTheDocument();
+    });
+
+    it('still lets the broken request be denied, and offers no Approve for it', async () => {
+      render(<RequestsPanel />);
+      fireEvent.click(screen.getByText('requestsPanel.heading'));
+
+      const brokenItem = document.querySelector('requests-panel-item[data-unreadable="true"]') as HTMLElement;
+      expect(brokenItem.querySelector('.btn--primary')).toBeNull();
+      await act(async () => {
+        fireEvent.click(brokenItem.querySelector('.btn--delete') as HTMLElement);
+      });
+
+      expect(mockDeny).toHaveBeenCalledWith(broken);
+      expect(mockApprove).not.toHaveBeenCalled();
+    });
+
+    it('disables Deny on the broken request while it is being processed', () => {
+      hookReturnValue = { ...hookReturnValue, busyMessageUri: broken.messageUri };
+      render(<RequestsPanel />);
+      fireEvent.click(screen.getByText('requestsPanel.heading'));
+
+      const brokenItem = document.querySelector('requests-panel-item[data-unreadable="true"]') as HTMLElement;
+      expect(brokenItem.querySelector('.btn--delete')).toBeDisabled();
+    });
   });
 });

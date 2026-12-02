@@ -33,6 +33,14 @@ describe("getResourceLabel", () => {
   it("returns the host when only an origin is provided", () => {
     expect(getResourceLabel("https://pod.example")).toBe("pod.example");
   });
+
+  it.each([
+    ["a stray percent sign", "https://pod.example/my-solid-app/100%/", "100%"],
+    ["an incomplete escape", "https://pod.example/files/a%2", "a%2"],
+    ["an escape that is not UTF-8", "https://pod.example/files/%E0%A4%A", "%E0%A4%A"],
+  ])("returns the segment as it is when it has %s", (_label, accessTo, expected) => {
+    expect(getResourceLabel(accessTo)).toBe(expected);
+  });
 });
 
 describe("getTypeLabel", () => {

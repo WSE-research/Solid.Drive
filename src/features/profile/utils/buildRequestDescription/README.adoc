@@ -9,7 +9,7 @@ dropdown, toast, OneDrive card, classic panel — reads the same sentence.
 
 `buildRequestDescription(request, translate)`:: Returns the translated
 description.
-`getResourceLabel(accessTo)`:: Final path segment of a container URI.
+`getResourceLabel(accessTo)`:: Final path segment of a container URI, percent-decoded. A segment that is not valid percent-encoding is returned as it is; the value comes from somebody else's message and must not make the caller throw.
 `getTypeLabel(forClass)`:: Human-readable label for a schema.org class.
 
 == Navigation

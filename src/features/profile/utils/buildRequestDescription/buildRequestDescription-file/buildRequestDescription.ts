@@ -19,11 +19,19 @@ const REQUEST_DEFAULT_KEY = "requestsPanel.requestsAccess";
 
 /**
  * Final path segment of a container or resource URI, percent-decoded.
+ * The value comes from somebody else's message, so a segment that is not
+ * valid percent-encoding is returned as it is instead of throwing.
  *
  * @public
  */
-export const getResourceLabel = (accessTo: string): string =>
-  decodeURIComponent(accessTo.replace(/\/$/, "").split("/").pop() ?? accessTo);
+export const getResourceLabel = (accessTo: string): string => {
+  const tail = accessTo.replace(/\/$/, "").split("/").pop() ?? accessTo;
+  try {
+    return decodeURIComponent(tail);
+  } catch {
+    return tail;
+  }
+};
 
 /**
  * Human-readable label for the schema.org class behind a type request.

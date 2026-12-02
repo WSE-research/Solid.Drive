@@ -71,12 +71,15 @@
 :root[data-theme="light"] .new-folder-input__error,
 :root[data-theme="light"] .odl-dialog__error,
 :root[data-theme="light"] .odl-requests-list__error,
+:root[data-theme="light"] .odl-request-card__invalid,
 :root[data-theme="dropbox"] .new-folder-input__error,
 :root[data-theme="gdrive"] .new-folder-input__error,
 :root[data-theme="dropbox"] .odl-dialog__error,
 :root[data-theme="gdrive"] .odl-dialog__error,
 :root[data-theme="dropbox"] .odl-requests-list__error,
-:root[data-theme="gdrive"] .odl-requests-list__error {
+:root[data-theme="gdrive"] .odl-requests-list__error,
+:root[data-theme="dropbox"] .odl-request-card__invalid,
+:root[data-theme="gdrive"] .odl-request-card__invalid {
   color: #a4262c;
 }
 :root[data-theme="light"] .odl-people-row__action--remove:hover:not(:disabled),

@@ -23,6 +23,7 @@ import {
   type InboxSubscriptionHandle,
 } from '@/infrastructure/inbox/inboxSubscription';
 import type { AccessRequest } from '@/infrastructure/inbox/inboxAccess';
+import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import {
   RequestNotificationsContext,
   type RequestNotificationsContextValue,
@@ -188,11 +189,11 @@ export const RequestNotificationsProvider: FunctionComponent<
     <RequestNotificationsContext.Provider value={value}>
       {children}
       {pendingToasts.map((request) => (
-        <RequestToastFirer
-          key={request.messageUri}
-          request={request}
-          onFired={removePending}
-        />
+        // The firer sits next to the whole app. A request whose toast
+        // cannot be built loses its toast, nothing else.
+        <ErrorBoundary key={request.messageUri} fallback={null}>
+          <RequestToastFirer request={request} onFired={removePending} />
+        </ErrorBoundary>
       ))}
     </RequestNotificationsContext.Provider>
   );
