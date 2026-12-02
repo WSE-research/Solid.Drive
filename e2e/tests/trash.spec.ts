@@ -246,19 +246,32 @@ test("Restore returns the file to My Files, removes it from the Recycle bin, and
  * and returns a fresh browser context sitting on the Recycle bin with the
  * trashed item's Restore button ready to click. The shared setup for every
  * restore-conflict test below.
+ *
+ * @param shareWithWebId When given, the file is shared with this contact
+ * before it is deleted, so the trash entry carries an access-rule snapshot.
  */
 async function setUpRestoreConflict(
   browser: import("@playwright/test").Browser,
   peach: import("../helpers/fixtures").UserFixture,
-): Promise<{ page: import("@playwright/test").Page; close: () => Promise<void>; trashRow: import("@playwright/test").Locator }> {
+  shareWithWebId?: string,
+): Promise<{
+  page: import("@playwright/test").Page;
+  close: () => Promise<void>;
+  trashRow: import("@playwright/test").Locator;
+  /** The file as it was before it was deleted. */
+  trashed: import("../helpers/seed").SeededFile;
+}> {
   const fileName = `holiday-${Date.now()}.png`;
-  await seedFile({
+  const trashed = await seedFile({
     authedFetch: peach.authedFetch,
     pod: peach.pod,
     fileName,
     title: "Holiday Snapshot",
     ...SEEDED_FILE,
   });
+  if (shareWithWebId) {
+    await shareFileWith(peach.authedFetch, peach.pod, shareWithWebId, trashed.containerUri);
+  }
 
   const started = await freshLogin(browser, peach);
   await openMyFiles(started.page);
@@ -289,7 +302,7 @@ async function setUpRestoreConflict(
   await expect(dialog).toBeVisible({ timeout: UI_TIMEOUTS.medium });
   await expect(dialog).toContainText('"Holiday Snapshot" already exists');
 
-  return { page, close, trashRow };
+  return { page, close, trashRow, trashed };
 }
 
 test("Restore conflict: cancelling leaves both the trashed and the current version untouched", async ({ browser, peach }) => {
@@ -332,6 +345,34 @@ test("Restore conflict: keep both restores the trashed file alongside the curren
   await shot(after.page, "restore conflict kept both");
 
   await after.close();
+});
+
+test("Restore conflict: keep both of a shared file leaves the owner in control of the restored copy, and the contact can still read it", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.long);
+
+  const { page, close, trashRow, trashed } = await setUpRestoreConflict(browser, peach, parni.pod.webId);
+
+  await page.locator(".odl-dialog--restore-conflict").getByRole("button", { name: "Keep both" }).click();
+  await expect(trashRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+  // The last toast is the success message: no warning that sharing was not restored follows it.
+  await expect(page.locator(".toast").last()).toContainText("Holiday Snapshot");
+  await shot(page, "shared file restored next to the current one");
+  await close();
+
+  // The restored copy has a new URL, and its saved access rule was written
+  // for the old one. Restored unchanged, nothing in the rule would apply
+  // to the copy, and the server would refuse everyone, the owner included.
+  const restoredContainerUri = `${trashed.containerUri.replace(/\/$/, "")}%20(restored)/`;
+  const restoredBinaryUri = `${restoredContainerUri}${trashed.binaryUri.slice(trashed.containerUri.length)}`;
+  expect((await peach.authedFetch(restoredBinaryUri)).status).toBe(200);
+  const restoredAcl = await peach.authedFetch(`${restoredContainerUri}.acl`);
+  expect(restoredAcl.status).toBe(200);
+  const restoredAclBody = await restoredAcl.text();
+  expect(restoredAclBody).toContain(`<${restoredContainerUri}>`);
+  expect(restoredAclBody).not.toContain(`<${trashed.containerUri}>`);
+  expect((await parni.authedFetch(restoredBinaryUri)).status).toBe(200);
+  // The owner can also remove it again.
+  expect((await peach.authedFetch(restoredBinaryUri, { method: "DELETE" })).ok).toBe(true);
 });
 
 test("Restore conflict: replace moves the current file to the Recycle bin and restores the trashed one in its place", async ({ browser, peach }) => {

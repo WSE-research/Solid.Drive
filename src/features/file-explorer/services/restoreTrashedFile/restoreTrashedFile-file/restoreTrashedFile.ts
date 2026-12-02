@@ -70,7 +70,7 @@ export interface RestoreTrashedFileArgs {
   storageRootUri: string;
   // Catalog entry for the trashed item.
   entry: SharedEntry;
-  // WebID of the user who originally owned the trashed item.
+  // WebID of the signed-in user: the publisher of the restored catalog row, and the agent who must keep control when the saved ACL is restored.
   ownerWebId: string;
   /** Authenticated Solid fetch. */
   fetch: FetchFn;
@@ -288,7 +288,16 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
     if (tombstone.hasAclSnapshot) {
       try {
-        aclRestored = await restoreAclFromSnapshot(getAclSnapshotUri(trashItemContainerUri), targetContainerUri, fetch);
+        // False when the rule was skipped because it would leave the
+        // owner without control over the target; the file then keeps the
+        // access it inherits.
+        aclRestored = await restoreAclFromSnapshot({
+          snapshotUri: getAclSnapshotUri(trashItemContainerUri),
+          originalResourceUri: tombstone.originalContainerUri,
+          targetResourceUri: targetContainerUri,
+          ownerWebId,
+          fetch,
+        });
       } catch {
         // Best-effort: the file is back even if its sharing grants are not.
         aclRestored = false;

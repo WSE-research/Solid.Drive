@@ -18,9 +18,10 @@ Shares its building blocks with the rest of the trash system instead of reimplem
 
 == Notes
 
-* An owner is only needed to replace a conflicting folder, since that move has to be attributed to someone; every other path still gets each entry's publisher from the snapshot itself.
+* The signed-in user's WebID (`ownerWebId`) is needed in two places: to replace a conflicting folder, since that move has to be attributed to someone, and to restore the saved ACL, which is only written if it leaves that user in control. Every other path still gets each entry's publisher from the snapshot itself.
 * A conflict's trashed-side date has to be passed in, since it isn't stored on the tombstone; `useTrashEntries` supplies it from the trash catalog's own row for the folder.
 * Only the root folder's ACL is restorable. Descendant ACLs were never captured.
+* The saved ACL is written unchanged to the original location. After "keep both" it is rewritten to name the new folder, and in both cases it is only written if it gives the signed-in user `acl:Control` over the target folder; otherwise the folder is restored under the access it inherits and the result carries `aclRestored: false`. See link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot].
 
 == Navigation
 

@@ -34,7 +34,7 @@ export interface RestoreTrashedFolderArgs {
   trashItemContainerUri: string;
   // Pod storage root containing the trash catalog.
   storageRootUri: string;
-  // WebID of the current user, needed only to move a conflicting folder to the Recycle Bin when resolution is "replace".
+  // WebID of the current user. Needed to move a conflicting folder to the Recycle Bin when resolution is "replace", and to restore the saved ACL, which is only written if it leaves this user in control of the folder.
   ownerWebId?: string;
   /** Authenticated Solid fetch. */
   fetch: FetchFn;
@@ -199,7 +199,16 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     if (tombstone.hasAclSnapshot) {
       try {
-        aclRestored = await restoreAclFromSnapshot(getAclSnapshotUri(trashItemContainerUri), targetContainerUri, fetch);
+        // False when the rule was skipped because it would leave the
+        // owner without control over the target; the folder then keeps
+        // the access it inherits.
+        aclRestored = await restoreAclFromSnapshot({
+          snapshotUri: getAclSnapshotUri(trashItemContainerUri),
+          originalResourceUri: originalContainerUri,
+          targetResourceUri: targetContainerUri,
+          ownerWebId,
+          fetch,
+        });
       } catch {
         // Best-effort: the folder is back even if its sharing grants are not.
         aclRestored = false;

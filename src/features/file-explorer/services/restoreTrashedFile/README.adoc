@@ -10,13 +10,15 @@ If it's occupied and no resolution was given, nothing is written; the result nam
 
 Once the location is settled, it ensures the target container exists, copies the payload back under its original filename (from the tombstone) and a fresh `index.ttl`, and restores the ACL snapshot if the tombstone says one was captured. ACL restore is best-effort: a failure there still returns success, just with `aclRestored: false`.
 
+The saved rule is written unchanged when the file returns to its original location. After "keep both" the file has a new URL, so `restoreAclFromSnapshot` rewrites `acl:accessTo` and `acl:default` from the original container to the new one; written unchanged, nothing in the rule would apply to the restored copy and nobody, the owner included, could reach it. In both cases the rule is only written if it gives the signed-in user `acl:Control` over the target container. A rule that does not (for example a snapshot that another client took from the file instead of its container) is skipped: the file is restored under the access it inherits, the result carries `aclRestored: false`, and the Recycle bin tells the user that sharing was not restored.
+
 The catalog row is appended using the catalog and instance URIs stored on the tombstone, never recomputed, so it lands exactly where it was removed from. The trash copy is then removed via the same `deleteResource` used elsewhere; that's also best-effort, since a stale trash row is harmless once the restore itself has succeeded. Finally, `useCatalogVersion` and `useAclVersion` are notified for the original location.
 
 Any failure while writing to the original location rolls back what was written and returns `{ ok: false, reason: 'failed', detail }`, leaving the trash copy untouched so the user can retry. If that failure comes after a "replace" already moved the file that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the file is safe in the Recycle Bin but not where the person last saw it.
 
 == Reuse
 
-No new delete, catalog, or ACL-restore logic here: `appendToCatalog`, `deleteResource`, and `restoreAclFromSnapshot` are all reused unmodified. Replacing a conflicting file reuses `softDeleteFile` too, so it ends up in the Recycle Bin exactly the way any other delete would.
+No new delete, catalog, or ACL-restore logic here: `appendToCatalog`, `deleteResource`, and `restoreAclFromSnapshot` (link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]) are all reused. Replacing a conflicting file reuses `softDeleteFile` too, so it ends up in the Recycle Bin exactly the way any other delete would.
 
 Permanent delete from trash isn't a service of its own, on purpose: `useTrashEntries` and `TrashView` just call `deleteResource({ containerUri: trashItemContainerUri, catalogUri: trashCatalogUri, metadataUri, fetch })` directly.
 

@@ -132,11 +132,32 @@ describe('restoreTrashedFile', () => {
 
   it('restores the ACL from the snapshot when the tombstone says one was captured', async () => {
     await restoreTrashedFile(restoreArgs());
-    expect(mockRestoreAclFromSnapshot).toHaveBeenCalledWith(
-      `${trashItemContainerUri}acl-snapshot.ttl`,
-      originalContainerUri,
-      expect.any(Function),
-    );
+    expect(mockRestoreAclFromSnapshot).toHaveBeenCalledWith({
+      snapshotUri: `${trashItemContainerUri}acl-snapshot.ttl`,
+      originalResourceUri: originalContainerUri,
+      targetResourceUri: originalContainerUri,
+      ownerWebId,
+      fetch: expect.any(Function),
+    });
+  });
+
+  it('keepBoth: restores the ACL to the new location and names the original one, so the rule can be rewritten', async () => {
+    const fetchFn = makeFetch({ [`HEAD ${originalContainerUri}photo.jpg`]: okResponse('', 'image/jpeg') });
+    await restoreTrashedFile(restoreArgs({ fetch: fetchFn, resolution: 'keepBoth' }));
+    expect(mockRestoreAclFromSnapshot).toHaveBeenCalledWith({
+      snapshotUri: `${trashItemContainerUri}acl-snapshot.ttl`,
+      originalResourceUri: originalContainerUri,
+      targetResourceUri: 'https://pod.example/my-solid-app/photo-2024%20(restored)/',
+      ownerWebId,
+      fetch: expect.any(Function),
+    });
+  });
+
+  it('reports aclRestored: false, and still restores the file, when the saved rule was skipped', async () => {
+    mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
+    const result = await restoreTrashedFile(restoreArgs());
+    expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
+    expect(mockAppendToCatalog).toHaveBeenCalledTimes(1);
   });
 
   it('skips ACL restore and reports aclRestored: false when the tombstone says none was captured', async () => {

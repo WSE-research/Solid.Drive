@@ -14,7 +14,7 @@ A folder row also gets its contents read alongside its tombstone, into `contents
 
 Rows whose tombstone has passed `expiresAt` are purged before they're ever exposed to the caller. Expiry is lazy and client-triggered: there's no server-side scheduler in a client-only app, so a stale row only gets cleaned up the next time someone opens the Recycle bin. A whole batch of expired rows fires `notifyCatalogChanged` once, not once per row.
 
-`restore(item)` delegates to `restoreTrashedFile` for a file and `restoreTrashedFolder` for a folder. `restoreTrashedFolder` needs no `ownerWebId`, so it's called without checking who's logged in. `purge(item)` skips a dedicated service and calls `deleteResource` directly, uniformly for both kinds: permanently deleting a trashed item is just `deleteResource({ containerUri: item.containerUri, catalogUri: <trash catalog>, metadataUri: item.entry.metadataUri, fetch })`, which recursively wipes a folder's whole trash payload the same way it wipes a single file's.
+`restore(item)` delegates to `restoreTrashedFile` for a file and `restoreTrashedFolder` for a folder. `restoreTrashedFolder` is called without checking who's logged in; it gets the session's WebID when there is one, which it needs to replace a conflicting folder and to restore a saved ACL. `purge(item)` skips a dedicated service and calls `deleteResource` directly, uniformly for both kinds: permanently deleting a trashed item is just `deleteResource({ containerUri: item.containerUri, catalogUri: <trash catalog>, metadataUri: item.entry.metadataUri, fetch })`, which recursively wipes a folder's whole trash payload the same way it wipes a single file's.
 
 == Returns
 
