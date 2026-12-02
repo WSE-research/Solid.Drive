@@ -4,7 +4,7 @@ Reverses a soft delete: reads the tombstone, copies the payload, `index.ttl`, an
 
 == Sequence
 
-Reads the tombstone first. If it's missing, nothing is written and the result is `{ ok: false, reason: 'missing-tombstone' }`. Then checks the original location isn't already occupied, via a `HEAD` on `index.ttl` rather than the container (pods keep empty containers around, so a container `HEAD` would false-positive).
+Reads the tombstone first. If it's missing, nothing is written and the result is `{ ok: false, reason: 'missing-tombstone' }`. Then checks the original location isn't already occupied, via a `HEAD` on `index.ttl` and on the binary rather than the container (pods keep empty containers around, so a container `HEAD` would false-positive). Only "not found" (404 or 410) means free. Any other failed answer (401, 403, 5xx) leaves the state unknown, and the restore fails before it writes anything, because it would otherwise write over a file that is there and its rollback would delete it. The same holds for every candidate location of "keep both".
 
 If it's occupied and no resolution was given, nothing is written; the result names both versions being compared (whichever is currently there, and the one in the Recycle Bin) so a caller can ask the person which to keep. Given a resolution instead: moving the current one to the Recycle Bin first and then restoring into the now-free spot, or restoring alongside it under the same naming Dropbox uses for a kept duplicate: "(restored)", then "(restored 2)", "(restored 3)", and so on until a free spot turns up.
 

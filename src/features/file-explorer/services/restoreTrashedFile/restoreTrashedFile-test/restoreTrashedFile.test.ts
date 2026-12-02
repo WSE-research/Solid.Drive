@@ -262,6 +262,51 @@ describe('restoreTrashedFile', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['index.ttl', 401, 'Unauthorized'],
+    ['index.ttl', 403, 'Forbidden'],
+    ['index.ttl', 503, 'Service Unavailable'],
+    ['photo.jpg', 403, 'Forbidden'],
+    ['photo.jpg', 500, 'Internal Server Error'],
+  ])('fails before it writes anything when the check of %s answers %i, since only "not found" means free', async (name, status, statusText) => {
+    const fetchFn = makeFetch({ [`HEAD ${originalContainerUri}${name}`]: errorResponse(status, statusText) });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'failed',
+      detail: `Could not check whether ${originalContainerUri}${name} is free: ${status} ${statusText}`,
+    });
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+    expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    // Neither a rollback over the unchecked location nor a cleanup of the trash copy.
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it('treats a location that answers 410 Gone as free', async () => {
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}index.ttl`]: errorResponse(410, 'Gone'),
+      [`HEAD ${originalContainerUri}photo.jpg`]: errorResponse(410, 'Gone'),
+    });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+    expect(result).toMatchObject({ ok: true, restoredContainerUri: originalContainerUri });
+  });
+
+  it('keepBoth: fails before it writes anything when a candidate location cannot be checked', async () => {
+    const candidate = 'https://pod.example/my-solid-app/photo-2024%20(restored)/';
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}photo.jpg`]: okResponse('', 'image/jpeg'),
+      [`HEAD ${candidate}index.ttl`]: errorResponse(503, 'Service Unavailable'),
+    });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn, resolution: 'keepBoth' }));
+
+    expect(result).toEqual({
+      ok: false, reason: 'failed', detail: `Could not check whether ${candidate}index.ttl is free: 503 Service Unavailable`,
+    });
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
   it('describes both versions in the conflict when the location is occupied', async () => {
     const fetchFn = makeFetch({
       [`HEAD ${originalContainerUri}photo.jpg`]: okResponse('', 'image/jpeg'),

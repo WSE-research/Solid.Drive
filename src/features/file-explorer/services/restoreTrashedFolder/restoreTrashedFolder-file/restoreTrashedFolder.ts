@@ -85,11 +85,18 @@ function rollbackRestoredCopy(originalContainerUri: string, catalogUri: string, 
  * folder's container is fully gone once {@link deleteResource} hard-deletes
  * it, so HEAD-ing it directly works here.
  *
+ * Only "not found" (404 or 410) means the location is free. After any
+ * other failure (401, 403, 5xx) it is unknown: the restore would otherwise
+ * write into a folder that is there, and its rollback would then delete it.
+ *
+ * @throws Error when the `HEAD` neither succeeds nor answers "not found".
  * @internal
  */
 async function isContainerOccupied(containerUri: string, fetch: FetchFn): Promise<boolean> {
   const response = await fetch(containerUri, { method: "HEAD", cache: "no-store" });
-  return response.ok;
+  if (response.ok) return true;
+  if (response.status === 404 || response.status === 410) return false;
+  throw new Error(`Could not check whether ${containerUri} is free: ${response.status} ${response.statusText}`);
 }
 
 /**

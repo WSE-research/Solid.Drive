@@ -102,14 +102,37 @@ function rollbackRestoredCopy(originalContainerUri: string, fetch: FetchFn): Pro
 }
 
 /**
+ * Reads whether a resource exists. Only "not found" (404 or 410) means it
+ * does not: after any other failure (401, 403, 5xx) the answer is unknown.
+ *
+ * @throws Error when the `HEAD` neither succeeds nor answers "not found".
+ * @internal
+ */
+async function resourceExists(uri: string, fetch: FetchFn): Promise<boolean> {
+  const response = await fetch(uri, { method: "HEAD", cache: "no-store" });
+  if (response.ok) return true;
+  if (response.status === 404 || response.status === 410) return false;
+  throw new Error(`Could not check whether ${uri} is free: ${response.status} ${response.statusText}`);
+}
+
+/**
+ * Checks whether a file's restore target is taken: its `index.ttl` or its
+ * binary exists.
+ *
+ * @remarks
+ * A location that could not be checked is neither free nor occupied. The
+ * restore would otherwise write over a file that is there, and its
+ * rollback would then delete it.
+ *
+ * @throws Error when either check fails with anything but "not found".
  * @internal
  */
 async function isLocationOccupied(indexUri: string, binaryUri: string, fetch: FetchFn): Promise<boolean> {
-  const [indexOccupancy, binaryOccupancy] = await Promise.all([
-    fetch(indexUri, { method: "HEAD", cache: "no-store" }),
-    fetch(binaryUri, { method: "HEAD", cache: "no-store" }),
+  const [indexExists, binaryExists] = await Promise.all([
+    resourceExists(indexUri, fetch),
+    resourceExists(binaryUri, fetch),
   ]);
-  return indexOccupancy.ok || binaryOccupancy.ok;
+  return indexExists || binaryExists;
 }
 
 /**

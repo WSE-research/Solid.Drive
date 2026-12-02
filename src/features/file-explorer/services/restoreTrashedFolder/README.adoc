@@ -4,7 +4,7 @@ Restores a soft-deleted folder to its original location. The folder equivalent o
 
 == Sequence
 
-Reads the tombstone. Fails with `missing-tombstone` if it's absent or belongs to a file, since that's `restoreTrashedFile`'s job instead. Then checks the original location is free via a `HEAD` on the folder's container: unlike a file restore, this is safe here because `deleteResource` fully removes a folder's container on delete, so a live `HEAD` means something new occupies that path.
+Reads the tombstone. Fails with `missing-tombstone` if it's absent or belongs to a file, since that's `restoreTrashedFile`'s job instead. Then checks the original location is free via a `HEAD` on the folder's container: unlike a file restore, this is safe here because `deleteResource` fully removes a folder's container on delete, so a live `HEAD` means something new occupies that path. Only "not found" (404 or 410) means free. Any other failed answer (401, 403, 5xx) leaves the state unknown, and the restore fails before it writes anything, because it would otherwise write into a folder that is there and its rollback would delete it. The same holds for every candidate location of "keep both".
 
 If it's occupied and no resolution was given, nothing is written; the result names both folders being compared, for a caller to ask the person which to keep. Given a resolution instead: moving the current folder to the Recycle Bin first and restoring into the now-free spot, or restoring alongside it under the same naming Dropbox uses for a kept duplicate ("(restored)", "(restored 2)", and so on), with every descendant's URI in the replayed snapshot rewritten to live under that new location too.
 

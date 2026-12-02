@@ -304,6 +304,12 @@ describe('restoreTrashedFolder', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
+  it('treats a location that answers 410 Gone as free', async () => {
+    const fetchFn = makeFetch({ [`HEAD ${originalContainerUri}`]: errorResponse(410, 'Gone') });
+    const result = await restoreTrashedFolder(restoreArgs({ fetch: fetchFn }));
+    expect(result).toMatchObject({ ok: true, restoredContainerUri: originalContainerUri });
+  });
+
   it('describes the trashed folder\'s own modified time in the conflict, not just the current occupant\'s', async () => {
     const fetchFn = makeFetch({ [`HEAD ${originalContainerUri}`]: okResponse('') });
     const result = await restoreTrashedFolder(restoreArgs({ fetch: fetchFn, trashedModified: '2026-01-05T00:00:00.000Z' }));
