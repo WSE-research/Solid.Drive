@@ -175,6 +175,8 @@ export default defineConfig([
   // hooks below call it through loginWithCheckedProvider, which refuses a
   // provider whose document fails the check. Everything else signs in through
   // them, so a new login button cannot skip the check by accident.
+  // The test workflow does not run lint; there the same is checked on the
+  // source text by tests/integration/sign-in-guard.test.ts.
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: [

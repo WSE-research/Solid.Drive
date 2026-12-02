@@ -10,7 +10,7 @@ If a later version of the library looks the document up at a different address, 
 
 == Who may call the session's login
 
-Only link:../../hooks/useLoginWithFeedback/[useLoginWithFeedback] and link:../../hooks/useAuth/[useAuth], both through this function. A `no-restricted-syntax` rule in `eslint.config.js` rejects, anywhere else in `src/`, `login` and `signUp` taken from `useSolidAuth()` or called on the session, and keeping the whole result of `useSolidAuth()` in one variable.
+Only link:../../hooks/useLoginWithFeedback/[useLoginWithFeedback] and link:../../hooks/useAuth/[useAuth], both through this function. A `no-restricted-syntax` rule in `eslint.config.js` rejects, anywhere else in `src/`, `login` and `signUp` taken from `useSolidAuth()` or called on the session, and keeping the whole result of `useSolidAuth()` in one variable. The test workflow does not run lint, so `tests/integration/sign-in-guard.test.ts` checks the same on the source text there, and also rejects a direct import of the sign-in library.
 
 == Navigation
 
