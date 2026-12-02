@@ -750,6 +750,12 @@ export function parseCatalogRecovering(turtleText: string, baseUri: string): Par
  * one-triple insert is safer than reading, rewriting, and putting back
  * the whole document.
  *
+ * The statement is made about the WebID, in the WebID's own document,
+ * which is where {@link resolveCatalogUri} reads it back. Earlier versions
+ * wrote it about the profile document instead (`<card> dcat:catalog`),
+ * which nothing reads; Pods may still hold that statement, and it is left
+ * alone.
+ *
  * @param catalogUri - URI of the catalog to link
  * @param webId - User's WebID
  * @param fetch - Authenticated fetch function
@@ -763,12 +769,12 @@ export async function linkCatalogToProfile(
 ): Promise<void> {
   const profileDocUri = webId.split("#")[0];
   assertSafeUri(catalogUri);
-  assertSafeUri(profileDocUri);
+  assertSafeUri(webId);
 
   const sparqlUpdate = `PREFIX dcat: <${RDF_NAMESPACES.DCAT}>
 
 INSERT DATA {
-  <${profileDocUri}> dcat:catalog <${catalogUri}> .
+  <${webId}> dcat:catalog <${catalogUri}> .
 }`.trim();
 
   const response = await fetch(profileDocUri, {

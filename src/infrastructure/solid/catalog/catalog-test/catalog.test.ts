@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { DataFactory, Parser as N3Parser, Store as N3Store } from "n3";
 import {
   appendToCatalog,
   appendFolderToCatalog,
@@ -15,6 +16,7 @@ import {
   resolveCatalogUri,
 } from '../catalog-file/catalog';
 import { getFileTypeLabel } from "@/infrastructure/validation/fileTypeRegistry";
+import { readProfileFacts } from "@/infrastructure/solid/profileFacts";
 import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import type { CatalogEntry } from "@/types";
 
@@ -910,6 +912,43 @@ describe("linkCatalogToProfile", () => {
     const body = calls[0].body ?? "";
     expect(body).toContain("dcat:catalog");
     expect(body).toContain("https://pod.example/catalog.ttl");
+  });
+
+  it("states the link about the WebID, the subject resolveCatalogUri reads it back from", async () => {
+    const { fetch, calls } = mockFetch();
+    await linkCatalogToProfile(catalogUri, webId, fetch);
+
+    const body = calls[0].body ?? "";
+    expect(body).toContain(`<${webId}> dcat:catalog <${catalogUri}> .`);
+    expect(body).not.toContain("<https://pod.example/profile/card> dcat:catalog");
+  });
+
+  it("writes a link that reads back as the profile's catalog", async () => {
+    const { fetch, calls } = mockFetch();
+    const linked = "https://pod.example/data/my-catalog.ttl";
+    await linkCatalogToProfile(linked, webId, fetch);
+
+    // Apply the INSERT DATA block to an empty profile document and read it
+    // the way the app does: the WebID's statements in its own document.
+    const inserted = /INSERT DATA \{([\s\S]*)\}/.exec(calls[0].body ?? "")?.[1] ?? "";
+    const profileDocUri = "https://pod.example/profile/card";
+    const store = new N3Store();
+    for (const statement of new N3Parser({ baseIRI: profileDocUri }).parse(
+      `@prefix dcat: <http://www.w3.org/ns/dcat#> .\n${inserted}`,
+    )) {
+      store.addQuad(statement.subject, statement.predicate, statement.object, DataFactory.namedNode(profileDocUri));
+    }
+
+    const facts = readProfileFacts(store, webId);
+    expect(facts?.catalog).toBe(linked);
+    expect(resolveCatalogUri(facts, "https://pod.example/")).toBe(linked);
+  });
+
+  it("throws when the WebID contains a character that would end the IRI", async () => {
+    const { fetch } = mockFetch();
+    await expect(linkCatalogToProfile(catalogUri, "https://pod.example/profile/card#me> <urn:x", fetch))
+      .rejects.toThrow("Unsafe URI");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("INSERT uses INSERT DATA (not DELETE) — a surgical single-triple patch, not a full rewrite", async () => {
