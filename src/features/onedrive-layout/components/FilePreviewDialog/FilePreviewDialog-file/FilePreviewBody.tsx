@@ -12,7 +12,7 @@ import type { LoadState } from './loadState';
 
 /**
  * Props for {@link FilePreviewBody}. The body only cares about the
- * load state and the metadata it needs to forward to the actual
+ * load state and the title it needs to forward to the actual
  * preview element; the dialog above it owns the fetch lifecycle.
  *
  * @public
@@ -20,7 +20,6 @@ import type { LoadState } from './loadState';
 export interface FilePreviewBodyProps {
   load: LoadState;
   title: string;
-  mediaType: string;
 }
 
 /**
@@ -32,7 +31,6 @@ export interface FilePreviewBodyProps {
 export const FilePreviewBody: FunctionComponent<FilePreviewBodyProps> = ({
   load,
   title,
-  mediaType,
 }) => {
   const [translate] = useTranslation();
 
@@ -55,11 +53,24 @@ export const FilePreviewBody: FunctionComponent<FilePreviewBodyProps> = ({
     );
   }
 
+  if (load.kind === 'none') {
+    return (
+      <file-preview-body data-state="unavailable">
+        <span>
+          {translate(
+            'oneDriveLayout.preview.unavailable',
+            'This file type cannot be previewed. Download the file to open it.',
+          )}
+        </span>
+      </file-preview-body>
+    );
+  }
+
   return (
     <file-preview-body>
       <FileMediaPreview
         previewUrl={load.objectUrl}
-        mimeType={mediaType}
+        kind={load.kind}
         name={title}
       />
     </file-preview-body>

@@ -22,12 +22,24 @@ vi.mock('../HasAccessRow', () => ({
 
 let mockPreviewUrl: string | undefined;
 let mockPreviewCalls: Array<string | undefined> = [];
-vi.mock('@/features/file-explorer', () => ({
-  useFilePreview: (uri: string | undefined) => {
-    mockPreviewCalls.push(uri);
-    return { previewUrl: mockPreviewUrl };
-  },
-}));
+let mockPreviewMediaTypes: Array<string | null | undefined> = [];
+// The hook is replaced, its decision is not: the element comes from the
+// real planPreview, as it does in the app.
+vi.mock('@/features/file-explorer', async () => {
+  const { planPreview } = await vi.importActual<
+    typeof import('@/features/file-explorer/services/previewSource')
+  >('@/features/file-explorer/services/previewSource');
+  return {
+    useFilePreview: (uri: string | undefined, mediaType?: string | null) => {
+      mockPreviewCalls.push(uri);
+      mockPreviewMediaTypes.push(mediaType);
+      return {
+        previewUrl: mockPreviewUrl,
+        previewKind: mockPreviewUrl ? planPreview(mediaType).kind : 'none',
+      };
+    },
+  };
+});
 
 let mockResource: unknown = null;
 vi.mock('@ldo/solid-react', () => ({
@@ -302,8 +314,65 @@ describe('DetailPanel', () => {
         onClose={vi.fn()}
       />,
     );
-    expect(container.querySelector('iframe')).not.toBeNull();
+    const iframe = container.querySelector('iframe');
+    expect(iframe?.getAttribute('src')).toBe('blob:preview-pdf');
+    // The browser's PDF viewer does not load in a sandboxed frame.
+    expect(iframe?.hasAttribute('sandbox')).toBe(false);
+    expect(container.querySelector('[data-preview-kind="document"]')).not.toBeNull();
     mockPreviewUrl = undefined;
+  });
+
+  it.each(['text/plain', 'text/markdown', 'text/html', 'text/xml'])(
+    'renders a %s file in a frame that allows neither script nor access to the app',
+    (mediaType) => {
+      mockPreviewUrl = 'blob:preview-text';
+      const { container } = render(
+        <DetailPanel
+          open
+          selected={fileSelected}
+          details={{ ...fileDetails, mediaType, name: 'notes' }}
+          onClose={vi.fn()}
+        />,
+      );
+      const iframe = container.querySelector('iframe');
+      expect(iframe?.getAttribute('src')).toBe('blob:preview-text');
+      expect(iframe?.getAttribute('sandbox')).toBe('');
+      expect(container.querySelector('[data-preview-kind="document"]')).not.toBeNull();
+      mockPreviewUrl = undefined;
+    },
+  );
+
+  it.each(['image/svg+xml', 'application/xhtml+xml', 'application/xml'])(
+    'shows the icon and no frame or image for a %s file',
+    (mediaType) => {
+      mockPreviewUrl = 'blob:preview-scriptable';
+      const { container } = render(
+        <DetailPanel
+          open
+          selected={fileSelected}
+          details={{ ...fileDetails, mediaType, name: 'drawing' }}
+          onClose={vi.fn()}
+        />,
+      );
+      expect(container.querySelector('iframe')).toBeNull();
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.querySelector('[data-preview-kind="icon"]')).not.toBeNull();
+      mockPreviewUrl = undefined;
+    },
+  );
+
+  it('asks the preview hook for a URL typed by the declared media type of the file', () => {
+    mockPreviewUrl = undefined;
+    mockPreviewMediaTypes = [];
+    render(
+      <DetailPanel
+        open
+        selected={fileSelected}
+        details={{ ...fileDetails, mediaType: 'text/plain' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(mockPreviewMediaTypes).toContain('text/plain');
   });
 
   it('renders a <video> preview for video files when a previewUrl is available', () => {

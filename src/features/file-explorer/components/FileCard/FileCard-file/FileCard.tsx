@@ -115,7 +115,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
     return undefined;
   }, [containerResource]);
 
-  const { previewUrl } = useFilePreview(binaryUri);
+  const { previewUrl, previewKind } = useFilePreview(binaryUri, fileMeta?.encodingFormat);
 
   const { runGuardedDelete } = useGuardedSoftDelete();
 
@@ -223,7 +223,6 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
   const infoButtonLabel = showInfo ? translate("fileCard.hideInfo") : translate("fileCard.info");
   const shareButtonLabel = showShare ? translate("fileCard.hideShare") : translate("fileCard.share");
   const sharedIconTitle = translate("fileCard.shared");
-  const mimeType = fileMeta.encodingFormat ?? "";
 
   return (
     <file-card>
@@ -240,7 +239,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
         {previewUrl && (
           <FileMediaPreview
             previewUrl={previewUrl}
-            mimeType={mimeType}
+            kind={previewKind}
             name={fileMeta.name}
           />
         )}

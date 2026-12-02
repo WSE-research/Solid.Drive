@@ -79,6 +79,15 @@
 :root[data-theme="gdrive"] .odl-requests-list__error {
   color: #a4262c;
 }
+/* The text preview is a sandboxed frame that the app cannot style from
+   inside (see .file-card__preview--text in App.css). The browser draws its
+   text in the frame's own color scheme, so on a light surface the frame
+   has to be light as well. */
+:root[data-theme="light"] file-preview-body .file-card__preview--text,
+:root[data-theme="dropbox"] file-preview-body .file-card__preview--text,
+:root[data-theme="gdrive"] file-preview-body .file-card__preview--text {
+  color-scheme: light;
+}
 :root[data-theme="light"] .odl-people-row__action--remove:hover:not(:disabled),
 :root[data-theme="dropbox"] .odl-people-row__action--remove:hover:not(:disabled),
 :root[data-theme="gdrive"] .odl-people-row__action--remove:hover:not(:disabled) {

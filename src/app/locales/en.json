@@ -376,7 +376,8 @@
     },
     "preview": {
       "loading": "Loading preview…",
-      "error": "Could not load preview"
+      "error": "Could not load preview",
+      "unavailable": "This file type cannot be previewed. Download the file to open it."
     },
     "filters": {
       "typeGroup": "File type filter",

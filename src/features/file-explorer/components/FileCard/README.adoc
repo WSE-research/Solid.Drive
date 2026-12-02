@@ -2,6 +2,7 @@
 
 Displays a single uploaded file and its metadata.
 Reads `index.ttl` from the file's container via LDO, resolves the binary resource, and renders a preview depending on MIME type.
+`FileMediaPreview` renders the element that link:../../services/previewSource/[previewSource] chose: text in a frame without script and without access to the app, a PDF in a frame with the browser's PDF viewer, media in `<img>`, `<video>`, or `<audio>`.
 Also resolves the publisher's WebID to a display name.
 
 == Actions
@@ -28,7 +29,7 @@ Pass `readOnly` to hide mutation controls (used by `SharedWithMeSection` for fil
 | Hook | Purpose
 
 | link:../../hooks/useFileSharing/[useFileSharing] | Checks whether the file container has an ACL granting access to others
-| link:../../hooks/useFilePreview/[useFilePreview] | Resolves a blob URL for in-browser preview of the binary
+| link:../../hooks/useFilePreview/[useFilePreview] | Resolves a blob URL for in-browser preview of the binary, and the element it may be shown in
 |===
 
 == See also

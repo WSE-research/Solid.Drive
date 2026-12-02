@@ -10,6 +10,7 @@ link:downloadResource/[downloadResource]:: Fetches a Solid resource through the 
 link:dragAndDrop/[dragAndDrop]:: Helpers around the HTML5 drag and drop API, including folder drop detection.
 link:driveUrl/[driveUrl]:: Encode and decode the `?folder=` URL search param used for deep links and breadcrumbs.
 link:fileFilter/[fileFilter]:: `isVisibleLeaf(entry)`. Filters out system files and per contact shared catalogs.
+link:previewSource/[previewSource]:: Decides how a file may be shown inside the app and builds the object URL for it, with a media type the app chooses.
 
 == Navigation
 
