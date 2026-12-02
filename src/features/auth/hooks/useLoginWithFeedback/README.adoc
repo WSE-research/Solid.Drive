@@ -22,7 +22,7 @@ Every login entry point uses this hook: the landing page and the classic header.
 | `Status: 5xx` | The provider is reachable but failing.
 | `TypeError` / `Failed to fetch` | DNS failure, refused connection or CORS denial; the browser withholds which.
 | refused: `invalidIssuer` | The address is not an `https:` URL (or `http:` on a local host).
-| refused: `timeout` | The provider did not answer in time.
+| refused: `timeout` | The provider did not answer in time: its discovery document within 10 s, or the sign-in that follows (the app's registration with the provider) within 30 s.
 | refused: `invalidConfiguration` | The answer is not an OpenID configuration, or a required field is missing.
 | refused: `unsafeEndpoint` | The provider announces an address that is not a secure web address; the message names the field.
 | anything else | Generic message that still names the provider and includes the raw detail.
