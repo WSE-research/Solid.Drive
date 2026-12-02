@@ -8,9 +8,14 @@
  * document, and its subject objects (`useSubject`, `fromSubject`) read
  * across all graphs. Any loaded document can therefore make statements
  * about a resource that lives elsewhere: about a person's WebID, or about
- * a file's `index.ttl`. The functions here read one graph only, the one of
- * the document the resource URI itself points to. Every reader of profile
+ * a file's `index.ttl`. The functions here read only the graph of the
+ * document the resource URI itself points to. Every reader of profile
  * data and of file metadata is built on them.
+ *
+ * LDO adds statements of its own to the graphs of containers
+ * (`ldp:contains` and `rdf:type`, for every resource it reads below them).
+ * They are not statements of the document, so do not read those two
+ * predicates through this module.
  */
 
 import { DataFactory } from "n3";
@@ -31,8 +36,8 @@ const { namedNode } = DataFactory;
  * leaves this value unchanged; for a container it keeps the string exactly
  * as given. A query stays part of the name in both cases, so it is kept
  * here too. Code that loads a document in order to read it with
- * {@link ownStatementsOf} must therefore load it under this value, not
- * under the resource URI with its fragment.
+ * {@link ownStatementsOf} loads it under this value, not under the
+ * resource URI with its fragment.
  *
  * @param resourceUri - A WebID, a metadata document, or any other resource URI
  *
@@ -48,6 +53,31 @@ export function documentUriOf(resourceUri: string): string | undefined {
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
   url.hash = "";
   return url.toString();
+}
+
+/**
+ * Returns the names of the graphs that can hold the resource's own
+ * document, the usual one first. Empty for anything that is not an
+ * `http(s)` URL.
+ *
+ * @remarks
+ * LDO fills a graph only with what a fetch of the graph's own name
+ * returned. The first name is the document's address
+ * ({@link documentUriOf}), which is where a document loaded under that
+ * address lands. The second is the resource URI exactly as written: a
+ * container that some code loaded under that string (LDO keeps a
+ * container's string verbatim, fragment included) is stored there, and a
+ * fetch of that string is a fetch of the same document. A graph under any
+ * other name, also one that differs only in its query, is somebody else's
+ * document and is never read.
+ *
+ * @param resourceUri - The resource whose document is meant
+ *
+ * @public
+ */
+export function ownGraphUrisOf(resourceUri: string): string[] {
+  const documentUri = documentUriOf(resourceUri);
+  return documentUri ? [...new Set([documentUri, resourceUri])] : [];
 }
 
 /**
@@ -83,9 +113,10 @@ export interface OwnStatements {
  * `resourceUri`, and to nothing else in `dataset`.
  *
  * @remarks
- * A statement about the resource in any other graph is ignored, whoever
- * made it. Returns undefined when `resourceUri` is missing or is not an
- * `http(s)` URL; the lists are empty while the document is not loaded.
+ * Reads the graphs {@link ownGraphUrisOf} names. A statement about the
+ * resource in any other graph is ignored, whoever made it. Returns
+ * undefined when `resourceUri` is missing or is not an `http(s)` URL; the
+ * lists are empty while the document is not loaded.
  *
  * @param dataset - The dataset documents are loaded into, one graph each
  * @param resourceUri - The resource to read about
@@ -100,15 +131,17 @@ export function ownStatementsOf(
   const documentUri = documentUriOf(resourceUri);
   if (!documentUri) return undefined;
 
-  const graph = namedNode(documentUri);
+  const graphs = ownGraphUrisOf(resourceUri).map((graphUri) => namedNode(graphUri));
   const subjects = spellingsOf(resourceUri, documentUri);
 
   const objects = (predicate: Term, termType: "NamedNode" | "Literal"): string[] => {
     const values: string[] = [];
-    for (const subject of subjects) {
-      for (const quad of dataset.match(subject, predicate, null, graph)) {
-        if (quad.object.termType === termType && !values.includes(quad.object.value)) {
-          values.push(quad.object.value);
+    for (const graph of graphs) {
+      for (const subject of subjects) {
+        for (const quad of dataset.match(subject, predicate, null, graph)) {
+          if (quad.object.termType === termType && !values.includes(quad.object.value)) {
+            values.push(quad.object.value);
+          }
         }
       }
     }

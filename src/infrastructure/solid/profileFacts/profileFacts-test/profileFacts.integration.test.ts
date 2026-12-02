@@ -138,13 +138,19 @@ ${subject} a foaf:Person ; foaf:name "Alice" ; pim:storage <${storage}> ;
   foaf:knows <https://bob.example/profile/card#me> .
 `;
 
-  /** A dataset whose network serves `documents` by their exact URL (a fragment never reaches a server). */
+  /**
+   * A dataset whose network serves `documents` by the address a request
+   * reaches a server under: as a browser sends it, in normal form and
+   * without fragment.
+   */
   function datasetServing(documents: Record<string, string>) {
     const requested: string[] = [];
     const dataset = createSolidLdoDataset();
     dataset.setContext("solid", {
       fetch: (async (input: RequestInfo | URL) => {
-        const url = String(input).split("#")[0];
+        const address = new URL(String(input));
+        address.hash = "";
+        const url = address.toString();
         requested.push(url);
         const body = documents[url];
         if (body === undefined) return new Response("", { status: 404 });
@@ -220,6 +226,21 @@ ${subject} a foaf:Person ; foaf:name "Alice" ; pim:storage <${storage}> ;
     expect(graphsHolding(dataset, "http://xmlns.com/foaf/0.1/name")).toEqual([document]);
     const facts = readProfileFacts(dataset, webId);
     expect(facts?.documentUri).toBe(document);
+    expect(facts?.name).toBe("Alice");
+    expect(facts?.storage).toEqual(["https://pod.example/alice/"]);
+    expect(facts?.knows).toEqual(["https://bob.example/profile/card#me"]);
+  });
+
+  // The app loads profiles under the document's address. Code that hands
+  // LDO the WebID itself gets a graph named after the WebID for a container
+  // document; that graph holds the same document and is read as well.
+  it.each(shapes)("also when the document was loaded under the WebID itself: $shape", async ({ webId, document, subject }) => {
+    const { dataset, requested } = datasetServing({ [document]: profile(subject, "https://pod.example/alice/") });
+
+    await dataset.getResource(webId as `https://${string}`).read();
+
+    expect(requested).toEqual([document]);
+    const facts = readProfileFacts(dataset, webId);
     expect(facts?.name).toBe("Alice");
     expect(facts?.storage).toEqual(["https://pod.example/alice/"]);
     expect(facts?.knows).toEqual(["https://bob.example/profile/card#me"]);

@@ -6,14 +6,13 @@ import { FileCard } from '../FileCard-file/FileCard';
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: vi.fn(),
-  useSubject: vi.fn(),
   useSolidAuth: vi.fn(),
 }));
 
-vi.mock('@/.ldo/catalogEntry.shapeTypes', () => ({ CatalogEntryShShapeType: {} }));
-
-// Profiles (publisher, owner) are read through useProfileFacts, keyed by
-// WebID; useSubject only serves the file's own metadata.
+// The file's metadata is read through useFileMetadata, keyed by the
+// metadata document; profiles (publisher, owner) through useProfileFacts,
+// keyed by WebID.
+vi.mock('@/features/file-explorer/hooks/useFileMetadata', () => ({ useFileMetadata: vi.fn() }));
 vi.mock('@/shared/hooks/useProfileFacts', () => ({ useProfileFacts: vi.fn() }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -77,7 +76,9 @@ vi.mock('react-i18next', () => ({
 
 // ── imports after mocks ───────────────────────────────────────────────────────
 
-import { useResource, useSubject, useSolidAuth } from '@ldo/solid-react';
+import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useFileMetadata } from '@/features/file-explorer/hooks/useFileMetadata';
+import type { FileMetadata } from '@/features/file-explorer/hooks/useFileMetadata';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import type { ProfileFacts } from '@/shared/hooks/useProfileFacts';
 import {
@@ -108,14 +109,15 @@ const makeResource = (opts: {
   isReading: () => opts.isReading ?? false,
 });
 
-const baseFileMeta = {
+const baseFileMeta: FileMetadata = {
+  metadataUri: METADATA_URI,
   name: 'report.pdf',
   description: 'A sample report',
   uploadDate: '2024-01-15',
   dateModified: '2024-02-01',
   encodingFormat: 'application/pdf',
   contentSize: '12345',
-  publisher: { '@id': 'https://publisher.example/card#me' },
+  publisher: 'https://publisher.example/card#me',
   isPartOf: undefined,
 };
 
@@ -132,7 +134,7 @@ beforeEach(() => {
     fetch: vi.fn(),
   } as unknown as ReturnType<typeof useSolidAuth>);
   vi.mocked(useResource).mockReturnValue(makeResource());
-  vi.mocked(useSubject).mockReturnValue(undefined);
+  vi.mocked(useFileMetadata).mockReturnValue(undefined);
   vi.mocked(useProfileFacts).mockReturnValue(undefined);
 
   vi.mocked(isLoadable).mockReturnValue(false);
@@ -184,11 +186,10 @@ function withProfiles(...profiles: ProfileFacts[]) {
   );
 }
 
-function withFileMeta(overrides: Partial<typeof baseFileMeta> = {}) {
-  vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-    if (uri === METADATA_URI) return { ...baseFileMeta, ...overrides };
-    return undefined;
-  });
+function withFileMeta(overrides: Partial<FileMetadata> = {}) {
+  vi.mocked(useFileMetadata).mockImplementation((uri) =>
+    uri === METADATA_URI ? { ...baseFileMeta, ...overrides } : undefined,
+  );
   withProfiles(ownerProfileMock);
 }
 
@@ -726,6 +727,28 @@ describe('FileCard — publisher name branch coverage', () => {
     renderCard();
     expect(useProfileFacts).toHaveBeenCalledWith(PUBLISHER_WEB_ID);
     expect(publisherNameShown()).toBe(PUBLISHER_WEB_ID);
+  });
+});
+
+describe("FileCard — the file's own metadata", () => {
+  it("reads the metadata from the file's own index.ttl", () => {
+    withFileMeta();
+    renderCard();
+    expect(useFileMetadata).toHaveBeenCalledWith(METADATA_URI);
+  });
+
+  it('hands the collection a file belongs to on to the info panel', () => {
+    withFileMeta({ isPartOf: 'https://user.example/files/' });
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.info' }));
+    expect(infoPanelProps.mock.lastCall?.[0].isPartOf).toEqual({ '@id': 'https://user.example/files/' });
+  });
+
+  it('hands no collection on when the metadata names none', () => {
+    withFileMeta();
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.info' }));
+    expect(infoPanelProps.mock.lastCall?.[0].isPartOf).toBeUndefined();
   });
 });
 

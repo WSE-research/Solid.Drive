@@ -1,0 +1,33 @@
+= fileMetadata
+
+Reads a file's or folder's metadata from the LDO dataset: what the resource's own document says about it, and nothing else. This module is the only place file metadata is taken from the dataset.
+
+A file's name, type, size, dates and publisher decide what a file card shows, and the same values are written into a shared-catalog row and a trash record. LDO's subject objects (`useSubject(CatalogEntryShShapeType, …)`) merge every loaded document, so a document from another Pod could give one of the user's files a different label, and the card's Share and Delete would then act on a file other than the one the label names. The functions here read through link:../ownStatements/[ownStatements]: a file's metadata from its own `index.ttl`, a container's modified date from the container's own listing.
+
+The LDO catalog-entry shape stays in use for writing metadata (`createData` in `useFileUpload` and `EditableDescription`). Importing it anywhere else, or importing LDO's subject-reading hooks at all, is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and by `tests/integration/merged-read-guard.test.ts`.
+
+== Exports
+
+[cols="1,3", options="header"]
+|===
+| Name | Description
+
+| `FileMetadata` | Plain read-only snapshot: `metadataUri`, `name`, `description`, `encodingFormat`, `contentSize`, `uploadDate`, `dateModified` (all `schema:` literals), `publisher` and `isPartOf` (IRIs)
+| `readFileMetadata(dataset, metadataUri)` | Reads the fields from the graph of the file's own `index.ttl` only. Text fields accept only literals, `publisher` and `isPartOf` only IRIs. Returns an object without any field while the document is not loaded, `undefined` for a missing or non-`http(s)` URI
+| `readResourceModified(dataset, resourceUri)` | The ISO timestamp the resource's own document states: `dcterms:modified`, otherwise POSIX `stat:mtime` (unix seconds) converted. `undefined` when neither is stated there
+|===
+
+== See also
+
+* link:../../../features/file-explorer/hooks/useFileMetadata/[useFileMetadata] is the React hook the classic file card reads through.
+* link:../../../features/onedrive-layout/hooks/useResourceDetails/[useResourceDetails] and `useResourceModified` show a folder's date from `readResourceModified`.
+* link:../profileFacts/[profileFacts] is the same pattern for profiles.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../../../config/[config]
+* link:../ownStatements/[ownStatements]

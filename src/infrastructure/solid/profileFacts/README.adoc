@@ -4,7 +4,7 @@ Reads what a WebID's own profile document says about that WebID: name, avatar, c
 
 LDO keeps every document the app loads in one dataset, one named graph per document, and its subject objects (`useSubject`, `usingType(...).fromSubject(...)`) read across all graphs. A contact's profile, a requester's profile, or a file's metadata can therefore make statements about any WebID, including the signed-in user's. The functions here look at one graph only, the one named after the WebID's document, so nobody but the owner of that document decides where the user's catalog and storage are, who the user's contacts are, or what a person is called.
 
-This module is the only place profile data is taken from the dataset. React code reaches it through link:../../../shared/hooks/useProfileFacts/[useProfileFacts]; a merged read cannot be written without the LDO profile shape type, and importing that type is rejected twice: by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and, in the test workflow, by `tests/integration/profile-read-guard.test.ts`.
+This module is the only place profile data is taken from the dataset. React code reaches it through link:../../../shared/hooks/useProfileFacts/[useProfileFacts]; a merged read cannot be written without the LDO profile shape type, and importing that type is rejected twice: by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and, in the test workflow, by `tests/integration/merged-read-guard.test.ts`.
 
 == Exports
 
