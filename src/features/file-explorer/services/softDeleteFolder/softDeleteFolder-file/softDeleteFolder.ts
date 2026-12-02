@@ -7,6 +7,9 @@
  *
  * If preparation fails, the partial trash copy is rolled back and the
  * original folder remains untouched.
+ *
+ * A folder the Pod or the app needs (see `deleteProtection`) is refused
+ * before anything is read or written.
  */
 
 import { FOLDER_CLASS_URI, appendFolderToCatalog, parseCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
@@ -28,6 +31,7 @@ import { checkHasPermission } from "@/infrastructure/wac/wacAllow";
 import { TRASH_RETENTION_DAYS } from "@/config";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
+import { DELETE_PROTECTION_REASONS, findDeleteProtection } from "@/features/file-explorer/services/deleteProtection";
 import type { FetchFn } from "@/types/solid";
 
 /**
@@ -97,6 +101,11 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   const now = args.now ?? new Date();
   const retentionDays = args.retentionDays ?? TRASH_RETENTION_DAYS;
   const trashItemId = args.uniqueSuffix ?? crypto.randomUUID();
+
+  // Refused before any request: the storage root, the Recycle Bin, and the
+  // containers of the WebID document, the catalog, and the app's own data.
+  const protection = findDeleteProtection(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
+  if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
 
   const parentContainerUri = parentContainerUriOf(containerUri);
   if (!(await checkHasPermission(containerUri, parentContainerUri, fetch))) {

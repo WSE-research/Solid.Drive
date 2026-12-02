@@ -138,9 +138,15 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
         const expired = resolved.filter(({ tombstone }) => tombstone !== null && isExpired(tombstone));
         const purgeResults = await Promise.all(
           expired.map(({ containerUri, row }) =>
-            deleteResource({ containerUri, fetch: solidFetch, catalogUri: trashCatalogUri, metadataUri: row.uri }).then(
-              (result) => ({ row, result }),
-            ),
+            deleteResource({
+              containerUri,
+              fetch: solidFetch,
+              catalogUri: trashCatalogUri,
+              metadataUri: row.uri,
+              // As in `purge` below, but without the WebID: a change of the
+              // session must not restart this effect while it is running.
+              protect: { storageRootUri },
+            }).then((result) => ({ row, result })),
           ),
         );
         const failedToPurgeUris = new Set(
@@ -172,7 +178,7 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
     return () => {
       cancelled = true;
     };
-  }, [rows, trashCatalogUri, solidFetch]);
+  }, [rows, trashCatalogUri, storageRootUri, solidFetch]);
 
   const restore = useCallback(
     async (item: TrashEntry, resolution?: RestoreResolution): Promise<RestoreTrashedFileResult | RestoreTrashedFolderResult> => {
@@ -207,8 +213,12 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
         fetch: solidFetch,
         catalogUri: trashCatalogUri,
         metadataUri: item.entry.metadataUri,
+        // The container comes from a row of the trash catalog, which is
+        // data on the Pod: a row must not be able to name the Recycle Bin
+        // itself or anything else the Pod needs.
+        protect: { storageRootUri, webId: session.webId },
       }),
-    [solidFetch, trashCatalogUri],
+    [solidFetch, trashCatalogUri, storageRootUri, session.webId],
   );
 
   // Derived rather than reset via effect: avoids a synchronous setState

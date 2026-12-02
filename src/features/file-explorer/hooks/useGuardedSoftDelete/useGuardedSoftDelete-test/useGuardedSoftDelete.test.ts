@@ -1,6 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useGuardedSoftDelete } from '../useGuardedSoftDelete-file/useGuardedSoftDelete';
+import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/deleteProtection';
+
+vi.mock('react-i18next', () => ({
+  useTranslation: () => [(key: string) => `translated:${key}`],
+}));
 
 const mockConfirm = vi.fn();
 const mockShowSuccess = vi.fn();
@@ -87,6 +92,29 @@ describe('useGuardedSoftDelete', () => {
     expect(mockShowError).toHaveBeenCalledWith('Delete failed: 403 Forbidden');
     expect(onSuccess).not.toHaveBeenCalled();
   });
+
+  it.each(Object.entries(DELETE_PROTECTION_REASONS))(
+    'explains in the user\'s language why a protected resource (%s) was not deleted, instead of "Delete failed"',
+    async (kind, reason) => {
+      const onSuccess = vi.fn();
+      const run = vi.fn().mockResolvedValue({ ok: false, reason });
+      const { result } = renderHook(() => useGuardedSoftDelete());
+
+      await result.current.runGuardedDelete({
+        resourceUri,
+        confirmMessage: 'Delete it?',
+        failedMessage: 'Delete failed',
+        successMessage: 'Deleted',
+        onSuccess,
+        run,
+      });
+
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+      expect(mockShowError).toHaveBeenCalledWith(`translated:fileExplorer.deleteProtected.${kind}`);
+      expect(mockShowSuccess).not.toHaveBeenCalled();
+      expect(onSuccess).not.toHaveBeenCalled();
+    },
+  );
 
   it('reports a thrown Error the same way as an { ok: false } result', async () => {
     const run = vi.fn().mockRejectedValue(new Error('network down'));

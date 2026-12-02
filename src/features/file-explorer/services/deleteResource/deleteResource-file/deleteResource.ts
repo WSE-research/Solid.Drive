@@ -16,6 +16,8 @@ import { removeFromCatalog } from '@/infrastructure/solid/catalog';
 import { listContainerChildren } from '@/infrastructure/solid/containerListing';
 import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import { INDEX_FILE } from '@/config';
+import { DELETE_PROTECTION_REASONS, findDeleteProtection } from '@/features/file-explorer/services/deleteProtection';
+import type { DeleteProtectionContext } from '@/features/file-explorer/services/deleteProtection';
 import type { FetchFn } from '@/types/solid';
 
 /**
@@ -54,6 +56,16 @@ export interface DeleteResourceArgs {
    * `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`.
    */
   abortIfListed?: string;
+  /**
+   * What is known about the Pod and the signed-in user. When given, the
+   * delete is refused, before any request, for a resource the Pod or the
+   * app needs (see `deleteProtection`): the storage root, the Recycle Bin
+   * itself, and the WebID document, the catalog, and the app container,
+   * or a container that holds one of them. Callers that delete what a
+   * user picked, or what a row of the trash catalog names, pass it; the
+   * trash services omit it for the containers they computed themselves.
+   */
+  protect?: DeleteProtectionContext;
 }
 
 /**
@@ -111,6 +123,10 @@ async function removeDescendantCatalogEntries(
 export async function deleteResource(
   args: DeleteResourceArgs,
 ): Promise<DeleteResourceResult> {
+  if (args.protect) {
+    const protection = findDeleteProtection(args.containerUri, args.protect);
+    if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
+  }
   try {
     // Only a container has children. A missing container (404 or 410) has
     // none either, and deleting it again is harmless. Any other failed

@@ -7,7 +7,9 @@
  */
 
 import { useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
+import { deleteProtectionKindOfReason } from "@/features/file-explorer/services/deleteProtection";
 
 /**
  * Result shape both {@link deleteResource} and {@link softDeleteFile}
@@ -58,9 +60,14 @@ export interface UseGuardedSoftDeleteReturn {
  * rejected `run()` is reported the same way as an `{ ok: false }` result,
  * so a delete never fails silently.
  *
+ * When a service refuses to delete something the Pod or the app needs
+ * (see `deleteProtection`), the toast is the translated explanation of
+ * that refusal instead of `failedMessage` with the service's reason.
+ *
  * @public
  */
 export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
+  const [translate] = useTranslation();
   const { confirm, showSuccess, showError } = useNotifications();
   const deletingUris = useRef(new Set<string>());
 
@@ -75,7 +82,12 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
 
         const result = await run();
         if (!result.ok) {
-          showError(`${failedMessage}: ${result.reason}`);
+          const protection = deleteProtectionKindOfReason(result.reason);
+          showError(
+            protection
+              ? translate(`fileExplorer.deleteProtected.${protection}`)
+              : `${failedMessage}: ${result.reason}`,
+          );
           return;
         }
         if (successMessage) showSuccess(successMessage);
@@ -86,7 +98,7 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
         deletingUris.current.delete(resourceUri);
       }
     },
-    [confirm, showSuccess, showError],
+    [confirm, showSuccess, showError, translate],
   );
 
   return { runGuardedDelete };

@@ -345,6 +345,40 @@ describe('softDeleteFile', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
+  describe('resources the Pod or the app needs', () => {
+    const podWebId = 'https://pod.example/profile/card#me';
+
+    it.each([
+      ['the folder of the WebID document', 'https://pod.example/profile/', 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+      ['the WebID document itself, selected as a plain file', 'https://pod.example/profile/card', 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+      ['the app\'s own folder', 'https://pod.example/my-solid-app/', 'Solid.drive keeps its own data here. It cannot be deleted.'],
+      ['the Recycle Bin', 'https://pod.example/trash/', 'This is the Recycle bin itself. It cannot be deleted.'],
+      ['the storage root', 'https://pod.example/', 'This is the root of your Pod storage. It cannot be deleted.'],
+    ])('refuses %s without reading, copying, or deleting anything', async (_label, protectedUri, reason) => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFile(softDeleteArgs({ containerUri: protectedUri, ownerWebId: podWebId, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason });
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(mockCheckHasPermission).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it('refuses a catalog row whose binary is the WebID document, although its container is an ordinary one', async () => {
+      const entry: SharedEntry = { ...baseEntry, binaryUri: 'https://pod.example/profile/card' };
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFile(softDeleteArgs({ entry, ownerWebId: podWebId, fetch: fetchFn }));
+
+      expect(result).toEqual({
+        ok: false, reason: 'This holds your WebID profile, which you need to sign in. It cannot be deleted.',
+      });
+      expect(fetchFn.mock.calls.some(([, init]) => ['PUT', 'DELETE'].includes((init as RequestInit | undefined)?.method ?? 'GET'))).toBe(false);
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+  });
+
   it('reports the failed listing, not a missing payload, when the container cannot be listed to locate the binary', async () => {
     const entry: SharedEntry = { ...baseEntry, binaryUri: '' };
     const fetchFn = makeFetch({ [`GET ${containerUri}`]: errorResponse(503, 'Service Unavailable') });

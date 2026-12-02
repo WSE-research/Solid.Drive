@@ -466,6 +466,57 @@ describe('deleteResource', () => {
   });
 });
 
+describe('deleteResource with a protection context', () => {
+  const storageRootUri = 'https://pod.example/alice/';
+  const protect = { storageRootUri, webId: `${storageRootUri}profile/card#me`, catalogUri: `${storageRootUri}catalog.ttl` };
+
+  beforeEach(() => {
+    mockRemoveFromCatalog.mockClear();
+    mockRemoveFromCatalog.mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ['the folder of the WebID document', `${storageRootUri}profile/`, 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+    ['the WebID document itself', `${storageRootUri}profile/card`, 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+    ['the catalog', `${storageRootUri}catalog.ttl`, 'This holds the catalog of your files. It cannot be deleted.'],
+    ['the app\'s own folder', `${storageRootUri}my-solid-app/`, 'Solid.drive keeps its own data here. It cannot be deleted.'],
+    ['the Recycle Bin itself', `${storageRootUri}trash/`, 'This is the Recycle bin itself. It cannot be deleted.'],
+    ['the storage root', storageRootUri, 'This is the root of your Pod storage. It cannot be deleted.'],
+    ['a container above the storage root', 'https://pod.example/', 'This is the root of your Pod storage. It cannot be deleted.'],
+  ])('refuses %s without sending a request or touching the catalog', async (_label, containerUri, reason) => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    const result = await deleteResource({
+      containerUri, metadataUri: containerUri, catalogUri: protect.catalogUri, fetch: fetchFn, protect,
+    });
+
+    expect(result).toEqual({ ok: false, reason });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an entry inside the Recycle Bin, as a purge deletes it', `${storageRootUri}trash/3f2a/`],
+    ['a folder the user created at the storage root', `${storageRootUri}holidays/`],
+    ['a file container inside the app\'s own folder', `${storageRootUri}my-solid-app/photo.jpg/`],
+  ])('still deletes %s', async (_label, containerUri) => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    const result = await deleteResource({ containerUri, fetch: fetchFn, protect });
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchFn).toHaveBeenCalledWith(containerUri, { method: 'DELETE' });
+  });
+
+  it('does not let the quiet variant delete a protected container either', async () => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    await deleteResourceQuietly({ containerUri: `${storageRootUri}profile/`, fetch: fetchFn, protect });
+
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
 describe('deleteResourceQuietly', () => {
   it('resolves when the delete succeeds', async () => {
     const fetchFn = vi.fn<FetchFn>(async () => okResponse());

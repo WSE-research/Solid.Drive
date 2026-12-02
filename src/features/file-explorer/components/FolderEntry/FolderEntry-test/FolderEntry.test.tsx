@@ -167,6 +167,35 @@ describe('FolderEntry', () => {
       expect(screen.getByRole('button', { name: 'fileExplorer.deleteFolder' })).toBeInTheDocument();
     });
 
+    describe('folders the Pod or the app needs', () => {
+      const podProps = { catalogUri: CATALOG_URI, storageRootUri: STORAGE_ROOT_URI, ownerWebId: OWNER_WEB_ID };
+
+      it.each([
+        ['the folder of the WebID document', `${STORAGE_ROOT_URI}profile/`, 'profile'],
+        ['the app\'s own folder', `${STORAGE_ROOT_URI}my-solid-app/`, 'my-solid-app'],
+      ])('offers no delete button for %s, and still opens it', (_label, uri, name) => {
+        const onNavigate = vi.fn();
+        render(<FolderEntry uri={uri} {...podProps} onNavigate={onNavigate} />);
+
+        expect(screen.queryByRole('button', { name: 'fileExplorer.deleteFolder' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: name }));
+        expect(onNavigate).toHaveBeenCalledWith(uri);
+      });
+
+      it('offers no delete button for the folder of the WebID document even before the storage root is known', () => {
+        render(<FolderEntry uri={`${STORAGE_ROOT_URI}profile/`} catalogUri={CATALOG_URI} ownerWebId={OWNER_WEB_ID} onNavigate={vi.fn()} />);
+        expect(screen.queryByRole('button', { name: 'fileExplorer.deleteFolder' })).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['a folder the user created at the storage root', `${STORAGE_ROOT_URI}holidays/`],
+        ['a folder inside the app\'s own folder', `${STORAGE_ROOT_URI}my-solid-app/photos/`],
+      ])('keeps the delete button for %s', (_label, uri) => {
+        render(<FolderEntry uri={uri} {...podProps} onNavigate={vi.fn()} />);
+        expect(screen.getByRole('button', { name: 'fileExplorer.deleteFolder' })).toBeInTheDocument();
+      });
+    });
+
     it('asks for confirmation and does not delete when cancelled', async () => {
       mockConfirm.mockResolvedValue(false);
       render(<FolderEntry uri={FOLDER_URI} catalogUri={CATALOG_URI} onNavigate={vi.fn()} />);
@@ -193,6 +222,7 @@ describe('FolderEntry', () => {
             metadataUri: FOLDER_URI,
             catalogUri: CATALOG_URI,
             fetch: mockFetch,
+            protect: { storageRootUri: undefined, webId: undefined, catalogUri: CATALOG_URI },
           }),
         );
         expect(mockSoftDeleteFolder).not.toHaveBeenCalled();

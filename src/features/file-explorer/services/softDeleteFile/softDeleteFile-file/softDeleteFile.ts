@@ -42,6 +42,8 @@ import { checkHasPermission } from "@/infrastructure/wac/wacAllow";
 import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, deleteResourceQuietly, RESOURCE_RECREATED_DURING_DELETE } from "@/features/file-explorer/services/deleteResource";
+import { DELETE_PROTECTION_REASONS, findDeleteProtection } from "@/features/file-explorer/services/deleteProtection";
+import type { DeleteProtectionContext } from "@/features/file-explorer/services/deleteProtection";
 import type { FetchFn } from "@/types/solid";
 import type { SharedEntry } from "@/types/sharing";
 
@@ -272,6 +274,12 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   const retentionDays = args.retentionDays ?? TRASH_RETENTION_DAYS;
   const trashItemId = args.uniqueSuffix ?? crypto.randomUUID();
 
+  // Refused before any request: the storage root, the Recycle Bin, and the
+  // WebID document, the catalog, and the app's own data, or what holds them.
+  const protectionContext: DeleteProtectionContext = { storageRootUri, webId: ownerWebId, catalogUri };
+  const containerProtection = findDeleteProtection(containerUri, protectionContext);
+  if (containerProtection) return { ok: false, reason: DELETE_PROTECTION_REASONS[containerProtection] };
+
   let sourceBinaryUri: string | null;
   try {
     sourceBinaryUri = await resolveSourceBinaryUri(containerUri, entry, fetch);
@@ -282,6 +290,9 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   if (!sourceBinaryUri) {
     return { ok: false, reason: "Could not locate the file's binary payload" };
   }
+  // The binary comes from the catalog row and need not lie in the container.
+  const binaryProtection = findDeleteProtection(sourceBinaryUri, protectionContext);
+  if (binaryProtection) return { ok: false, reason: DELETE_PROTECTION_REASONS[binaryProtection] };
 
   if (!(await checkIsActive(sourceBinaryUri, fetch))) {
     return { ok: false, reason: "File is not present in the active area" };

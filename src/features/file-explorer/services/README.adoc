@@ -5,6 +5,7 @@ No React hooks, no shared state.
 
 == Contents
 
+link:deleteProtection/[deleteProtection]:: Tells whether a URI is, or holds, something the Pod or the app needs (the WebID document, the catalog, the app container, the Recycle bin, the storage root), so that deletes refuse it and the UI does not offer them.
 link:deleteResource/[deleteResource]:: Recursively deletes a Solid resource and removes its catalog entry. Returns a result envelope rather than throwing.
 link:downloadResource/[downloadResource]:: Fetches a Solid resource through the session bound fetch and triggers a browser download.
 link:dragAndDrop/[dragAndDrop]:: Helpers around the HTML5 drag and drop API, including folder drop detection.

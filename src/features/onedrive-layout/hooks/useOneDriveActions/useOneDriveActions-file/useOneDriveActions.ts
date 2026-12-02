@@ -144,6 +144,7 @@ export function useOneDriveActions({
           metadataUri: selected.kind === 'folder' ? selected.uri : catalogByContainer.get(selected.uri)?.uri,
           catalogUri: catalogUri ?? undefined,
           fetch: solidFetch,
+          protect: { storageRootUri, webId: ownerWebId, catalogUri },
         });
       },
     });

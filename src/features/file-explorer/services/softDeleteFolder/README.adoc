@@ -4,6 +4,8 @@ Moves a whole folder to the trash instead of deleting it outright. The folder eq
 
 == Sequence
 
+Refuses a folder the Pod or the app needs, before anything is read or written: the storage root, the Recycle bin, and every folder that holds the signed-in user's WebID document, the catalog, or the app container (see link:../deleteProtection/[deleteProtection]). The result is `{ ok: false, reason }` with the matching entry of `DELETE_PROTECTION_REASONS`.
+
 Checks the agent has write+control on the folder and write on its parent, derived lexically so it works even for a folder with no catalog entry of its own.
 
 Collects the folder's own catalog entry (if any) plus every entry nested under it, via link:../../../../infrastructure/solid/catalogSubtree/[catalogSubtree]. That subtree list, not the physical pod tree, is what gets replayed into the trash snapshot; see Notes for why the physical copy is a separate step.
@@ -39,4 +41,5 @@ link:../[file-explorer/services]
 * link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]
 * link:../../../../infrastructure/wac/wacAllow/[wacAllow]
 * link:../deleteResource/[deleteResource]
+* link:../deleteProtection/[deleteProtection]
 * link:../../../../types/[types]

@@ -316,6 +316,7 @@ describe('useTrashEntries', () => {
       fetch: mockFetch,
       catalogUri: trashCatalogUri,
       metadataUri: row.uri,
+      protect: { storageRootUri },
     });
     await waitFor(() => expect(result.current.entries).toEqual([]));
     expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(trashCatalogUri);
@@ -453,11 +454,14 @@ describe('useTrashEntries', () => {
 
     await result.current.purge(item);
 
+    // `protect` keeps a row of the trash catalog from naming the Recycle
+    // Bin itself, or anything else the Pod needs, as the thing to purge.
     expect(mockDeleteResource).toHaveBeenCalledWith({
       containerUri: item.containerUri,
       fetch: mockFetch,
       catalogUri: trashCatalogUri,
       metadataUri: item.entry.metadataUri,
+      protect: { storageRootUri, webId: mockWebId },
     });
   });
 
