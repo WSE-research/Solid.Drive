@@ -18,6 +18,14 @@ Message types are identified by `rdf:type` using the `solid-access:` vocabulary.
 | `parseAccessRejectionMessage(messageUri, turtle)` | Parses a Turtle message into an `AccessRejection`
 |===
 
+== What a parser accepts
+
+An inbox message is somebody else's document, so the three `parseAccess…Message` functions read only what the message states about itself:
+
+* Only statements whose subject is the message count. Statements about other resources in the same document are ignored.
+* The requester (`acl:agent`), the target (`acl:accessTo`) and the class (`solid-access:forClass`) must be IRIs. A literal in one of these places makes the message no request.
+* Each of them must be given exactly once, and a request must declare exactly one request class.
+
 == See also
 
 * link:../inboxAccess/[inboxAccess] is the high-level wrapper that calls the parsing functions defined here.

@@ -425,3 +425,84 @@ describe('parseAccessRequestMessage (type)', () => {
     expect(parseAccessRequestMessage("https://owner.example/inbox/msg", turtle)).toBeNull();
   });
 });
+
+// ─── only the message's own IRI statements count ────────────────────────────
+
+describe("inbox message parsers read only what the message states about itself", () => {
+  const MESSAGE = "https://owner.example/inbox/msg-1";
+  const REQUESTER = "https://requester.example/profile/card#me";
+  const FILE = "https://owner.example/my-solid-app/photo/";
+  const IMAGE_CLASS = "http://schema.org/ImageObject";
+  const PREFIXES = `
+    @prefix acl: <${ACL_NS}> .
+    @prefix sa: <${SOLID_ACCESS_NS}> .
+    @prefix dcterms: <http://purl.org/dc/terms/> .
+  `;
+  // What a value that tries to end its own IRI token looks like.
+  const BREAKOUT = "https://owner.example/#> ; acl:agent <https://evil.example/#me";
+
+  it("accepts a request whose requester, target and class are IRIs stated about the message", () => {
+    expect(
+      parseAccessRequestMessage(MESSAGE, `${PREFIXES} <> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> .`),
+    ).toMatchObject({ requestType: "file", requesterWebId: REQUESTER, accessTo: FILE });
+    expect(
+      parseAccessRequestMessage(MESSAGE, `${PREFIXES} <> a sa:TypeAccessRequest ; acl:agent <${REQUESTER}> ; sa:forClass <${IMAGE_CLASS}> .`),
+    ).toMatchObject({ requestType: "type", requesterWebId: REQUESTER, forClass: IMAGE_CLASS });
+  });
+
+  it.each([
+    ["acl:accessTo", `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo "${BREAKOUT}" .`],
+    ["acl:agent", `<> a sa:CatalogAccessRequest ; acl:agent "${BREAKOUT}" ; acl:accessTo <${FILE}> .`],
+    ["solid-access:forClass", `<> a sa:TypeAccessRequest ; acl:agent <${REQUESTER}> ; sa:forClass "${IMAGE_CLASS}" .`],
+    ["acl:agent next to an IRI", `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}>, "${BREAKOUT}" ; acl:accessTo <${FILE}> .`],
+  ])("is not a request when %s is a literal", (_label, body) => {
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${body}`)).toBeNull();
+  });
+
+  it.each([
+    ["the request class", `<https://other.example/doc> a sa:FileAccessRequest . <> acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> .`],
+    ["the requester", `<> a sa:FileAccessRequest ; acl:accessTo <${FILE}> . <https://other.example/doc> acl:agent <${REQUESTER}> .`],
+    ["the target", `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> . <https://other.example/doc> acl:accessTo <${FILE}> .`],
+    ["the class", `<> a sa:TypeAccessRequest ; acl:agent <${REQUESTER}> . _:other sa:forClass <${IMAGE_CLASS}> .`],
+  ])("is not a request when %s is stated about another subject", (_label, body) => {
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${body}`)).toBeNull();
+  });
+
+  it.each([
+    ["two requesters", `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}>, <https://second.example/#me> ; acl:accessTo <${FILE}> .`],
+    ["two targets", `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}>, <https://owner.example/> .`],
+    ["two classes", `<> a sa:TypeAccessRequest ; acl:agent <${REQUESTER}> ; sa:forClass <${IMAGE_CLASS}>, <http://schema.org/VideoObject> .`],
+    ["two request classes", `<> a sa:FileAccessRequest, sa:TypeAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> ; sa:forClass <${IMAGE_CLASS}> .`],
+  ])("is not a request when the message gives %s", (_label, body) => {
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${body}`)).toBeNull();
+  });
+
+  it("still reads a request that repeats the same statement", () => {
+    const body = `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> . <> acl:agent <${REQUESTER}> .`;
+
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${body}`)?.requesterWebId).toBe(REQUESTER);
+  });
+
+  it("takes the timestamp only from a literal stated about the message", () => {
+    const stated = `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> ; dcterms:created "2026-05-20T10:00:00Z" .`;
+    const elsewhere = `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> . <https://other.example/doc> dcterms:created "2099-01-01T00:00:00Z" .`;
+    const asIri = `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> ; dcterms:created <https://other.example/when> .`;
+
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${stated}`)?.timestamp).toBe("2026-05-20T10:00:00Z");
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${elsewhere}`)?.timestamp).toBe("");
+    expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${asIri}`)?.timestamp).toBe("");
+  });
+
+  it.each([
+    ["rejection", "sa:AccessRejected", parseAccessRejectionMessage],
+    ["approval", "sa:AccessApproved", parseAccessApprovalMessage],
+  ])("applies the same rule to a %s", (_label, messageClass, parse) => {
+    expect(parse(MESSAGE, `${PREFIXES} <> a ${messageClass} ; acl:accessTo <${FILE}> .`)).toEqual({
+      messageUri: MESSAGE,
+      accessTo: FILE,
+    });
+    expect(parse(MESSAGE, `${PREFIXES} <> a ${messageClass} ; acl:accessTo "${FILE}" .`)).toBeNull();
+    expect(parse(MESSAGE, `${PREFIXES} <> a ${messageClass} . <https://other.example/doc> acl:accessTo <${FILE}> .`)).toBeNull();
+    expect(parse(MESSAGE, `${PREFIXES} <https://other.example/doc> a ${messageClass} . <> acl:accessTo <${FILE}> .`)).toBeNull();
+  });
+});

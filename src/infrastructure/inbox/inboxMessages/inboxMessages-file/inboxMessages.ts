@@ -9,6 +9,7 @@
  */
 
 import { DataFactory, Parser } from "n3";
+import type { NamedNode } from "n3";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import { RDF_NAMESPACES } from "@/config";
 import { isAbsoluteUri } from "@/shared/utils";
@@ -197,7 +198,59 @@ export function parseContainedResourceUris(inboxUri: string, turtle: string): st
 }
 
 /**
+ * What an inbox message states about itself.
+ *
+ * @remarks
+ * A message is somebody else's document. Only statements whose subject is
+ * the message count, so a document cannot pass off statements about other
+ * resources as the request, and only IRI objects count, so no literal can
+ * reach a place where an IRI is written or fetched.
+ *
+ * @internal
+ */
+type MessageStatements = {
+  /** True when the message declares itself to be of the given class. */
+  isA: (type: NamedNode) => boolean;
+  /** The one IRI the message gives for `predicate`; null when it gives none or several. */
+  iri: (predicate: NamedNode) => string | null;
+  /** First literal the message gives for `predicate`, or an empty string. */
+  literal: (predicate: NamedNode) => string;
+};
+
+const REQUEST_CLASSES: ReadonlyArray<readonly [NamedNode, AccessRequestType]> = [
+  [CATALOG_ACCESS_REQUEST_TYPE, "catalog"],
+  [FILE_ACCESS_REQUEST_TYPE, "file"],
+  [TYPE_ACCESS_REQUEST_TYPE, "type"],
+];
+
+function readMessageStatements(messageUri: string, turtle: string): MessageStatements {
+  const self = messageUri.split("#")[0];
+  const own = new Parser({ baseIRI: messageUri })
+    .parse(turtle)
+    .filter((quad) => quad.subject.termType === "NamedNode" && quad.subject.value === self);
+
+  return {
+    isA: (type) => own.some((quad) => quad.predicate.equals(RDF_TYPE) && quad.object.equals(type)),
+    iri: (predicate) => {
+      const objects = own.filter((quad) => quad.predicate.equals(predicate)).map((quad) => quad.object);
+      const isOneIri =
+        new Set(objects.map((object) => object.value)).size === 1 &&
+        objects.every((object) => object.termType === "NamedNode");
+      return isOneIri ? objects[0].value : null;
+    },
+    literal: (predicate) =>
+      own.find((quad) => quad.predicate.equals(predicate) && quad.object.termType === "Literal")?.object.value ?? "",
+  };
+}
+
+/**
  * Parses a Turtle inbox message as an access request.
+ *
+ * @remarks
+ * Reads only what the message states about itself, and only IRIs: see
+ * {@link readMessageStatements}. A message that declares no request class
+ * or several, names no requester or several, or gives a literal where an
+ * IRI belongs, is not a request.
  *
  * @param messageUri - URI of the inbox message
  * @param turtle - Raw Turtle content of the message
@@ -206,47 +259,27 @@ export function parseContainedResourceUris(inboxUri: string, turtle: string): st
  * @public
  */
 export function parseAccessRequestMessage(messageUri: string, turtle: string): AccessRequest | null {
-  const quads = new Parser({ baseIRI: messageUri }).parse(turtle);
-  const typeQuad = quads.find(
-    (quad) =>
-      quad.predicate.equals(RDF_TYPE) &&
-      (
-        quad.object.equals(CATALOG_ACCESS_REQUEST_TYPE) ||
-        quad.object.equals(FILE_ACCESS_REQUEST_TYPE) ||
-        quad.object.equals(TYPE_ACCESS_REQUEST_TYPE)
-      )
-  );
+  const message = readMessageStatements(messageUri, turtle);
 
-  if (!typeQuad) return null;
+  const declared = REQUEST_CLASSES.filter(([requestClass]) => message.isA(requestClass));
+  if (declared.length !== 1) return null;
+  const requestType = declared[0][1];
 
-  const agentQuad = quads.find((quad) => quad.predicate.equals(ACL_AGENT));
-  if (!agentQuad) return null;
+  const requesterWebId = message.iri(ACL_AGENT);
+  if (!requesterWebId) return null;
 
-  const timestamp = quads.find((quad) => quad.predicate.equals(DCTERMS_CREATED))?.object.value ?? "";
+  const timestamp = message.literal(DCTERMS_CREATED);
 
-  if (typeQuad.object.equals(TYPE_ACCESS_REQUEST_TYPE)) {
-    const forClassQuad = quads.find((quad) => quad.predicate.equals(SOLID_ACCESS_FOR_CLASS));
-    if (!forClassQuad) return null;
-    return {
-      messageUri,
-      requesterWebId: agentQuad.object.value,
-      accessTo: "",
-      requestType: "type",
-      forClass: forClassQuad.object.value,
-      timestamp,
-    };
+  if (requestType === "type") {
+    const forClass = message.iri(SOLID_ACCESS_FOR_CLASS);
+    if (!forClass) return null;
+    return { messageUri, requesterWebId, accessTo: "", requestType, forClass, timestamp };
   }
 
-  const accessToQuad = quads.find((quad) => quad.predicate.equals(ACL_ACCESS_TO));
-  if (!accessToQuad) return null;
+  const accessTo = message.iri(ACL_ACCESS_TO);
+  if (!accessTo) return null;
 
-  return {
-    messageUri,
-    requesterWebId: agentQuad.object.value,
-    accessTo: accessToQuad.object.value,
-    requestType: typeQuad.object.equals(FILE_ACCESS_REQUEST_TYPE) ? "file" : "catalog",
-    timestamp,
-  };
+  return { messageUri, requesterWebId, accessTo, requestType, timestamp };
 }
 
 /**
@@ -259,16 +292,11 @@ export function parseAccessRequestMessage(messageUri: string, turtle: string): A
  * @public
  */
 export function parseAccessRejectionMessage(messageUri: string, turtle: string): AccessRejection | null {
-  const quads = new Parser({ baseIRI: messageUri }).parse(turtle);
-  const isRejection = quads.some(
-    (quad) => quad.predicate.equals(RDF_TYPE) && quad.object.equals(ACCESS_REJECTION_TYPE)
-  );
-  if (!isRejection) return null;
+  const message = readMessageStatements(messageUri, turtle);
+  if (!message.isA(ACCESS_REJECTION_TYPE)) return null;
 
-  const accessToQuad = quads.find((quad) => quad.predicate.equals(ACL_ACCESS_TO));
-  if (!accessToQuad) return null;
-
-  return { messageUri, accessTo: accessToQuad.object.value };
+  const accessTo = message.iri(ACL_ACCESS_TO);
+  return accessTo ? { messageUri, accessTo } : null;
 }
 
 /**
@@ -281,15 +309,9 @@ export function parseAccessRejectionMessage(messageUri: string, turtle: string):
  * @public
  */
 export function parseAccessApprovalMessage(messageUri: string, turtle: string): AccessApproval | null {
-  const quads = new Parser({ baseIRI: messageUri }).parse(turtle);
-  const isApproval = quads.some(
-    (quad) => quad.predicate.equals(RDF_TYPE) && quad.object.equals(ACCESS_APPROVAL_TYPE)
-  );
-  if (!isApproval) return null;
+  const message = readMessageStatements(messageUri, turtle);
+  if (!message.isA(ACCESS_APPROVAL_TYPE)) return null;
 
-  const accessToQuad = quads.find((quad) => quad.predicate.equals(ACL_ACCESS_TO));
-  if (!accessToQuad) return null;
-
-  return { messageUri, accessTo: accessToQuad.object.value };
+  const accessTo = message.iri(ACL_ACCESS_TO);
+  return accessTo ? { messageUri, accessTo } : null;
 }
-
