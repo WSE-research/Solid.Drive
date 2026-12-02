@@ -1,0 +1,39 @@
+= resourceBoundaries
+
+Checks a URL that comes from a document on the Pod before it decides where a Recycle Bin operation reads, writes, or deletes.
+
+A trash entry's `tombstone.ttl` and the rows of `trash/catalog.ttl` are data. Another client with write access, or a damaged document, can make them name any URL: the folder of the WebID document as the place to restore into, a user's file as the "entry" to purge, or `../../profile/card` as the name of the file to write. The services that follow these values therefore check them here first.
+
+== Rules
+
+[cols="2,3,3", options="header"]
+|===
+| Function | Holds when | Used by
+
+| `isTrashEntryContainer(containerUri, storageRootUri)`
+| The container lies directly below `trash/` at the storage root.
+| link:../../hooks/useTrashEntries/[useTrashEntries] before it reads a tombstone or purges; link:../restoreTrashedFile/[restoreTrashedFile] and link:../restoreTrashedFolder/[restoreTrashedFolder] before they read from an entry and remove it.
+
+| `findRestoreTargetProblem(targetContainerUri, context)`
+| Returns `null` when the target lies below the storage root, outside the Recycle bin, and is not a container the Pod or the app needs (link:../deleteProtection/[deleteProtection]). Otherwise `outsideStorage`, `insideTrash`, or `protected`; `RESTORE_TARGET_PROBLEMS` holds the failure detail for each.
+| Both restore services, for the original location and for every "keep both" candidate, before any request goes there.
+
+| `isDirectChildOf(resourceUri, containerUri)`
+| The resource lies exactly one path segment below the container.
+| `restoreTrashedFile` for the binary name in the tombstone.
+|===
+
+All comparisons use `toComparableUri` of `deleteProtection` (no fragment or query, lower-case host, resolved dot segments, uniform percent-encoding), so another spelling of a URL is no way around a rule.
+
+== How a restore applies the target rule
+
+A location outside the storage or inside the Recycle bin is refused right after the tombstone is read, before any request goes there. A protected container is refused as the place the restore is about to write to, that is, after an occupied location has been reported and after "keep both" has picked a location next to it. That order is deliberate: a folder that was moved to the Recycle bin before such folders were protected (for example `my-solid-app/`, which the app creates again at sign-in) still comes back next to the current one through "keep both", instead of staying in the Recycle bin until it expires. "Replace" on a protected location is refused.
+
+== Navigation
+
+.Parent
+link:../[file-explorer/services]
+
+.Uses
+* link:../deleteProtection/[deleteProtection]
+* link:../../../../infrastructure/solid/trashPaths/[trashPaths]

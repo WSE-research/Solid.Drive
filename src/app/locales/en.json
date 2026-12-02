@@ -469,6 +469,7 @@
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
         "purgeSuccess": "\"{{name}}\" permanently deleted",
         "purgeFail": "Delete failed",
+        "notATrashEntry": "This is not an item of the Recycle bin, so it was left alone.",
         "aclNotRestored": "Restored, but sharing permissions could not be restored",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"

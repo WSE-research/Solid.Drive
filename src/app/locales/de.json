@@ -469,6 +469,7 @@
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
         "purgeSuccess": "„{{name}}\" endgültig gelöscht",
         "purgeFail": "Löschen fehlgeschlagen",
+        "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",
         "aclNotRestored": "Wiederhergestellt, aber die Freigabeberechtigungen konnten nicht wiederhergestellt werden",
         "emptyTrashSuccess": "Papierkorb geleert",
         "emptyTrashPartialFail": "{{count}} Elemente konnten nicht gelöscht werden"

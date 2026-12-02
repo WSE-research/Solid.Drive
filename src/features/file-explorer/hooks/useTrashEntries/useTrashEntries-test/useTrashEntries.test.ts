@@ -316,7 +316,6 @@ describe('useTrashEntries', () => {
       fetch: mockFetch,
       catalogUri: trashCatalogUri,
       metadataUri: row.uri,
-      protect: { storageRootUri },
     });
     await waitFor(() => expect(result.current.entries).toEqual([]));
     expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(trashCatalogUri);
@@ -454,15 +453,53 @@ describe('useTrashEntries', () => {
 
     await result.current.purge(item);
 
-    // `protect` keeps a row of the trash catalog from naming the Recycle
-    // Bin itself, or anything else the Pod needs, as the thing to purge.
     expect(mockDeleteResource).toHaveBeenCalledWith({
       containerUri: item.containerUri,
       fetch: mockFetch,
       catalogUri: trashCatalogUri,
       metadataUri: item.entry.metadataUri,
-      protect: { storageRootUri, webId: mockWebId },
     });
+  });
+
+  it.each([
+    ['a user\'s file container', 'https://pod.example/docs/thesis.pdf/'],
+    ['the folder of the WebID document', 'https://pod.example/profile/'],
+    ['the Recycle Bin itself', 'https://pod.example/trash/'],
+    ['a container inside another entry', 'https://pod.example/trash/x/payload/'],
+    ['the storage root', 'https://pod.example/'],
+    ['a container on another server', 'https://elsewhere.example/trash/x/'],
+  ])('refuses to purge %s, which a row of the trash catalog can name but which is not an entry', async (_label, containerUri) => {
+    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const item = {
+      kind: 'file' as const,
+      entry: { metadataUri: `${containerUri}index.ttl`, binaryUri: `${containerUri}payload`, classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
+      containerUri,
+      tombstone: null,
+      contents: null,
+    };
+
+    const outcome = await result.current.purge(item);
+
+    expect(outcome).toEqual({ ok: false, reason: 'This is not an entry of the Recycle Bin, so it was left alone.' });
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('neither reads nor purges the place a row names when it is not an entry, even if an expired tombstone lies there', async () => {
+    const foreignRow: CatalogEntry = { ...trashRow('old-photo'), uri: 'https://pod.example/docs/thesis.pdf/index.ttl' };
+    mockUseCatalog.mockReturnValue({ entries: [foreignRow], loading: false, error: null });
+    mockFetch.mockImplementation(async (input: RequestInfo) => {
+      const url = String(input);
+      if (url.endsWith('tombstone.ttl')) return new Response(buildTombstoneTurtle(url, tombstoneFor('old-photo', PAST_EXPIRY)), { status: 200 });
+      return new Response('', { status: 404 });
+    });
+
+    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    await waitFor(() => expect(result.current.entries).toHaveLength(1));
+
+    expect(result.current.entries[0]).toMatchObject({ containerUri: 'https://pod.example/docs/thesis.pdf/', tombstone: null, contents: null });
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
   it('restoring a file sends the current user\'s storage location and identity, to put it back in the right place', async () => {

@@ -61,9 +61,13 @@ export const DELETE_PROTECTION_REASONS: Readonly<Record<DeleteProtectionKind, st
  * segment percent-encoded the same way. Returns null for a relative or
  * malformed URI.
  *
- * @internal
+ * @remarks
+ * Two URIs that a server treats as one resource should compare equal in
+ * this form, so that another spelling of a URI is no way around a check.
+ *
+ * @public
  */
-function comparable(uri: string): string | null {
+export function toComparableUri(uri: string): string | null {
   let url: URL;
   try {
     url = new URL(uri);
@@ -85,7 +89,7 @@ function comparable(uri: string): string | null {
 
 /**
  * True when `candidate` is `resource` itself or a container above it.
- * Both are in {@link comparable} form.
+ * Both are in {@link toComparableUri} form.
  *
  * @internal
  */
@@ -129,10 +133,10 @@ function protectedResources(context: DeleteProtectionContext): Array<{ kind: Del
  * @public
  */
 export function findDeleteProtection(resourceUri: string, context: DeleteProtectionContext): DeleteProtectionKind | null {
-  const candidate = comparable(resourceUri);
+  const candidate = toComparableUri(resourceUri);
   if (candidate === null) return null;
   for (const { kind, uri } of protectedResources(context)) {
-    const resource = comparable(uri);
+    const resource = toComparableUri(uri);
     if (resource !== null && isOrHolds(candidate, resource)) return kind;
   }
   return null;

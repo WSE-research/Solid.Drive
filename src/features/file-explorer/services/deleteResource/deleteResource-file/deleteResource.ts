@@ -62,8 +62,12 @@ export interface DeleteResourceArgs {
    * app needs (see `deleteProtection`): the storage root, the Recycle Bin
    * itself, and the WebID document, the catalog, and the app container,
    * or a container that holds one of them. Callers that delete what a
-   * user picked, or what a row of the trash catalog names, pass it; the
-   * trash services omit it for the containers they computed themselves.
+   * user picked pass it. The trash services do not: what they delete is
+   * named by a tombstone or a trash catalog row, which is data on the
+   * Pod, and is checked against narrower rules before it gets here (see
+   * `resourceBoundaries`): a trash entry is a container directly below
+   * `trash/`, and a restore target lies below the storage root, outside
+   * the Recycle Bin, and is not protected.
    */
   protect?: DeleteProtectionContext;
 }

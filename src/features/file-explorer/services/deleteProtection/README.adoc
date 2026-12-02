@@ -29,13 +29,14 @@ URIs are compared in one form (no fragment or query, lower-case host, resolved d
 `isDeleteProtected(resourceUri, context)`:: The same as a boolean, for the UI.
 `DELETE_PROTECTION_REASONS`:: The failure reason, per kind, that the delete services return when they refuse.
 `deleteProtectionKindOfReason(reason)`:: Maps such a reason back to its kind, so the UI can show the translated explanation (`fileExplorer.deleteProtected.*` in the locale files).
+`toComparableUri(uri)`:: The form in which URIs are compared here and in link:../resourceBoundaries/[resourceBoundaries].
 
 == Where it is used
 
-Services:: link:../softDeleteFolder/[softDeleteFolder] and link:../softDeleteFile/[softDeleteFile] refuse before they read or write anything. link:../deleteResource/[deleteResource] refuses when its caller passes the context as `protect`; every caller that deletes what a user picked, or what a row of the trash catalog names, does.
+Services:: link:../softDeleteFolder/[softDeleteFolder] and link:../softDeleteFile/[softDeleteFile] refuse before they read or write anything. link:../deleteResource/[deleteResource] refuses when its caller passes the context as `protect`; every caller that deletes what a user picked does. link:../restoreTrashedFile/[restoreTrashedFile] and link:../restoreTrashedFolder/[restoreTrashedFolder] refuse a protected container as the place to restore into, through link:../resourceBoundaries/[resourceBoundaries].
 UI:: The delete action is not offered for a protected row: link:../../components/FolderEntry/[FolderEntry] and link:../../components/FileCard/[FileCard] in the classic layout, and link:../../../onedrive-layout/components/SelectionActions/[SelectionActions] in the OneDrive layout. The rows stay visible and can be opened. If a refusal still happens, link:../../hooks/useGuardedSoftDelete/[useGuardedSoftDelete] shows the translated explanation.
 
-Not guarded: the deletes that the trash services issue for containers they computed themselves, namely the rollback of a failed soft delete or restore and the removal of a trash entry after a restore.
+The deletes that the trash services issue themselves (the purge of an entry, the removal of an entry after a restore, and the rollback of a failed restore) do not pass `protect`. Their targets come from a tombstone or a row of the trash catalog, which is data on the Pod that another client can write, so they are checked against narrower rules before any request: an entry must be a container directly below `trash/`, and a restore target must lie below the storage root, outside the Recycle bin, and must not be protected. See link:../resourceBoundaries/[resourceBoundaries]. The rollback of a failed file restore removes only the resources that restore wrote.
 
 == Navigation
 
