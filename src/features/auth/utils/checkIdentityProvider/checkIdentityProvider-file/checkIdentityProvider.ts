@@ -25,11 +25,27 @@ export const PROVIDER_CHECK_TIMEOUT_MS = 10_000;
  */
 export const OPENID_CONFIGURATION_PATH = "/.well-known/openid-configuration";
 
-/** Addresses every provider must announce. */
-const REQUIRED_ENDPOINTS = ["authorization_endpoint", "token_endpoint", "jwks_uri"] as const;
+/**
+ * Addresses every provider must announce.
+ *
+ * `registration_endpoint` is among them because the app registers itself
+ * with each provider at sign-in (`App.tsx` gives the session no client
+ * details). The sign-in library sends that registration to whatever the
+ * document names, so without the field the request would go to the
+ * relative address "undefined" on the app's own host. A provider without
+ * dynamic client registration cannot be used; if the app ever signs in
+ * with a client identifier of its own, the field can become optional
+ * again.
+ */
+const REQUIRED_ENDPOINTS = [
+  "authorization_endpoint",
+  "token_endpoint",
+  "jwks_uri",
+  "registration_endpoint",
+] as const;
 
 /** Addresses a provider may leave out, but which must be safe when present. */
-const OPTIONAL_ENDPOINTS = ["registration_endpoint", "end_session_endpoint"] as const;
+const OPTIONAL_ENDPOINTS = ["end_session_endpoint"] as const;
 
 /** Longest piece of provider-supplied text repeated in an error message. */
 const MAX_QUOTED_LENGTH = 120;
@@ -191,11 +207,11 @@ const assertEndpointsAreSafe = (configuration: Record<string, unknown>): void =>
  * Reads the provider's discovery document and checks it.
  *
  * Resolves with the checked document when `issuer` matches the requested
- * address and `authorization_endpoint`, `token_endpoint`, `jwks_uri` and, if
- * present, `registration_endpoint` and `end_session_endpoint` are `https:`
- * URLs (`http:` only on `localhost`, `127.0.0.1` and `[::1]`). Rejects with a
- * {@link ProviderRefusedError} otherwise, including when the document cannot
- * be read in time.
+ * address and `authorization_endpoint`, `token_endpoint`, `jwks_uri`,
+ * `registration_endpoint` and, if present, `end_session_endpoint` are
+ * `https:` URLs (`http:` only on `localhost`, `127.0.0.1` and `[::1]`).
+ * Rejects with a {@link ProviderRefusedError} otherwise, including when a
+ * required address is missing or the document cannot be read in time.
  *
  * @param issuerUrl - The provider the user wants to sign in with.
  * @param timeoutMs - Time limit for the request, body included.

@@ -168,6 +168,7 @@ describe('loginWithCheckedProvider — a provider that fails the check', () => {
     ['names a plain-http token endpoint', configurationOf(ISSUER, { token_endpoint: 'http://idp.example/token' }), 'unsafeEndpoint'],
     ['names another issuer', configurationOf('https://other.example'), 'issuerMismatch'],
     ['has no jwks_uri', configurationOf(ISSUER, { jwks_uri: undefined }), 'invalidConfiguration'],
+    ['has no registration_endpoint', configurationOf(ISSUER, { registration_endpoint: undefined }), 'invalidConfiguration'],
   ])('never calls login for a provider that %s', async (_label, configuration, reason) => {
     network.mockImplementation(async () => jsonResponse(configuration));
 
@@ -253,6 +254,27 @@ describe('loginWithCheckedProvider — with the real sign-in library', () => {
     expect(requestedUrls()).toEqual([DISCOVERY_URL]);
     expect(sessionStorage.getItem('token_endpoint')).toBeNull();
     expect(document.title).toBe(titleBefore);
+  });
+
+  it('refuses a provider without registration endpoint before the library is called, so no registration goes to an address that is not there', async () => {
+    const withoutRegistration = configurationOf(ISSUER);
+    delete withoutRegistration.registration_endpoint;
+    network.mockImplementation(async (input) =>
+      urlOf(input) === DISCOVERY_URL ? jsonResponse(withoutRegistration) : new Response('', { status: 405 }),
+    );
+    const session = new SessionCore();
+    const login = vi.fn(session.login.bind(session));
+
+    await expect(loginWithCheckedProvider(login, ISSUER, REDIRECT_URL)).rejects.toMatchObject({
+      reason: 'invalidConfiguration',
+      detail: 'registration_endpoint',
+    });
+
+    expect(login).not.toHaveBeenCalled();
+    // Only the discovery document was asked for; nothing was posted anywhere.
+    expect(network.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`)).toEqual([
+      `GET ${DISCOVERY_URL}`,
+    ]);
   });
 
   it('makes the library use the checked document even if the provider would answer differently the second time', async () => {

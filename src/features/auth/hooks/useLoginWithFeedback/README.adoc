@@ -10,7 +10,7 @@ This hook catches that, maps the underlying client's terse errors onto actionabl
 
 == The provider is checked before sign-in
 
-The hook does not call `useSolidAuth().login` directly. It calls link:../../utils/loginWithCheckedProvider/[loginWithCheckedProvider], which reads the provider's OpenID configuration and refuses the provider unless `issuer` matches the requested address and `authorization_endpoint`, `token_endpoint`, `jwks_uri` and, if present, `registration_endpoint` and `end_session_endpoint` are `https:` URLs (`http:` only on a local development host). For a refused provider `login` is never called, the user sees the reason, and the hook resolves to `false`.
+The hook does not call `useSolidAuth().login` directly. It calls link:../../utils/loginWithCheckedProvider/[loginWithCheckedProvider], which reads the provider's OpenID configuration and refuses the provider unless `issuer` matches the requested address and `authorization_endpoint`, `token_endpoint`, `jwks_uri`, `registration_endpoint` and, if present, `end_session_endpoint` are `https:` URLs (`http:` only on a local development host). For a refused provider `login` is never called, the user sees the reason, and the hook resolves to `false`.
 
 Every login entry point uses this hook: the landing page and the classic header. A lint rule (`no-restricted-syntax` in `eslint.config.js`) rejects `login` or `signUp` taken from `useSolidAuth()` anywhere else, so a new login button cannot skip the check by accident.
 

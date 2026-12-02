@@ -147,6 +147,7 @@ describe("useLoginWithFeedback", () => {
           authorization_endpoint: `${ISSUER}/auth`,
           token_endpoint: `${ISSUER}/token`,
           jwks_uri: `${ISSUER}/jwks`,
+          registration_endpoint: `${ISSUER}/reg`,
           ...overrides,
         }),
         { status: 200, headers: { "content-type": "application/json" } },

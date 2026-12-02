@@ -104,9 +104,8 @@ describe('checkIdentityProvider — a provider that passes', () => {
     }
   });
 
-  it('accepts a document without the optional endpoints', async () => {
+  it('accepts a document without the optional end-session endpoint', async () => {
     const configuration = configurationOf(ISSUER);
-    delete configuration.registration_endpoint;
     delete configuration.end_session_endpoint;
     answerWith(configuration);
 
@@ -248,8 +247,11 @@ describe('checkIdentityProvider — the issuer in the document', () => {
 });
 
 describe('checkIdentityProvider — the endpoints in the document', () => {
-  const REQUIRED = ['authorization_endpoint', 'token_endpoint', 'jwks_uri'] as const;
-  const CHECKED = [...REQUIRED, 'registration_endpoint', 'end_session_endpoint'] as const;
+  // registration_endpoint is required: the app registers itself with every
+  // provider, and the sign-in library posts that registration to whatever
+  // the document names.
+  const REQUIRED = ['authorization_endpoint', 'token_endpoint', 'jwks_uri', 'registration_endpoint'] as const;
+  const CHECKED = [...REQUIRED, 'end_session_endpoint'] as const;
 
   it.each(REQUIRED)('refuses a document without %s', async (field) => {
     const configuration = configurationOf(ISSUER);
@@ -307,7 +309,7 @@ describe('checkIdentityProvider — the endpoints in the document', () => {
   it('takes the last value when the document repeats a field, as every JSON reader in the browser does', async () => {
     answerWith(
       `{"issuer":"${ISSUER}","authorization_endpoint":"${ISSUER}/auth","token_endpoint":"${ISSUER}/token",` +
-        `"jwks_uri":"${ISSUER}/jwks","authorization_endpoint":"javascript:void(0)"}`,
+        `"jwks_uri":"${ISSUER}/jwks","registration_endpoint":"${ISSUER}/reg","authorization_endpoint":"javascript:void(0)"}`,
     );
 
     const refusal = await refusalOf(ISSUER);
