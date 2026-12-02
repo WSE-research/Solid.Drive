@@ -6,8 +6,8 @@
  * all three render the same name and avatar for a given WebID.
  */
 
-import { useResource, useSubject } from "@ldo/solid-react";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useResource } from "@ldo/solid-react";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { getInitial, getProfileDisplayName } from "@/shared/utils";
 
 /**
@@ -51,11 +51,11 @@ function isResourceLoading(resource: unknown): boolean {
 export function useContactProfile(webId: string): ContactProfileView {
   const profileDocumentUri = webId.split("#")[0];
   const profileResource = useResource(profileDocumentUri);
-  const profile = useSubject(SolidProfileShapeType, webId);
-  const displayName = getProfileDisplayName(profile ?? undefined, webId);
+  const profile = useProfileFacts(webId);
+  const displayName = getProfileDisplayName(profile, webId);
   return {
     displayName,
-    avatarUrl: profile?.img?.["@id"],
+    avatarUrl: profile?.img,
     initial: getInitial(displayName),
     isLoading: isResourceLoading(profileResource),
   };

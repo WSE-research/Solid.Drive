@@ -1,0 +1,83 @@
+import { describe, it, expect } from "vitest";
+import { isInsideStorage } from "../storageScope-file/storageScope";
+
+const ROOT = "https://pod.example/alice/";
+
+describe("isInsideStorage", () => {
+  it("accepts the storage root itself", () => {
+    expect(isInsideStorage(ROOT, ROOT)).toBe(true);
+  });
+
+  it("accepts a resource and a container below the root", () => {
+    expect(isInsideStorage("https://pod.example/alice/catalog.ttl", ROOT)).toBe(true);
+    expect(isInsideStorage("https://pod.example/alice/my-solid-app/photos/", ROOT)).toBe(true);
+  });
+
+  it("treats a root given without a trailing slash as a container", () => {
+    expect(isInsideStorage("https://pod.example/alice/catalog.ttl", "https://pod.example/alice")).toBe(true);
+    expect(isInsideStorage("https://pod.example/alice-other/catalog.ttl", "https://pod.example/alice")).toBe(false);
+  });
+
+  it("accepts a root at the origin", () => {
+    expect(isInsideStorage("https://pod.example/catalog.ttl", "https://pod.example/")).toBe(true);
+    expect(isInsideStorage("https://pod.example/catalog.ttl", "https://pod.example")).toBe(true);
+  });
+
+  it("ignores query and fragment of the candidate", () => {
+    expect(isInsideStorage("https://pod.example/alice/catalog.ttl?v=1#it", ROOT)).toBe(true);
+  });
+
+  it("rejects another origin", () => {
+    expect(isInsideStorage("https://evil.example/alice/catalog.ttl", ROOT)).toBe(false);
+    expect(isInsideStorage("http://pod.example/alice/catalog.ttl", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example:8443/alice/catalog.ttl", ROOT)).toBe(false);
+  });
+
+  it("rejects a host that only starts with the storage's host", () => {
+    expect(isInsideStorage("https://pod.example.evil.example/alice/x", "https://pod.example")).toBe(false);
+    expect(isInsideStorage("https://pod.example@evil.example/alice/x", ROOT)).toBe(false);
+  });
+
+  it("rejects a sibling whose name starts with the root's name", () => {
+    expect(isInsideStorage("https://pod.example/alice2/catalog.ttl", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice", ROOT)).toBe(false);
+  });
+
+  it("rejects a path that leaves the root through dot segments", () => {
+    expect(isInsideStorage("https://pod.example/alice/../bob/", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice/x/../../bob/catalog.ttl", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice/%2e%2e/bob/", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice/.%2E/bob/", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice\\..\\bob/", ROOT)).toBe(false);
+  });
+
+  it("accepts a path whose dot segments stay inside the root", () => {
+    expect(isInsideStorage("https://pod.example/alice/x/../catalog.ttl", ROOT)).toBe(true);
+    expect(isInsideStorage("https://pod.example/alice/./catalog.ttl", ROOT)).toBe(true);
+  });
+
+  it("compares scheme, host and default port in normalised form", () => {
+    expect(isInsideStorage("HTTPS://POD.example:443/alice/catalog.ttl", ROOT)).toBe(true);
+  });
+
+  it("compares the path case-sensitively", () => {
+    expect(isInsideStorage("https://pod.example/Alice/catalog.ttl", ROOT)).toBe(false);
+  });
+
+  it("rejects addresses that carry a user name or password", () => {
+    expect(isInsideStorage("https://user:secret@pod.example/alice/catalog.ttl", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice/catalog.ttl", "https://user@pod.example/alice/")).toBe(false);
+  });
+
+  it("rejects anything that is not an http(s) URL", () => {
+    expect(isInsideStorage("javascript:alert(1)", ROOT)).toBe(false);
+    expect(isInsideStorage("file:///alice/catalog.ttl", "file:///alice/")).toBe(false);
+    expect(isInsideStorage("/alice/catalog.ttl", ROOT)).toBe(false);
+    expect(isInsideStorage("", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice/catalog.ttl", "not a url")).toBe(false);
+  });
+
+  it("accepts http on the same origin, as used by a local development server", () => {
+    expect(isInsideStorage("http://localhost:3001/peach/catalog.ttl", "http://localhost:3001/peach/")).toBe(true);
+  });
+});

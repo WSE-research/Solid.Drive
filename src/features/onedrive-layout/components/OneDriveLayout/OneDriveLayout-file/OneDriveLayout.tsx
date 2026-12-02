@@ -16,8 +16,8 @@
 import type { FunctionComponent } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useResource, useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
 import { getAppContainerUri } from '@/infrastructure/solid/sharedCatalog';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
@@ -112,7 +112,7 @@ export const OneDriveLayout: FunctionComponent = () => {
 
   const { fetch: solidFetch, session } = useSolidAuth();
   void useResource(session.webId);
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
   const { storageRootUri } = useDriveInitialization();
   const contacts = useContacts();
   // Bumped after a delete or upload so the My Files view re-reads the
@@ -123,7 +123,7 @@ export const OneDriveLayout: FunctionComponent = () => {
 
   const webId = session.webId ?? '';
   const profileName = getProfileDisplayName(profile, webId);
-  const avatarSrc = profile?.img?.['@id'];
+  const avatarSrc = profile?.img;
 
   // Refresh the user's own catalog plus every cached shared catalog
   // the moment the tab regains focus, so changes made from another

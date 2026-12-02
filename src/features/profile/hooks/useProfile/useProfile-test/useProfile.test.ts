@@ -4,10 +4,10 @@ import { renderHook, act } from '@testing-library/react';
 const mockSession = { webId: 'https://pod.example/profile/card#me' };
 const mockFetch = vi.fn();
 let mockWebIdResource: Record<string, unknown> = { isLoading: () => false, reload: vi.fn().mockResolvedValue(undefined) };
-let mockProfile: Record<string, unknown> | null = {
+let mockProfile: Record<string, unknown> | undefined = {
   name: 'Test User',
   fn: 'Test FN',
-  img: { '@id': 'https://pod.example/avatar.jpg' },
+  img: 'https://pod.example/avatar.jpg',
 };
 const mockSaveProfileFields = vi.fn();
 const mockEnsureProfileDocType = vi.fn();
@@ -15,11 +15,14 @@ const mockEnsureProfileDocType = vi.fn();
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession, fetch: mockFetch }),
   useResource: () => mockWebIdResource,
-  useSubject: () => mockProfile,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: 'SolidProfileShapeType',
+const mockUseProfileFacts = vi.fn((webId: string | undefined) => {
+  void webId;
+  return mockProfile;
+});
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -43,7 +46,7 @@ describe('useProfile', () => {
     mockProfile = {
       name: 'Test User',
       fn: 'Test FN',
-      img: { '@id': 'https://pod.example/avatar.jpg' },
+      img: 'https://pod.example/avatar.jpg',
     };
     mockSession.webId = 'https://pod.example/profile/card#me';
   });
@@ -163,7 +166,7 @@ describe('useProfile', () => {
   });
 
   it('returns empty strings for name, imgUrl, and displayName when profile is null', () => {
-    mockProfile = null;
+    mockProfile = undefined;
     const { result } = renderHook(() => useProfile());
     expect(result.current.name).toBe('');
     expect(result.current.imgUrl).toBe('');
@@ -190,8 +193,13 @@ describe('useProfile', () => {
     // No error thrown
   });
 
+  it("reads the signed-in user's own profile facts", () => {
+    renderHook(() => useProfile());
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://pod.example/profile/card#me');
+  });
+
   it('uploadAvatar PUTs file to storageRoot/public/avatar.<ext> and sets imgUrl on success', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [{ '@id': 'https://pod.example/' }] } };
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
     mockFetch.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useProfile());
     const file = new File(['data'], 'photo.png', { type: 'image/png' });
@@ -204,7 +212,7 @@ describe('useProfile', () => {
   });
 
   it('uploadAvatar falls back to webId-derived storageRoot when profile has no storage', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [] } };
+    mockProfile = { ...mockProfile, storage: [] };
     mockFetch.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useProfile());
     const file = new File(['data'], 'photo.png', { type: 'image/png' });
@@ -224,7 +232,7 @@ describe('useProfile', () => {
   });
 
   it('uploadAvatar throws when response is not ok', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [{ '@id': 'https://pod.example/' }] } };
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
     mockFetch.mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden' });
     const { result } = renderHook(() => useProfile());
     const file = new File(['data'], 'photo.png', { type: 'image/png' });
@@ -234,7 +242,7 @@ describe('useProfile', () => {
   });
 
   it('uploadAvatar sets isUploadingAvatar true during upload and false after', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [{ '@id': 'https://pod.example/' }] } };
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
     let resolveFetch!: () => void;
     mockFetch.mockReturnValue(
       new Promise<{ ok: boolean }>((resolve) => { resolveFetch = () => resolve({ ok: true }); })

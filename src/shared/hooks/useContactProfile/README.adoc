@@ -31,3 +31,4 @@ link:../[shared/hooks]
 
 .Uses
 * link:../../utils/[utils]
+* link:../useProfileFacts/[useProfileFacts]

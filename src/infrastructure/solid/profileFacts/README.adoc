@@ -1,0 +1,35 @@
+= profileFacts
+
+Reads what a WebID's own profile document says about that WebID: name, avatar, contacts, storage root, and catalog link.
+
+LDO keeps every document the app loads in one dataset, one named graph per document, and its subject objects (`useSubject`, `usingType(...).fromSubject(...)`) read across all graphs. A contact's profile, a requester's profile, or a file's metadata can therefore make statements about any WebID, including the signed-in user's. The functions here look at one graph only, the one named after the WebID's document, so nobody but the owner of that document decides where the user's catalog and storage are, who the user's contacts are, or what a person is called.
+
+This module is the only place profile data is taken from the dataset. React code reaches it through link:../../../shared/hooks/useProfileFacts/[useProfileFacts]; a merged read cannot be written without the LDO profile shape type, and importing that type is rejected twice: by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and, in the test workflow, by `tests/integration/profile-read-guard.test.ts`.
+
+== Exports
+
+[cols="1,3", options="header"]
+|===
+| Name | Description
+
+| `ProfileFacts` | Plain read-only snapshot: `webId`, `documentUri`, `name` (`foaf:name`), `fn` (`vcard:fn`), `img` (`foaf:img`), `knows` (`foaf:knows`), `storage` (`pim:storage`), `catalog` (`dcat:catalog`). Not assignable from the LDO `SolidProfile` type, so an LDO object cannot be passed where facts are expected
+| `profileDocumentUri(webId)` | The WebID without fragment and query, normalised the way LDO names the graph of a fetched document; `undefined` for anything that is not an `http(s)` URL
+| `readProfileFacts(dataset, webId)` | Reads the facts from the graph of the WebID's document only. IRI-valued properties accept only IRIs, names only literals. Returns empty lists while the document is not loaded
+| `profileStorageRoot(profile)` | The first declared `pim:storage` that is an `http(s)` URL. Pod discovery, the classic file card, and the avatar upload all take the profile's storage root from here, so they agree on it
+|===
+
+`ldp:inbox` is not part of the facts: link:../../inbox/inboxAccess/[inboxAccess] fetches the profile document by itself and parses it in isolation, so it never saw the merged dataset.
+
+== See also
+
+* link:../storageScope/[storageScope] decides whether an address taken from a profile lies inside the user's storage.
+* link:../catalog/[catalog] resolves the catalog address from these facts (`resolveCatalogUri`).
+* link:../profile/[profile] is the write side: it patches the profile document.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../../../config/[config]

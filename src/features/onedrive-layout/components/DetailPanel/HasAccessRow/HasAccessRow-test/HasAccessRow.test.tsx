@@ -9,7 +9,10 @@ vi.mock('@/features/onedrive-layout/hooks/useSharingLabel', () => ({
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({}),
-  useSubject: () => ({ fn: 'Alice' }),
+}));
+
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: () => ({ fn: 'Alice' }),
 }));
 
 vi.mock('react-i18next', () => ({

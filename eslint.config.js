@@ -64,6 +64,23 @@ export default defineConfig([
     },
   },
 
+  // ── Exception: useProfileFacts ────────────────────────────────────────────
+  // This hook lives in shared/ because app/, every feature, and other shared
+  // hooks read Solid profiles through it. The reading itself (one WebID, one
+  // named graph) is Solid infrastructure and stays React-free in
+  // infrastructure/solid/profileFacts, so the hook is allowed to reach into
+  // infrastructure/ while staying barred from app/ and features/.
+  {
+    files: ['src/shared/hooks/useProfileFacts/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [
+          { group: ['@/app/*', '@/features/*'], message: 'shared/ must not import from app/ or features/.' },
+        ],
+      }],
+    },
+  },
+
   // ── Layer: infrastructure/ ────────────────────────────────────────────────
   // May import from shared/, types/, config/. Not from app/ or features/.
   {
@@ -165,6 +182,33 @@ export default defineConfig([
         patterns: [
           { group: ['@fluentui/react-icons'], message: 'Import icons from @/features/onedrive-layout/icons instead.' },
         ],
+      }],
+    },
+  },
+
+  // ── Guard: Solid profiles are read through useProfileFacts ───────────────
+  // LDO keeps every loaded document in one dataset, and a subject read with
+  // the profile shape (`useSubject(SolidProfileShapeType, webId)`,
+  // `usingType(...).fromSubject(webId)`) merges what all of them say about a
+  // WebID. A document from another Pod could then set the signed-in user's
+  // catalog, storage root, contacts, or name. Profile data is therefore read
+  // only from the WebID's own document, by `useProfileFacts` (React) or
+  // `readProfileFacts` (plain code). Without the shape type no merged
+  // profile read can be written, so importing it is an error everywhere.
+  // The test workflow does not run lint; there the same rule is enforced by
+  // tests/integration/profile-read-guard.test.ts.
+  // This uses the typescript-eslint rule, not the core `no-restricted-imports`
+  // of the layer blocks above: a later block replaces a rule's options for the
+  // files both match, so a guard that shared a rule name with another block
+  // would silently drop out for those files.
+  {
+    files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        patterns: [{
+          regex: 'solidProfile\\.shapeTypes',
+          message: 'Do not read Solid profiles through the LDO profile shape: it merges every loaded document. Use useProfileFacts (@/shared/hooks/useProfileFacts) or readProfileFacts (@/infrastructure/solid/profileFacts), which read only the WebID\'s own profile document.',
+        }],
       }],
     },
   },

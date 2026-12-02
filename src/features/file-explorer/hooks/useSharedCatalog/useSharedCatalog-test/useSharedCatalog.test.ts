@@ -3,20 +3,21 @@ import { renderHook, waitFor } from '@testing-library/react';
 
 const mockFetch = vi.fn();
 const mockProfileResource = { isLoading: () => false };
-let mockProfileOverride: Record<string, unknown> | null = null;
-const defaultProfile: Record<string, unknown> = {
-  storage: { toArray: () => [{ '@id': 'https://contact.example/' }] },
-  catalog: { '@id': 'https://contact.example/catalog.ttl' },
+type ContactFacts = { storage: string[]; catalog?: string };
+let mockProfileOverride: ContactFacts | null = null;
+const defaultProfile: ContactFacts = {
+  storage: ['https://contact.example/'],
+  catalog: 'https://contact.example/catalog.ttl',
 };
+const mockUseProfileFacts = vi.fn((webId: string) => (webId ? mockProfileOverride ?? defaultProfile : undefined));
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ fetch: mockFetch }),
   useResource: () => mockProfileResource,
-  useSubject: () => mockProfileOverride ?? defaultProfile,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: 'SolidProfileShapeType',
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string) => mockUseProfileFacts(webId),
 }));
 
 const mockParseCatalog = vi.fn();
@@ -34,7 +35,8 @@ vi.mock('@/infrastructure/solid/sharedCatalog', () => ({
   isSharedCatalogFile: (name: string) => name.startsWith('.shared-') && name.endsWith('.ttl'),
 }));
 
-vi.mock('@/config', () => ({
+vi.mock('@/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config')>()),
   DEFAULT_FILE_TYPE_URI: 'http://schema.org/DigitalDocument',
   DEFAULT_CATALOG_FILENAME: 'catalog.ttl',
   SYSTEM_FILES: new Set(['catalog.ttl', 'robots.txt', 'README', '.acl', '.meta']),
@@ -445,8 +447,7 @@ describe('useSharedCatalog', () => {
     // Return empty catalog URIs and no catalog on profile
     mockGetCandidateUris.mockReturnValue([]);
     mockProfileOverride = {
-      storage: { toArray: () => [{ '@id': 'https://contact.example/' }] },
-      catalog: null,
+      storage: ['https://contact.example/'],
     };
 
 
@@ -531,8 +532,7 @@ describe('useSharedCatalog', () => {
   it('uses storage fallback from profileDocUri when profile has no storage triple', async () => {
     // Profile with empty storage array → falls back to profileDocUri.replace(...)
     mockProfileOverride = {
-      storage: { toArray: () => [] },
-      catalog: null,
+      storage: [],
     };
     const mainEntries = [{ uri: 'https://contact.example/files/doc/index.ttl', title: 'Doc', conformsTo: '' }];
 
@@ -580,15 +580,30 @@ describe('useSharedCatalog', () => {
     expect(mockFetch.mock.calls.length).toBe(fetchCountAfterFirst);
   });
 
-  it('returns empty catalogUris and null mainCatalogUri when storageRoot is empty string', () => {
-
+  it("takes the contact's storage root and catalog link from the contact's own profile facts", async () => {
     mockProfileOverride = {
-      storage: { toArray: () => [{ '@id': '' }] },
-      catalog: null,
+      storage: ['https://contact.example/pod/'],
+      catalog: 'https://contact.example/pod/custom-catalog.ttl',
     };
+    mockGetCandidateUris.mockReturnValue([]);
 
-    const { result } = renderHook(() =>
+    renderHook(() =>
       useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://contact.example/profile/card#me');
+    expect(mockGetCandidateUris).toHaveBeenCalledWith(
+      'https://contact.example/pod/my-solid-app/',
+      'https://viewer.example/profile/card#me',
+    );
+    await waitFor(() => {
+      expect(mockFetch).toHaveBeenCalledWith('https://contact.example/pod/custom-catalog.ttl');
+    });
+  });
+
+  it('returns empty catalogUris and null mainCatalogUri when there is no contact WebID to derive a storage root from', () => {
+    const { result } = renderHook(() =>
+      useSharedCatalog('', 'https://viewer.example/profile/card#me')
     );
 
     // With both catalogUris=[] and mainCatalogUri=null, the effect early-returns (line 58)

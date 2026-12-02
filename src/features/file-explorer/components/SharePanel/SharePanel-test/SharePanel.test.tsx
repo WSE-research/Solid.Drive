@@ -18,9 +18,9 @@ let mockAclState = {
 
 let mockSessionWebId: string | undefined = 'https://owner.example/profile/card#me';
 let mockResourceLoading = false;
-let mockSubjectMap: Record<string, Record<string, unknown> | null> = {
-  'https://alice.example/profile/card#me': { name: 'Alice', fn: null },
-  'https://bob.example/profile/card#me': { name: 'Bob', fn: null },
+let mockProfileFactsByWebId: Record<string, { name?: string; fn?: string }> = {
+  'https://alice.example/profile/card#me': { name: 'Alice' },
+  'https://bob.example/profile/card#me': { name: 'Bob' },
 };
 
 vi.mock('react-i18next', () => ({
@@ -30,11 +30,11 @@ vi.mock('react-i18next', () => ({
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: { webId: mockSessionWebId } }),
   useResource: () => ({ isLoading: () => mockResourceLoading }),
-  useSubject: (_type: unknown, webId: string) => mockSubjectMap[webId] ?? null,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
+// Each contact's name comes from the facts of that contact's own WebID.
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string) => mockProfileFactsByWebId[webId],
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -79,9 +79,9 @@ describe('SharePanel', () => {
     vi.clearAllMocks();
     mockSessionWebId = 'https://owner.example/profile/card#me';
     mockResourceLoading = false;
-    mockSubjectMap = {
-      'https://alice.example/profile/card#me': { name: 'Alice', fn: null },
-      'https://bob.example/profile/card#me': { name: 'Bob', fn: null },
+    mockProfileFactsByWebId = {
+      'https://alice.example/profile/card#me': { name: 'Alice' },
+      'https://bob.example/profile/card#me': { name: 'Bob' },
     };
     mockAclState = {
       grantees: [],
@@ -214,8 +214,8 @@ describe('SharePanel', () => {
   });
 
   it('uses contact.name as display name when it is set', () => {
-    mockSubjectMap = {
-      'https://alice.example/profile/card#me': { name: 'Alice Name', fn: null },
+    mockProfileFactsByWebId = {
+      'https://alice.example/profile/card#me': { name: 'Alice Name' },
     };
     mockAclState.grantees = ['https://alice.example/profile/card#me'];
     render(<SharePanel {...baseProps} />);
@@ -223,8 +223,8 @@ describe('SharePanel', () => {
   });
 
   it('displays contact.fn fallback when contact.name is null', () => {
-    mockSubjectMap = {
-      'https://alice.example/profile/card#me': { name: null, fn: 'Alice FN' },
+    mockProfileFactsByWebId = {
+      'https://alice.example/profile/card#me': { fn: 'Alice FN' },
     };
     mockAclState.grantees = ['https://alice.example/profile/card#me'];
     render(<SharePanel {...baseProps} />);
@@ -232,7 +232,7 @@ describe('SharePanel', () => {
   });
 
   it('uses webIdFallbackName when contact is null (both name and fn undefined)', () => {
-    mockSubjectMap = {};
+    mockProfileFactsByWebId = {};
     mockAclState.grantees = ['https://unknown.example/profile/card#me'];
     render(<SharePanel {...baseProps} />);
     // host 'unknown.example' has only 2 parts → no subdomain to extract;
@@ -243,7 +243,7 @@ describe('SharePanel', () => {
   it('falls back to the host when subdomain and path are uninformative', () => {
     // host has a single label and path segments are all scaffolding
     // ('card' / 'profile'), so we fall back to the host itself.
-    mockSubjectMap = {};
+    mockProfileFactsByWebId = {};
     const webId = 'https://profile/card#me';
     mockAclState.grantees = [webId];
     render(<SharePanel {...baseProps} contacts={[

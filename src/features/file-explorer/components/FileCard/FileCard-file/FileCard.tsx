@@ -9,7 +9,8 @@ import type { FunctionComponent } from "react";
 import { useResource, useSubject, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
 import { CatalogEntryShShapeType } from "@/.ldo/catalogEntry.shapeTypes";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isLoadable, isReadable, isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { formatBytes } from "@/shared/utils/formatBytes";
 import type { SolidLeaf } from "@ldo/connected-solid";
@@ -84,18 +85,18 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
   const containerResource = useResource(containerUri);
   const fileMeta = useSubject(CatalogEntryShShapeType, metadataUri);
   const publisherWebId = fileMeta?.publisher?.["@id"];
-  const publisherProfile = useSubject(SolidProfileShapeType, publisherWebId);
+  const publisherProfile = useProfileFacts(publisherWebId);
   const publisherName = publisherProfile?.fn ?? publisherProfile?.name ?? publisherWebId;
   const { session, fetch: solidFetch } = useSolidAuth();
   const [showInfo, setShowInfo] = useState(false);
   const [showShare, setShowShare] = useState(false);
 
-  const ownerProfile = useSubject(SolidProfileShapeType, session.webId);
-  const contacts = useMemo(
-    () => ownerProfile?.knows?.toArray().map((c: { "@id": string }) => c["@id"]) ?? [],
-    [ownerProfile]
-  );
-  const ownerStorageRoot = ownerProfile?.storage?.toArray()?.[0]?.["@id"];
+  // Contacts and storage root come from the owner's own profile document
+  // only; no other loaded document can add a contact or redirect the
+  // Recycle Bin to another server.
+  const ownerProfile = useProfileFacts(session.webId);
+  const contacts = useMemo(() => [...(ownerProfile?.knows ?? [])], [ownerProfile]);
+  const ownerStorageRoot = profileStorageRoot(ownerProfile);
   const appContainerUri = ownerStorageRoot ? getAppContainerUri(ownerStorageRoot) : null;
 
   const isShared = useFileSharing(containerUri, solidFetch);

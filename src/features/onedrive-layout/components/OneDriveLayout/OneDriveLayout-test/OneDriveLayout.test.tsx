@@ -170,13 +170,17 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string, fallback?: string) => fallback ?? key],
 }));
 
-const mockProfileSubject: { current: Record<string, unknown> | null } = { current: null };
+const mockUseProfileFacts = vi.fn<(webId: string | undefined) => Record<string, unknown> | undefined>(
+  () => undefined,
+);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
+}));
 const mockSession: {
   current: { webId: string | undefined; isActive: boolean };
 } = { current: { webId: 'https://owner/me', isActive: true } };
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession.current, fetch: vi.fn() }),
-  useSubject: () => mockProfileSubject.current,
   useResource: () => null,
   useLdo: () => ({ dataset: { match: () => [] } }),
 }));
@@ -244,8 +248,11 @@ vi.mock('@/infrastructure/solid/resourceGuards', () => ({
   isReloadable: () => false,
 }));
 
+const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string>(
+  () => 'https://pod/catalog',
+);
 vi.mock('@/infrastructure/solid/catalog', () => ({
-  resolveCatalogUri: () => 'https://pod/catalog',
+  resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
   removeFromCatalog: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -321,6 +328,24 @@ describe('OneDriveLayout', () => {
   it('renders the onedrive-layout root element', () => {
     const { container } = render(<OneDriveLayout />);
     expect(container.querySelector('onedrive-layout')).toBeInTheDocument();
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    const ownFacts = {
+      webId: 'https://owner/me',
+      documentUri: 'https://owner/me',
+      knows: [],
+      storage: [],
+      catalog: 'https://pod/catalog',
+    };
+    mockUseProfileFacts.mockReturnValue(ownFacts);
+    try {
+      render(<OneDriveLayout />);
+      expect(mockUseProfileFacts).toHaveBeenCalledWith('https://owner/me');
+      expect(mockResolveCatalogUri).toHaveBeenCalledWith(ownFacts, 'https://pod/');
+    } finally {
+      mockUseProfileFacts.mockReturnValue(undefined);
+    }
   });
 
   it('defaults to the recent (Home) view', () => {

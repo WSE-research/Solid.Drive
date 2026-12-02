@@ -7,8 +7,8 @@
  */
 
 import { useMemo } from 'react';
-import { useResource, useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 
 /**
  * Returns the list of contact WebIDs from the current session profile.
@@ -19,6 +19,9 @@ import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
  * tab, or by another component on this page, is reflected here without a
  * full reload.
  *
+ * Only the user's own profile document counts: a `foaf:knows` that some
+ * other loaded document states about the user does not make a contact.
+ *
  * @public
  */
 export function useContacts(): string[] {
@@ -26,18 +29,9 @@ export function useContacts(): string[] {
   // Force a fetch + subscription on the signed-in profile so a freshly
   // added contact triggers a re-render of every consumer.
   void useResource(session.webId, { subscribe: true });
-  const profile = useSubject(SolidProfileShapeType, session.webId);
-  const knowsCount = profile?.knows?.toArray().length ?? 0;
+  const profile = useProfileFacts(session.webId);
 
-  return useMemo(
-    () =>
-      profile?.knows
-        ?.toArray()
-        .map((contact: { '@id': string }) => contact['@id']) ?? [],
-    // knowsCount is included on purpose: LDO keeps the profile proxy
-    // reference stable across updates, so `profile` alone would not
-    // recompute this when foaf:knows changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile, knowsCount],
-  );
+  // `profile` is a new object whenever a fact changes, so it is the only
+  // dependency needed.
+  return useMemo(() => [...(profile?.knows ?? [])], [profile]);
 }

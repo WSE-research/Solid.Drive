@@ -15,7 +15,7 @@ import {
   resolveCatalogUri,
 } from '../catalog-file/catalog';
 import { getFileTypeLabel } from "@/infrastructure/validation/fileTypeRegistry";
-import type { SolidProfile } from "@/.ldo/solidProfile.typings";
+import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import type { CatalogEntry } from "@/types";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -1254,21 +1254,51 @@ describe("resolveCatalogUri", () => {
       .toBe("https://pod.example/catalog.ttl");
   });
 
-  it("uses the catalog URI from the profile when present", () => {
-    const profile = { catalog: { "@id": "https://pod.example/my-catalog.ttl" } } as SolidProfile;
-    expect(resolveCatalogUri(profile, "https://pod.example/"))
-      .toBe("https://pod.example/my-catalog.ttl");
+  const profileLinking = (catalog: string | undefined): ProfileFacts => ({
+    webId: "https://pod.example/profile/card#me",
+    documentUri: "https://pod.example/profile/card",
+    knows: [],
+    storage: ["https://pod.example/"],
+    catalog,
   });
 
-  it("falls back to storageRoot/catalog.ttl when profile catalog is null", () => {
-    const profile = { catalog: null } as unknown as SolidProfile;
-    expect(resolveCatalogUri(profile, "https://pod.example/"))
+  it("uses the catalog URI from the profile when it lies inside the storage root", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/my-catalog.ttl"), "https://pod.example/"))
+      .toBe("https://pod.example/my-catalog.ttl");
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice/data/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/data/catalog.ttl");
+  });
+
+  it("falls back to storageRoot/catalog.ttl when the profile links no catalog", () => {
+    expect(resolveCatalogUri(profileLinking(undefined), "https://pod.example/"))
       .toBe("https://pod.example/catalog.ttl");
   });
 
-  it("profile catalog takes precedence over storageRoot fallback", () => {
-    const profile = { catalog: { "@id": "https://other.example/shared-catalog.ttl" } } as SolidProfile;
-    expect(resolveCatalogUri(profile, "https://pod.example/"))
-      .toBe("https://other.example/shared-catalog.ttl");
+  it("ignores a profile catalog on another origin", () => {
+    expect(resolveCatalogUri(profileLinking("https://other.example/shared-catalog.ttl"), "https://pod.example/"))
+      .toBe("https://pod.example/catalog.ttl");
+  });
+
+  it("ignores a profile catalog in another Pod of the same server", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/bob/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice2/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+  });
+
+  it("ignores a profile catalog that leaves the storage root through dot segments", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice/../bob/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice/%2e%2e/bob/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+  });
+
+  it("ignores a profile catalog that is not an http(s) URL", () => {
+    expect(resolveCatalogUri(profileLinking("urn:uuid:9f1c"), "https://pod.example/"))
+      .toBe("https://pod.example/catalog.ttl");
+  });
+
+  it("returns undefined without a storage root even when the profile links a catalog", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/my-catalog.ttl"), undefined)).toBeUndefined();
   });
 });

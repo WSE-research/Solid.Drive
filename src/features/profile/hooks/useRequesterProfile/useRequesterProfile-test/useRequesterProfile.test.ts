@@ -2,19 +2,22 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 
 let mockResource: Record<string, unknown> = { isLoading: () => false };
-let mockProfile: Record<string, unknown> | null = null;
+let mockProfile: Record<string, unknown> | undefined = undefined;
 const useResourceSpy = vi.fn();
+const useProfileFactsSpy = vi.fn();
 
 vi.mock("@ldo/solid-react", () => ({
   useResource: (uri: string) => {
     useResourceSpy(uri);
     return mockResource;
   },
-  useSubject: () => mockProfile,
 }));
 
-vi.mock("@/.ldo/solidProfile.shapeTypes", () => ({
-  SolidProfileShapeType: "SolidProfileShapeType",
+vi.mock("@/shared/hooks/useProfileFacts", () => ({
+  useProfileFacts: (webId: string) => {
+    useProfileFactsSpy(webId);
+    return mockProfile;
+  },
 }));
 
 vi.mock("@/infrastructure/solid/resourceGuards", () => ({
@@ -28,7 +31,16 @@ describe("useRequesterProfile", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockResource = { isLoading: () => false };
-    mockProfile = null;
+    mockProfile = undefined;
+  });
+
+  it("reads name and avatar from the requester's own profile facts and returns them", () => {
+    mockProfile = { name: "Alice Doe" };
+    const { result } = renderHook(() =>
+      useRequesterProfile("https://alice.example/profile/card#me"),
+    );
+    expect(useProfileFactsSpy).toHaveBeenCalledWith("https://alice.example/profile/card#me");
+    expect(result.current.profile).toBe(mockProfile);
   });
 
   it("strips the hash fragment when subscribing to the profile document", () => {
@@ -52,7 +64,7 @@ describe("useRequesterProfile", () => {
   });
 
   it("returns the profile name and avatar when both are present", () => {
-    mockProfile = { name: "Alice Doe", img: { "@id": "https://example/a.jpg" } };
+    mockProfile = { name: "Alice Doe", img: "https://example/a.jpg" };
     const { result } = renderHook(() =>
       useRequesterProfile("https://alice.example/profile/card#me"),
     );

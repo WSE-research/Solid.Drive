@@ -7,9 +7,8 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useSubject } from '@ldo/solid-react';
 import { useTranslation } from 'react-i18next';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { FileCard } from '@/features/file-explorer/components/FileCard';
 import { ContactCatalogBrowser } from '@/features/file-explorer/components/ContactCatalogBrowser';
 import { toContainerUri } from '@/infrastructure/solid/sharedCatalog';
@@ -63,14 +62,14 @@ export const ContactSharedFiles: FunctionComponent<ContactSharedFilesProps> = ({
   hideFromHeading = false,
 }) => {
   const [translate] = useTranslation();
-  const profile = useSubject(SolidProfileShapeType, contactWebId);
+  const profile = useProfileFacts(contactWebId);
 
   const { sharedEntries, typeGroups, resolvedCatalogUri, catalogAccessible } =
     useSharedCatalog(contactWebId, viewerWebId);
 
   if (!catalogAccessible) return null;
 
-  const displayName = getProfileDisplayName(profile ?? undefined, contactWebId);
+  const displayName = getProfileDisplayName(profile, contactWebId);
   const catalogUriOrFallback = resolvedCatalogUri ?? '';
   const filteredEntries = sharedEntries.filter(entryFilter);
   const filteredTypeGroups = [...typeGroups.entries()].filter(

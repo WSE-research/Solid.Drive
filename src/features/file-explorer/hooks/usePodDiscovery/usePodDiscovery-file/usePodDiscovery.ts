@@ -4,9 +4,10 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useLdo, useResource, useSolidAuth, useSubject } from "@ldo/solid-react";
+import { useLdo, useResource, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isLoadable, isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { getAppContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { discoverStorageRoot } from "@/infrastructure/solid/storageDiscovery";
@@ -24,6 +25,13 @@ interface UsePodDiscoveryReturn {
 /**
  * Finds pim:storage in the user's profile and prepares navigation defaults.
  *
+ * @remarks
+ * The storage root decides where the app reads and writes, so it is taken
+ * only from the user's own profile document or, when that names none,
+ * from the server's own answer on the way up from the WebID. A
+ * `pim:storage` that another loaded document states about the user is
+ * never used.
+ *
  * @param storageRetryDelayMs - Delay before retrying if storage not found
  *
  * @public
@@ -31,7 +39,7 @@ interface UsePodDiscoveryReturn {
 export function usePodDiscovery(storageRetryDelayMs: number): UsePodDiscoveryReturn {
   const [translate] = useTranslation();
   const { session, fetch: solidFetch } = useSolidAuth();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
   const webIdResource = useResource(session.webId);
   const { getResource } = useLdo();
   const initialized = useRef(false);
@@ -67,7 +75,7 @@ export function usePodDiscovery(storageRetryDelayMs: number): UsePodDiscoveryRet
   useEffect(() => {
     if (initialized.current) return;
 
-    const storageRootId = profile?.storage?.toArray()?.[0]?.["@id"];
+    const storageRootId = profileStorageRoot(profile);
     if (storageRootId) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       applyStorageRoot(storageRootId as SolidContainerUri);
