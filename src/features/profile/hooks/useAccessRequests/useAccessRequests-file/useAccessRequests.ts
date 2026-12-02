@@ -29,6 +29,7 @@ import {
   catalogEntryToSharedEntry,
   syncSharedCatalog,
 } from "@/features/sharing/services/sharedCatalogWriter";
+import { reviewAccessRequest } from "@/features/profile/utils/reviewAccessRequest";
 import { CONTENT_TYPES } from "@/config";
 import type { CatalogEntry, FetchFn } from "@/types";
 
@@ -96,24 +97,30 @@ async function readCatalogEntries(catalogUri: string, fetch: FetchFn): Promise<C
   return parseCatalog(await response.text(), catalogUri);
 }
 
-async function grantTypeAccess(
-  request: AccessRequest,
-  catalogUri: string,
+/**
+ * Grants the requester read access to the given file rows, each through
+ * the file's own container, and lists the granted rows in the requester's
+ * shared catalog.
+ *
+ * @remarks
+ * `entries` come from {@link reviewAccessRequest}, never from the request
+ * itself: the request only selects among the owner's own file rows.
+ */
+async function grantFileRows(
+  entries: readonly CatalogEntry[],
+  requesterWebId: string,
   appContainerUri: string,
   ownerWebId: string,
   fetch: FetchFn,
 ): Promise<void> {
-  const entries = await readCatalogEntries(catalogUri, fetch);
-  const matching = entries.filter((entry) => entry.conformsTo === request.forClass);
-
   const granted: CatalogEntry[] = [];
   const failures: unknown[] = [];
-  for (const entry of matching) {
+  for (const entry of entries) {
     try {
       await grantContainerReadAccess(
         toContainerUri(entry.uri),
         ownerWebId,
-        request.requesterWebId,
+        requesterWebId,
         fetch,
       );
       granted.push(entry);
@@ -123,41 +130,34 @@ async function grantTypeAccess(
   }
   await syncSharedCatalog({
     appContainerUri,
-    contactWebId: request.requesterWebId,
+    contactWebId: requesterWebId,
     ownerWebId,
     entries: granted.map(catalogEntryToSharedEntry),
     fetch,
   });
-  if (matching.length > 0 && granted.length === 0) {
+  if (entries.length > 0 && granted.length === 0) {
     const first = failures[0];
     throw first instanceof Error ? first : new Error(String(first));
   }
 }
 
-async function grantFileAccess(
+/** A catalog request names no file; every other request is checked against the catalog. */
+const needsCatalog = (request: AccessRequest): boolean => request.requestType !== "catalog";
+
+/**
+ * Marks a request that must not be approved. A request that needs the
+ * catalog stays unmarked until the catalog has been read; `approve`
+ * checks it again in any case.
+ */
+function markIfInvalid(
   request: AccessRequest,
-  catalogUri: string,
-  appContainerUri: string,
-  ownerWebId: string,
-  fetch: FetchFn,
-): Promise<void> {
-  await grantContainerReadAccess(
-    request.accessTo,
-    ownerWebId,
-    request.requesterWebId,
-    fetch,
-  );
-  const entries = await readCatalogEntries(catalogUri, fetch);
-  const entry = entries.find((candidate) => toContainerUri(candidate.uri) === request.accessTo);
-  if (entry) {
-    await syncSharedCatalog({
-      appContainerUri,
-      contactWebId: request.requesterWebId,
-      ownerWebId,
-      entries: [catalogEntryToSharedEntry(entry)],
-      fetch,
-    });
-  }
+  catalogEntries: readonly CatalogEntry[] | null,
+  storageRoot: string,
+): AccessRequest {
+  const entries = needsCatalog(request) ? catalogEntries : [];
+  if (entries === null) return request;
+  const review = reviewAccessRequest(request, entries, storageRoot);
+  return review.approvable ? request : { ...request, invalidReason: review.reason };
 }
 
 const toErrorMessage = (err: unknown): string =>
@@ -192,13 +192,38 @@ export function useAccessRequests(
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyMessageUri, setBusyMessageUri] = useState<string | null>(null);
+  // The owner's own catalog as last read, or null while it has not been read.
+  const [catalogEntries, setCatalogEntries] = useState<CatalogEntry[] | null>(null);
 
   const allRequestsRef = useRef<AccessRequest[]>([]);
   useEffect(() => {
     allRequestsRef.current = allRequests;
   }, [allRequests]);
 
-  const requests = useMemo(() => dedupeAccessRequests(allRequests), [allRequests]);
+  const hasRequestNeedingCatalog = allRequests.some(needsCatalog);
+  useEffect(() => {
+    if (!hasRequestNeedingCatalog || !catalogUri) return;
+    let cancelled = false;
+    readCatalogEntries(catalogUri, solidFetch).then(
+      (entries) => {
+        if (!cancelled) setCatalogEntries(entries);
+      },
+      () => {
+        if (!cancelled) setCatalogEntries(null);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [allRequests, hasRequestNeedingCatalog, catalogUri, solidFetch]);
+
+  const requests = useMemo(
+    () =>
+      dedupeAccessRequests(allRequests).map((request) =>
+        markIfInvalid(request, catalogEntries, storageRoot),
+      ),
+    [allRequests, catalogEntries, storageRoot],
+  );
 
   const findDuplicateMessageUris = useCallback((request: AccessRequest): string[] => {
     const key = dedupeKey(request);
@@ -241,14 +266,35 @@ export function useAccessRequests(
       setBusyMessageUri(request.messageUri);
       setError(null);
       try {
+        // Until the storage and its catalog are known there is nothing to
+        // check the request against, and no address to write to.
+        if (!storageRoot || !catalogUri) return;
         const appContainerUri = getAppContainerUri(storageRoot);
+
+        // Nothing is written before the request has been resolved against
+        // the owner's own catalog, read now: the request only selects among
+        // the owner's file rows, it never names what gets opened.
+        const entries = needsCatalog(request)
+          ? await readCatalogEntries(catalogUri, solidFetch)
+          : [];
+        const review = reviewAccessRequest(request, entries, storageRoot);
+        if (!review.approvable) {
+          // Publishing the catalog just read makes the list show the
+          // request as invalid; it stays in the inbox and can be denied.
+          if (needsCatalog(request)) setCatalogEntries(entries);
+          return;
+        }
 
         if (request.requestType === "catalog") {
           await grantCatalogAccess(request, appContainerUri, ownerWebId, solidFetch);
-        } else if (request.requestType === "type") {
-          await grantTypeAccess(request, catalogUri, appContainerUri, ownerWebId, solidFetch);
         } else {
-          await grantFileAccess(request, catalogUri, appContainerUri, ownerWebId, solidFetch);
+          await grantFileRows(
+            review.entries,
+            request.requesterWebId,
+            appContainerUri,
+            ownerWebId,
+            solidFetch,
+          );
         }
 
         await ensureDiscoveryAccess(

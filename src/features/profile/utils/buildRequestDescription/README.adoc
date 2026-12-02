@@ -11,6 +11,9 @@ dropdown, toast, OneDrive card, classic panel — reads the same sentence.
 description.
 `getResourceLabel(accessTo)`:: Final path segment of a container URI, percent-decoded. A segment that is not valid percent-encoding is returned as it is; the value comes from somebody else's message and must not make the caller throw.
 `getTypeLabel(forClass)`:: Human-readable label for a schema.org class.
+`getRequestTarget(request)`:: The complete IRI a request asks access to (file container or class), `null` for a catalog request.
+`buildRequestTargetLine(request, translate)`:: Translated line with that complete IRI. Shown where a request is approved, so the decision is made on the whole address and not on its last segment.
+`buildInvalidRequestNotice(request, translate)`:: Translated notice for a request with `invalidReason`, `null` otherwise.
 
 == Navigation
 

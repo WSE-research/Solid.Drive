@@ -343,6 +343,7 @@ requests-panel-item:last-of-type { border-bottom: none; }
 requests-panel-requester { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
 .requests-panel__requester-name { font-size: 13px; font-weight: 500; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .requests-panel__description { font-size: 12px; color: var(--text-secondary); margin: 2px 0; }
+.requests-panel__target { font-size: 11px; color: var(--text-muted); margin: 2px 0; overflow-wrap: anywhere; }
 .requests-panel__invalid { font-size: 12px; color: var(--danger); margin: 4px 0; }
 .requests-panel__timestamp { font-size: 11px; color: var(--text-muted); margin: 2px 0 6px; }
 requests-panel-actions { display: flex; gap: 6px; margin-top: 6px; }

@@ -6,12 +6,19 @@ Loads requests on mount and on manual refresh.
 == Actions
 
 Catalog approval:: Creates a shared catalog, grants read access to it, the main catalog, and the app container listing
-File approval:: Grants read access directly to the file container
+File approval:: Grants read access to the container of the one file row the request names
+Type approval:: Grants read access to the container of every file row of the requested file type
 Denial:: Sends a rejection notification to the requester's inbox before removing the message
+
+== A request only selects among the owner's files
+
+A request is somebody else's document and can name any resource or class. Before anything is written, `approve` reads the owner's own catalog and resolves the request with link:../../utils/reviewAccessRequest/[reviewAccessRequest]. Access is granted for the file rows that come out of that step, never for an address taken from the request. A request that does not resolve (the storage root, a folder, a resource outside the catalog or the storage, a class that is no file type, a sender without an `http(s)` WebID) is not approved and nothing is written.
+
+The same check runs whenever requests are listed, against the catalog as last read. A request that fails it is returned with `invalidReason` set, so the UI can say why it cannot be approved and offer Deny only. While the catalog has not been read, a request is returned unmarked; `approve` checks it in any case.
 
 == Returns
 
-`requests`:: Current list of access requests
+`requests`:: Current list of access requests; one that cannot be approved carries `invalidReason`
 `loading`:: Boolean loading state
 `error`:: Error message or `null`
 `busyMessageUri`:: URI of the message currently being processed
@@ -36,7 +43,8 @@ User: click Approve (catalog)
 ----
 User: click Approve (file)
   -> approve(request)
-    -> HEAD -> GET -> PUT file.acl  (grant read on file container)
+    -> GET catalog.ttl              (resolve the request to a file row; stop if it names none)
+    -> HEAD -> GET -> PUT file.acl  (grant read on that file's container)
     -> DELETE messageUri
 ----
 
@@ -55,6 +63,7 @@ link:../[profile/hooks]
 
 .Uses
 * link:../../../../config/[config]
+* link:../../utils/reviewAccessRequest/[reviewAccessRequest]
 * link:../../../../infrastructure/inbox/inboxAccess/[inboxAccess]
 * link:../../../../infrastructure/solid/catalog/[catalog]
 * link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]

@@ -39,6 +39,7 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string, params?: Record<string, string>) => {
     if (params?.resource) return `${key}:${params.resource}`;
     if (params?.type) return `${key}:${params.type}`;
+    if (params?.target) return `${key}:${params.target}`;
     return key;
   }],
 }));
@@ -381,6 +382,18 @@ describe('RequestsPanel', () => {
     expect(items[1].getAttribute('data-highlighted')).toBe('true');
   });
 
+  it('shows the complete address a file request asks for, not only its last segment', () => {
+    hookReturnValue = {
+      ...hookReturnValue,
+      requests: [
+        { messageUri: 'msg2', requesterWebId: 'https://req.example/card#me', accessTo: 'https://owner.example/files/photo/', requestType: 'file', timestamp: '' },
+      ],
+    };
+    render(<RequestsPanel />);
+    fireEvent.click(screen.getByText('requestsPanel.heading'));
+    expect(screen.getByText('requestsPanel.requestTarget:https://owner.example/files/photo/')).toBeInTheDocument();
+  });
+
   it('renders a request whose target is not valid percent-encoding', () => {
     hookReturnValue = {
       ...hookReturnValue,
@@ -392,6 +405,31 @@ describe('RequestsPanel', () => {
     fireEvent.click(screen.getByText('requestsPanel.heading'));
     expect(screen.getByText('requestsPanel.requestsFileAccess:100%')).toBeInTheDocument();
     expect(screen.getByText('requestsPanel.deny')).toBeInTheDocument();
+  });
+
+  it('offers Deny but no Approve for a request found invalid', async () => {
+    const request: AccessRequest = {
+      messageUri: 'msg-invalid',
+      requesterWebId: 'https://req.example/card#me',
+      accessTo: 'https://owner.example/',
+      requestType: 'file',
+      timestamp: '',
+      invalidReason: 'target',
+    };
+    hookReturnValue = { ...hookReturnValue, requests: [request] };
+    render(<RequestsPanel />);
+    fireEvent.click(screen.getByText('requestsPanel.heading'));
+
+    expect(screen.getByRole('note')).toHaveTextContent('requestsPanel.invalidRequest requestsPanel.invalidTarget');
+    expect(document.querySelector('requests-panel-item')?.getAttribute('data-invalid')).toBe('true');
+    expect(screen.queryByText('requestsPanel.approve')).not.toBeInTheDocument();
+    expect(screen.getByText('requestsPanel.requestTarget:https://owner.example/')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('requestsPanel.deny'));
+    });
+    expect(mockDeny).toHaveBeenCalledWith(request);
+    expect(mockApprove).not.toHaveBeenCalled();
   });
 
   describe('when one request cannot be rendered', () => {

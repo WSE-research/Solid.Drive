@@ -1,8 +1,13 @@
 import { describe, it, expect, vi } from "vitest";
 import type { TFunction } from "i18next";
 import type { AccessRequest } from "@/infrastructure/inbox/inboxAccess";
+import en from "@/app/locales/en.json";
+import de from "@/app/locales/de.json";
 import {
+  buildInvalidRequestNotice,
   buildRequestDescription,
+  buildRequestTargetLine,
+  getRequestTarget,
   getResourceLabel,
   getTypeLabel,
 } from "../buildRequestDescription-file/buildRequestDescription";
@@ -80,5 +85,74 @@ describe("buildRequestDescription", () => {
     expect(buildRequestDescription(request, translate)).toBe(
       "requestsPanel.requestsAccess",
     );
+  });
+});
+
+describe("getRequestTarget / buildRequestTargetLine", () => {
+  it("is the complete address of the container for a file request", () => {
+    const request: AccessRequest = { ...baseRequest, requestType: "file" };
+    expect(getRequestTarget(request)).toBe("https://pod.example/files/foo/");
+    expect(buildRequestTargetLine(request, translate)).toBe(
+      'requestsPanel.requestTarget|{"target":"https://pod.example/files/foo/"}',
+    );
+  });
+
+  it("is the complete class IRI for a type request", () => {
+    const request: AccessRequest = {
+      ...baseRequest,
+      accessTo: "",
+      requestType: "type",
+      forClass: "http://schema.org/ImageObject",
+    };
+    expect(getRequestTarget(request)).toBe("http://schema.org/ImageObject");
+    expect(buildRequestTargetLine(request, translate)).toBe(
+      'requestsPanel.requestTarget|{"target":"http://schema.org/ImageObject"}',
+    );
+  });
+
+  it("is absent for a type request without a class and for a catalog request", () => {
+    const withoutClass: AccessRequest = { ...baseRequest, requestType: "type" };
+    const catalog: AccessRequest = { ...baseRequest, requestType: "catalog" };
+    expect(getRequestTarget(withoutClass)).toBeNull();
+    expect(buildRequestTargetLine(withoutClass, translate)).toBeNull();
+    expect(getRequestTarget(catalog)).toBeNull();
+    expect(buildRequestTargetLine(catalog, translate)).toBeNull();
+  });
+});
+
+describe("buildInvalidRequestNotice", () => {
+  it("is absent for a request that was not found invalid", () => {
+    const request: AccessRequest = { ...baseRequest, requestType: "file" };
+    expect(buildInvalidRequestNotice(request, translate)).toBeNull();
+  });
+
+  it.each([
+    ["requester", "requestsPanel.invalidRequester"],
+    ["target", "requestsPanel.invalidTarget"],
+    ["type", "requestsPanel.invalidType"],
+  ] as const)("says that the request cannot be approved and why (%s)", (invalidReason, reasonKey) => {
+    const request: AccessRequest = { ...baseRequest, requestType: "file", invalidReason };
+    expect(buildInvalidRequestNotice(request, translate)).toBe(`requestsPanel.invalidRequest ${reasonKey}`);
+  });
+});
+
+describe("request texts in the language files", () => {
+  it.each([
+    ["en", en],
+    ["de", de],
+  ])("has every request text in %s.json", (_language, locale) => {
+    const texts: Record<string, string> = locale.requestsPanel;
+    for (const key of [
+      "requestTarget",
+      "invalidRequest",
+      "invalidRequester",
+      "invalidTarget",
+      "invalidType",
+      "unreadableRequest",
+    ]) {
+      expect(texts[key]).toEqual(expect.any(String));
+      expect(texts[key].length).toBeGreaterThan(0);
+    }
+    expect(texts.requestTarget).toContain("{{target}}");
   });
 });

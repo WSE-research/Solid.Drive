@@ -47,6 +47,16 @@ const WRITER_PREFIXES = {
 export type AccessRequestType = "catalog" | "file" | "type";
 
 /**
+ * Why a request cannot be approved: the sender is not named by a usable
+ * WebID (`requester`), a file request does not name one file of the
+ * recipient (`target`), or a type request does not name a file type
+ * (`type`).
+ *
+ * @public
+ */
+export type AccessRequestInvalidReason = "requester" | "target" | "type";
+
+/**
  * Parsed access request from an inbox message.
  *
  * @public
@@ -60,6 +70,12 @@ export type AccessRequest = {
   /** Schema.org class URI when requestType is "type"; undefined otherwise. */
   forClass?: string;
   timestamp: string;
+  /**
+   * Set by the recipient once the request was checked against their own
+   * catalog and failed. Such a request can be denied but not approved.
+   * The parser never sets it.
+   */
+  invalidReason?: AccessRequestInvalidReason;
 };
 
 /**

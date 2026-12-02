@@ -16,7 +16,11 @@ import { useTranslation } from "react-i18next";
 import type { AccessRequest } from "@/infrastructure/inbox/inboxAccess";
 import { useRequestNotifications } from "@/features/profile/contexts/RequestNotificationsContext";
 import { useRequesterProfile } from "@/features/profile/hooks/useRequesterProfile";
-import { buildRequestDescription } from "@/features/profile/utils/buildRequestDescription";
+import {
+  buildInvalidRequestNotice,
+  buildRequestDescription,
+  buildRequestTargetLine,
+} from "@/features/profile/utils/buildRequestDescription";
 import { DEFAULT_LOCALE, SHORT_DATE_FORMAT_OPTIONS } from "@/config";
 import { Avatar } from "@/shared/components/Avatar";
 import { ErrorBoundary } from "@/shared/components/ErrorBoundary";
@@ -78,6 +82,8 @@ const RequestItem: FunctionComponent<RequestItemProps> = ({
   const [translate] = useTranslation();
   const formattedDate = formatTimestamp(request.timestamp);
   const description = buildRequestDescription(request, translate);
+  const targetLine = buildRequestTargetLine(request, translate);
+  const invalidNotice = buildInvalidRequestNotice(request, translate);
 
   const handleApprove = () => onApprove(request);
   const handleDeny = () => onDeny(request);
@@ -86,18 +92,27 @@ const RequestItem: FunctionComponent<RequestItemProps> = ({
     <requests-panel-item
       ref={itemRef}
       data-highlighted={highlighted ? "true" : undefined}
+      data-invalid={invalidNotice ? "true" : undefined}
     >
       <RequesterRow webId={request.requesterWebId} />
       <p className="requests-panel__description">{description}</p>
+      {targetLine && <p className="requests-panel__target">{targetLine}</p>}
+      {invalidNotice && (
+        <p className="requests-panel__invalid" role="note">
+          {invalidNotice}
+        </p>
+      )}
       {formattedDate && <p className="requests-panel__timestamp">{formattedDate}</p>}
       <requests-panel-actions>
-        <button
-          className="btn btn--primary btn--small"
-          onClick={handleApprove}
-          disabled={isBusy}
-        >
-          {translate("requestsPanel.approve")}
-        </button>
+        {!invalidNotice && (
+          <button
+            className="btn btn--primary btn--small"
+            onClick={handleApprove}
+            disabled={isBusy}
+          >
+            {translate("requestsPanel.approve")}
+          </button>
+        )}
         <button
           className="btn btn--delete btn--small"
           onClick={handleDeny}

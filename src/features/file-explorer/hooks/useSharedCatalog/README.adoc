@@ -12,7 +12,7 @@ Tries per-contact shared catalogs first, then falls back to the contact's main c
 == Returns
 
 `sharedEntries`:: Files explicitly shared or confirmed accessible via HEAD check
-`typeGroups`:: Files not yet accessible, grouped by schema.org class for the `TypeFolder` component
+`typeGroups`:: Files not yet accessible, grouped by schema.org class for the `TypeFolder` component. Folders are left out: an owner can approve a request for one file or for a file type, never for a folder.
 `resolvedCatalogUri`:: URI of whichever catalog was successfully read
 `catalogAccessible`:: `true` when at least one catalog was reachable
 `isProfileLoading`:: `true` while the contact's Solid profile is still loading

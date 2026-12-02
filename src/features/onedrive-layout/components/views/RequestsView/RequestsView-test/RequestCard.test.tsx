@@ -10,6 +10,7 @@ vi.mock('react-i18next', () => ({
       if (typeof vars === 'string') return vars;
       if (vars?.resource) return `requests file ${String(vars.resource)}`;
       if (vars?.type) return `requests type ${String(vars.type)}`;
+      if (vars?.target) return `target ${String(vars.target)}`;
       return key;
     },
   ],
@@ -201,6 +202,35 @@ describe('RequestCard', () => {
     expect(time.getAttribute('datetime')).toBe(baseRequest.timestamp);
   });
 
+  it('shows the complete address a file request asks for, not only its last segment', () => {
+    render(
+      <RequestCard
+        request={{ ...baseRequest, requestType: 'file', accessTo: 'https://owner.example/files/photo/' }}
+        busy={false}
+        onApprove={onApprove}
+        onDeny={onDeny}
+      />,
+    );
+    expect(screen.getByText('target https://owner.example/files/photo/')).toBeInTheDocument();
+  });
+
+  it('shows the complete class IRI a type request asks for', () => {
+    render(
+      <RequestCard
+        request={{ ...baseRequest, requestType: 'type', accessTo: '', forClass: 'http://schema.org/ImageObject' }}
+        busy={false}
+        onApprove={onApprove}
+        onDeny={onDeny}
+      />,
+    );
+    expect(screen.getByText('target http://schema.org/ImageObject')).toBeInTheDocument();
+  });
+
+  it('shows no target line for a catalog request', () => {
+    render(<RequestCard request={baseRequest} busy={false} onApprove={onApprove} onDeny={onDeny} />);
+    expect(screen.queryByText(/^target /)).toBeNull();
+  });
+
   it('renders a request whose target is not valid percent-encoding', () => {
     const request: AccessRequest = {
       ...baseRequest,
@@ -212,5 +242,36 @@ describe('RequestCard', () => {
 
     expect(screen.getByText('requests file 100%')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Deny' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['target', 'requestsPanel.invalidTarget'],
+    ['type', 'requestsPanel.invalidType'],
+    ['requester', 'requestsPanel.invalidRequester'],
+  ] as const)('offers Deny but no Approve for a request found invalid (%s)', (invalidReason, reasonKey) => {
+    const request: AccessRequest = {
+      ...baseRequest,
+      requestType: 'file',
+      accessTo: 'https://owner.example/',
+      invalidReason,
+    };
+
+    render(<RequestCard request={request} busy={false} onApprove={onApprove} onDeny={onDeny} />);
+
+    expect(screen.getByRole('note')).toHaveTextContent(`requestsPanel.invalidRequest ${reasonKey}`);
+    expect(screen.getByTestId('request-card').getAttribute('data-invalid')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    // The full target stays visible, so the owner sees what was asked for.
+    expect(screen.getByText('target https://owner.example/')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    expect(onDeny).toHaveBeenCalledWith(request);
+    expect(onApprove).not.toHaveBeenCalled();
+  });
+
+  it('does not mark a request that was not found invalid', () => {
+    render(<RequestCard request={baseRequest} busy={false} onApprove={onApprove} onDeny={onDeny} />);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByTestId('request-card').hasAttribute('data-invalid')).toBe(false);
   });
 });

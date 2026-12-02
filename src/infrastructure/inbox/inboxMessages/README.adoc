@@ -26,6 +26,8 @@ An inbox message is somebody else's document, so the three `parseAccess…Messag
 * The requester (`acl:agent`), the target (`acl:accessTo`) and the class (`solid-access:forClass`) must be IRIs. A literal in one of these places makes the message no request.
 * Each of them must be given exactly once, and a request must declare exactly one request class.
 
+Whether a request may be approved is decided later, against the recipient's catalog; see link:../../../features/profile/utils/reviewAccessRequest/[reviewAccessRequest]. `AccessRequest.invalidReason` carries that result and is never set by the parser.
+
 == See also
 
 * link:../inboxAccess/[inboxAccess] is the high-level wrapper that calls the parsing functions defined here.

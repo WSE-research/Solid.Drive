@@ -493,6 +493,13 @@ describe("inbox message parsers read only what the message states about itself",
     expect(parseAccessRequestMessage(MESSAGE, `${PREFIXES} ${asIri}`)?.timestamp).toBe("");
   });
 
+  it("never sets invalidReason itself", () => {
+    const request = parseAccessRequestMessage(MESSAGE, `${PREFIXES} <> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${FILE}> .`);
+
+    expect(request).not.toBeNull();
+    expect(request).not.toHaveProperty("invalidReason");
+  });
+
   it.each([
     ["rejection", "sa:AccessRejected", parseAccessRejectionMessage],
     ["approval", "sa:AccessApproved", parseAccessApprovalMessage],
