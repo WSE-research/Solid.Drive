@@ -4,6 +4,8 @@ Moves a whole folder to the trash instead of deleting it outright. The folder eq
 
 == Sequence
 
+Refuses a folder the Pod or the app needs, before anything is read or written: the storage root, the Recycle bin, and every folder that holds the signed-in user's WebID document, the catalog, or the app container (see link:../deleteProtection/[deleteProtection]). The result is `{ ok: false, reason }` with the matching entry of `DELETE_PROTECTION_REASONS`.
+
 Checks the agent has write+control on the folder and write on its parent, derived lexically so it works even for a folder with no catalog entry of its own.
 
 Collects the folder's own catalog entry (if any) plus every entry nested under it, via link:../../../../infrastructure/solid/catalogSubtree/[catalogSubtree]. That subtree list, not the physical pod tree, is what gets replayed into the trash snapshot; see Notes for why the physical copy is a separate step.
@@ -12,13 +14,15 @@ Then, after a best-effort ACL snapshot (a failure just records `hasAclSnapshot: 
 
 Finally appends a folder-shaped row to the trash catalog and removes the original via `deleteResource`, using the folder's own URI as both the container and the catalog key.
 
-Any failure before the trash catalog append rolls the trash copy back and leaves the original untouched. If the final delete fails, the trash copy stays in place on purpose, same as `softDeleteFile`.
+Any failure before the trash catalog append rolls the trash copy back and leaves the original untouched. That includes a container of the subtree that cannot be listed during the copy (for example one `503` or `429`): the copy fails instead of mirroring an empty folder, so nothing is deleted that was not copied. If the rollback cannot finish either, the leftover has no tombstone and no trash catalog row, so nothing lists it or restores from it. If the final delete fails, the trash copy stays in place on purpose, same as `softDeleteFile`.
 
 == Reuse
 
 Nothing here is new. `appendFolderToCatalog` and `writeCatalogEntry` (link:../../../../infrastructure/solid/catalog/[catalog], link:../../../../infrastructure/solid/catalogSnapshot/[catalogSnapshot]) write the trash catalog row and the snapshot entries, the same `writeCatalogEntry` `restoreTrashedFolder` uses in reverse. `copyContainerTree` (link:../../../../infrastructure/solid/resourceCopy/[resourceCopy]) does the physical mirror. `deleteResource`/`deleteResourceQuietly` (link:../deleteResource/[deleteResource]) handle the real delete and the rollback. `snapshotAcl` (link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]) takes the ACL copy. `checkHasPermission` (link:../../../../infrastructure/wac/wacAllow/[wacAllow]) does the preflight check, treating the folder as both the resource and its own parent's child, the same way it treats a file.
 
 == Notes
+
+* `softDeleteFile` hands a container to this service when it holds more than one file, for example a folder that another app wrote and that the layouts show as a file because it holds an `index.ttl`. Such a folder has no folder row of its own, so the caller passes the name it showed as `title`; without a row and without `title`, the last segment of the URI is used.
 
 * The snapshot and the physical copy are independent on purpose. The copy walks the live pod tree, so uncatalogued files and subfolders come along even without a snapshot row; the snapshot just restores nicer metadata for whatever was catalogued.
 * Only the root folder's ACL is captured. Restoring per-descendant sharing grants is out of scope, the same limitation `softDeleteFile` accepts for a single file.
@@ -39,4 +43,5 @@ link:../[file-explorer/services]
 * link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]
 * link:../../../../infrastructure/wac/wacAllow/[wacAllow]
 * link:../deleteResource/[deleteResource]
+* link:../deleteProtection/[deleteProtection]
 * link:../../../../types/[types]

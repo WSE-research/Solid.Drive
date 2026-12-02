@@ -4,13 +4,17 @@ Restores a soft-deleted folder to its original location. The folder equivalent o
 
 == Sequence
 
-Reads the tombstone. Fails with `missing-tombstone` if it's absent or belongs to a file, since that's `restoreTrashedFile`'s job instead. Then checks the original location is free via a `HEAD` on the folder's container: unlike a file restore, this is safe here because `deleteResource` fully removes a folder's container on delete, so a live `HEAD` means something new occupies that path.
+Refuses anything that is not a trash entry (a container directly below `trash/`), then reads the tombstone. Fails with `missing-tombstone` if it's absent or belongs to a file, since that's `restoreTrashedFile`'s job instead.
+
+The tombstone is data on the Pod that another client can write, so the location it names is checked before it is used (link:../resourceBoundaries/[resourceBoundaries]). A location outside the storage root or inside the Recycle bin ends the restore before any request goes there. A container the Pod or the app needs (link:../deleteProtection/[deleteProtection]) is refused as the place to write to, also when it does not exist; "keep both" may still restore next to it, which is how a folder comes back that was moved to the Recycle bin before such folders were protected.
+
+Then checks the original location is free via a `HEAD` on the folder's container: unlike a file restore, this is safe here because `deleteResource` fully removes a folder's container on delete, so a live `HEAD` means something new occupies that path. Only "not found" (404 or 410) means free. Any other failed answer (401, 403, 5xx) leaves the state unknown, and the restore fails before it writes anything, because it would otherwise write into a folder that is there and its rollback would delete it. The same holds for every candidate location of "keep both".
 
 If it's occupied and no resolution was given, nothing is written; the result names both folders being compared, for a caller to ask the person which to keep. Given a resolution instead: moving the current folder to the Recycle Bin first and restoring into the now-free spot, or restoring alongside it under the same naming Dropbox uses for a kept duplicate ("(restored)", "(restored 2)", and so on), with every descendant's URI in the replayed snapshot rewritten to live under that new location too.
 
 Once the location is settled, it copies the trash payload back, restores the ACL if one was snapshotted, and replays the catalog snapshot's entries (the folder and every descendant) into the original catalog. A missing snapshot just means nothing to replay. The trash copy is then removed, best-effort.
 
-Any failure after the occupancy check rolls the restore back and leaves the trash copy in place so it can be retried. The rollback deletes through the original catalog too, not just the physical copy, since some entries may already have been replayed before the failure. If that failure comes after a "replace" already moved the folder that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the folder is safe in the Recycle Bin but not where the person last saw it.
+Any failure after the occupancy check rolls the restore back and leaves the trash copy in place so it can be retried. A container of the trash payload that cannot be listed is such a failure: the restore does not bring back an empty folder and then remove the trash entry that holds the only copy. The rollback deletes through the original catalog too, not just the physical copy, since some entries may already have been replayed before the failure. If that failure comes after a "replace" already moved the folder that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the folder is safe in the Recycle Bin but not where the person last saw it.
 
 == Reuse
 
@@ -18,9 +22,10 @@ Shares its building blocks with the rest of the trash system instead of reimplem
 
 == Notes
 
-* An owner is only needed to replace a conflicting folder, since that move has to be attributed to someone; every other path still gets each entry's publisher from the snapshot itself.
+* The signed-in user's WebID (`ownerWebId`) is needed in two places: to replace a conflicting folder, since that move has to be attributed to someone, and to restore the saved ACL, which is only written if it leaves that user in control. Every other path still gets each entry's publisher from the snapshot itself.
 * A conflict's trashed-side date has to be passed in, since it isn't stored on the tombstone; `useTrashEntries` supplies it from the trash catalog's own row for the folder.
 * Only the root folder's ACL is restorable. Descendant ACLs were never captured.
+* The saved ACL is written unchanged to the original location. After "keep both" it is rewritten to name the new folder, and in both cases it is only written if it gives the signed-in user `acl:Control` over the target folder; otherwise the folder is restored under the access it inherits and the result carries `aclRestored: false`. See link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot].
 
 == Navigation
 
@@ -37,6 +42,7 @@ link:../[file-explorer/services]
 * link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]
 * link:../deleteResource/[deleteResource]
 * link:../keepBothLocation/[keepBothLocation]
+* link:../resourceBoundaries/[resourceBoundaries]
 * link:../softDeleteFolder/[softDeleteFolder]
 * link:../restoreTrashedFile/[restoreTrashedFile]
 * link:../../../../shared/hooks/[shared/hooks]

@@ -322,13 +322,45 @@ describe('useOneDriveActions', () => {
       await act(async () => {
         await result.current.handleDelete();
       });
+      // `protect` lets the permanent delete refuse what the Pod or the app needs.
       expect(mockDeleteResource).toHaveBeenCalledWith({
         containerUri: folderSelection.uri,
         metadataUri: folderSelection.uri,
         catalogUri: 'https://pod.example/app/catalog.ttl',
         fetch: expect.any(Function),
+        protect: {
+          storageRootUri: 'https://pod.example/',
+          webId: undefined,
+          catalogUri: 'https://pod.example/app/catalog.ttl',
+        },
+        singleFileOnly: false,
       });
       expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+    });
+
+    it('asks the permanent delete of a file selection to refuse a folder that only looks like a file', async () => {
+      const { result } = renderHook(() => useOneDriveActions({ ...softDeleteArgs(), ownerWebId: undefined }));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: fileSelection.uri, singleFileOnly: true }));
+    });
+
+    it('shows the translated explanation, not "Delete failed", when the service refuses a protected folder', async () => {
+      mockSoftDeleteFolder.mockResolvedValue({
+        ok: false,
+        reason: 'This holds your WebID profile, which you need to sign in. It cannot be deleted.',
+      });
+      const onAfterDelete = vi.fn();
+      const { result } = renderHook(() =>
+        useOneDriveActions({ ...softDeleteArgs(), selected: folderSelection, onAfterDelete }),
+      );
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('fileExplorer.deleteProtected.profile');
+      expect(mockShowSuccess).not.toHaveBeenCalled();
+      expect(onAfterDelete).not.toHaveBeenCalled();
     });
 
     it('falls back to deleteResource when storageRootUri is missing', async () => {

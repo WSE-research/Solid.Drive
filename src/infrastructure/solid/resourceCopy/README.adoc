@@ -6,7 +6,7 @@ GET-then-PUT copy of a single Solid resource (`copyResource`), tolerant containe
 
 `ensureContainer` PUTs an empty Turtle body and treats 409 (already exists) as success, matching how Community Solid Server creates containers.
 
-`copyContainerTree` mirrors a source container's whole subtree to the same relative paths under a target root, reading the live pod tree rather than catalog data, so uncatalogued files and subfolders come along too. It throws instead of trusting a malformed listing: a child outside its own container, or a container that lists itself again.
+`copyContainerTree` mirrors a source container's whole subtree to the same relative paths under a target root, reading the live pod tree rather than catalog data, so uncatalogued files and subfolders come along too. It throws instead of trusting a malformed listing: a child outside its own container, or a container that lists itself again. It also throws when a container of the source tree cannot be listed (any answer but 2xx, or a body that is not valid Turtle): the callers delete the source after a successful copy, so a failed listing must never be copied as an empty folder.
 
 == See also
 

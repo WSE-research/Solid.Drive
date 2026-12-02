@@ -6,6 +6,8 @@ Returns a single `runGuardedDelete(args)`. The caller still decides *what* to ru
 
 `successMessage` is optional. `FileCard` never showed one, since the card disappearing from the list is feedback enough; `useOneDriveActions` does, since the layout doesn't remove anything from the DOM on its own.
 
+When a delete service refuses a resource the Pod or the app needs (link:../../services/deleteProtection/[deleteProtection]), the toast is the translated explanation for that kind of resource (`fileExplorer.deleteProtected.*`), not `failedMessage` followed by the service's English reason. The same holds when a permanent delete refuses a folder that only looks like a file (`HOLDS_MORE_THAN_ONE_FILE` of link:../../services/resourceBoundaries/[resourceBoundaries], shown as `fileExplorer.deleteHoldsMoreThanOneFile`).
+
 == Navigation
 
 .Parent
@@ -13,3 +15,5 @@ link:../[file-explorer/hooks]
 
 .Uses
 * link:../../../../shared/contexts/NotificationContext/[NotificationContext]
+* link:../../services/deleteProtection/[deleteProtection]
+* link:../../services/resourceBoundaries/[resourceBoundaries]
