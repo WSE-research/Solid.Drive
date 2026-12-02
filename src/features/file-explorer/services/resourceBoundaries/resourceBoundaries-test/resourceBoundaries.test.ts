@@ -1,13 +1,32 @@
 import { describe, it, expect } from 'vitest';
 import {
   findRestoreTargetProblem,
+  holdsAtMostOneFile,
   isDirectChildOf,
+  isSameResource,
   isTrashEntryContainer,
 } from '../resourceBoundaries-file/resourceBoundaries';
 
 const root = 'https://pod.example/alice/';
 const webId = `${root}profile/card#me`;
 const context = { storageRootUri: root, webId, catalogUri: `${root}catalog.ttl` };
+
+describe('isSameResource', () => {
+  it.each([
+    ['the same string', `${root}docs/a.txt`, `${root}docs/a.txt`],
+    ['another percent-encoding', `${root}docs/my%20file%281%29.txt`, `${root}docs/my%20file(1).txt`],
+    ['another host case and the default port', 'https://POD.example:443/alice/docs/a.txt', `${root}docs/a.txt`],
+    ['dot segments', `${root}docs/x/../a.txt`, `${root}docs/a.txt`],
+  ])('recognizes %s', (_label, first, second) => {
+    expect(isSameResource(first, second)).toBe(true);
+  });
+
+  it('tells different resources apart, and never equates what it cannot read', () => {
+    expect(isSameResource(`${root}docs/a.txt`, `${root}docs/b.txt`)).toBe(false);
+    expect(isSameResource(`${root}docs/`, `${root}docs`)).toBe(false);
+    expect(isSameResource('not a url', 'not a url')).toBe(false);
+  });
+});
 
 describe('isDirectChildOf', () => {
   const container = `${root}docs/report.txt/`;
@@ -39,6 +58,28 @@ describe('isDirectChildOf', () => {
   it('accepts a container given without its trailing slash, and rejects one it cannot read', () => {
     expect(isDirectChildOf(`${root}docs/a.txt`, `${root}docs`)).toBe(true);
     expect(isDirectChildOf(`${root}docs/a.txt`, 'docs/')).toBe(false);
+  });
+});
+
+describe('holdsAtMostOneFile', () => {
+  const container = `${root}docs/report.txt/`;
+
+  it.each([
+    ['nothing', []],
+    ['only index.ttl', [`${container}index.ttl`]],
+    ['only a file', [`${container}report.txt`]],
+    ['a file and index.ttl', [`${container}report.txt`, `${container}index.ttl`]],
+  ])('accepts a container that lists %s', (_label, children) => {
+    expect(holdsAtMostOneFile(container, children)).toBe(true);
+  });
+
+  it.each([
+    ['two files next to index.ttl', [`${container}index.ttl`, `${container}people.ttl`, `${container}groups.ttl`]],
+    ['two files', [`${container}a.txt`, `${container}b.txt`]],
+    ['a nested container', [`${container}index.ttl`, `${container}Person/`]],
+    ['a file and a nested container', [`${container}report.txt`, `${container}index.ttl`, `${container}versions/`]],
+  ])('rejects a container that lists %s', (_label, children) => {
+    expect(holdsAtMostOneFile(container, children)).toBe(false);
   });
 });
 

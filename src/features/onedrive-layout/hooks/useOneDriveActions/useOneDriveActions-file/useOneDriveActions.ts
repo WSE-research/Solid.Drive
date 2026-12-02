@@ -145,6 +145,8 @@ export function useOneDriveActions({
           catalogUri: catalogUri ?? undefined,
           fetch: solidFetch,
           protect: { storageRootUri, webId: ownerWebId, catalogUri },
+          // A file row stands for one file; a folder that only looks like one is not deleted for good as a file.
+          singleFileOnly: selected.kind === 'file',
         });
       },
     });

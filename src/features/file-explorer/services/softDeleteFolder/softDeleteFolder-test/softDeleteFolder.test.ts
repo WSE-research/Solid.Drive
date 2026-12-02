@@ -323,6 +323,19 @@ describe('softDeleteFolder', () => {
     }));
   });
 
+  it('names the trash entry by the caller\'s title when the folder has no catalog entry of its own', async () => {
+    const fetchFn = makeFetch({}, [fileEntry]);
+    await softDeleteFolder(softDeleteArgs({ fetch: fetchFn, title: 'Holiday photos' }));
+
+    expect(mockAppendFolderToCatalog).toHaveBeenCalledWith(expect.objectContaining({ catalogUri: trashCatalogUri, title: 'Holiday photos' }));
+  });
+
+  it('prefers the folder\'s own catalog title over the caller\'s', async () => {
+    await softDeleteFolder(softDeleteArgs({ title: 'Holiday photos' }));
+
+    expect(mockAppendFolderToCatalog).toHaveBeenCalledWith(expect.objectContaining({ catalogUri: trashCatalogUri, title: 'Photos' }));
+  });
+
   it('still deletes when the main catalog cannot be read at all', async () => {
     const fetchFn = makeFetch({ [`GET ${catalogUri}`]: errorResponse(500, 'Server Error') });
     const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));

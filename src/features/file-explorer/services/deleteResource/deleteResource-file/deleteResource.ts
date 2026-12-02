@@ -18,6 +18,7 @@ import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import { INDEX_FILE } from '@/config';
 import { DELETE_PROTECTION_REASONS, findDeleteProtection } from '@/features/file-explorer/services/deleteProtection';
 import type { DeleteProtectionContext } from '@/features/file-explorer/services/deleteProtection';
+import { HOLDS_MORE_THAN_ONE_FILE, holdsAtMostOneFile } from '@/features/file-explorer/services/resourceBoundaries';
 import type { FetchFn } from '@/types/solid';
 
 /**
@@ -70,6 +71,15 @@ export interface DeleteResourceArgs {
    * the Recycle Bin, and is not protected.
    */
   protect?: DeleteProtectionContext;
+  /**
+   * Set when the caller means to delete one file: a container that holds
+   * the file and its `index.ttl`, or a plain file. If the container's
+   * listing shows more than that (a second file or a nested container),
+   * it is a folder that only looks like a file, for example one that
+   * another Solid app wrote. Nothing is deleted then, and the result is
+   * `{ ok: false, reason: HOLDS_MORE_THAN_ONE_FILE }`.
+   */
+  singleFileOnly?: boolean;
 }
 
 /**
@@ -142,6 +152,9 @@ export async function deleteResource(
       : [];
     if (args.abortIfListed && children.includes(args.abortIfListed)) {
       return { ok: false, reason: RESOURCE_RECREATED_DURING_DELETE };
+    }
+    if (args.singleFileOnly && !holdsAtMostOneFile(args.containerUri, children)) {
+      return { ok: false, reason: HOLDS_MORE_THAN_ONE_FILE };
     }
     for (const childUri of children) {
       const isContainer = childUri.endsWith('/');

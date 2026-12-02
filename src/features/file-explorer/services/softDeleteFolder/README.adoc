@@ -22,6 +22,8 @@ Nothing here is new. `appendFolderToCatalog` and `writeCatalogEntry` (link:../..
 
 == Notes
 
+* `softDeleteFile` hands a container to this service when it holds more than one file, for example a folder that another app wrote and that the layouts show as a file because it holds an `index.ttl`. Such a folder has no folder row of its own, so the caller passes the name it showed as `title`; without a row and without `title`, the last segment of the URI is used.
+
 * The snapshot and the physical copy are independent on purpose. The copy walks the live pod tree, so uncatalogued files and subfolders come along even without a snapshot row; the snapshot just restores nicer metadata for whatever was catalogued.
 * Only the root folder's ACL is captured. Restoring per-descendant sharing grants is out of scope, the same limitation `softDeleteFile` accepts for a single file.
 * `trash/` isn't dot-prefixed, so any generic pod browser can see it. It's hidden from My Files at the application level (`isVisibleContainer` in link:../fileFilter/[fileFilter]), not by naming convention.

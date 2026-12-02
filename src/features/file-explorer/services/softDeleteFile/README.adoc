@@ -2,15 +2,21 @@
 
 Moves a catalog-backed file to the trash instead of deleting it outright.
 
+A file is exactly two resources in a container of its own: the binary and `index.ttl`. A file delete copies those two and removes those two, never more.
+
 == Sequence
 
-Refuses a resource the Pod or the app needs, before anything is read or written: the storage root, the Recycle bin, the signed-in user's WebID document, the catalog, the app container, and every container that holds one of them (see link:../deleteProtection/[deleteProtection]). The same check is applied to the binary once it is resolved, because the catalog row names it and it need not lie in the file container.
+Refuses a resource the Pod or the app needs, before anything is read or written: the storage root, the Recycle bin, the signed-in user's WebID document, the catalog, the app container, and every container that holds one of them (see link:../deleteProtection/[deleteProtection]).
 
-Resolves the source binary (`entry.binaryUri`, falling back to listing the container), checks it's still there and the agent has permission to delete it. Any of these failing, a container that cannot be listed included, writes nothing and returns a reason.
+Lists the container and picks the source binary: `entry.binaryUri` when it lies directly in the container, otherwise the first plausible child. A row is data on the Pod, so a binary it names elsewhere is ignored (link:../resourceBoundaries/[resourceBoundaries]); a file delete never copies or removes a resource outside the file's own container. A container that cannot be listed ends the delete with a reason and nothing written.
+
+If the container holds anything besides `index.ttl` and that binary (a second file, a subfolder), it is not a file. Both layouts show every folder that holds an `index.ttl` as a file, also one that another Solid app wrote, for example an address book with `index.ttl`, `people.ttl`, `groups.ttl`, and a subfolder per person. Such a container is handed to link:../softDeleteFolder/[softDeleteFolder], which copies the whole subtree into the Recycle bin, snapshots the catalog rows below it, and removes the folder; the result is a folder entry in the Recycle bin, named by the row's title, that restores completely. The row keyed by the container's own `index.ttl` is removed here afterwards, because the folder delete only knows a folder row keyed by the container. Handing over was chosen over refusing: the user asked to move the item to the Recycle bin, the folder delete keeps every resource, and a refusal would leave such a folder undeletable from the UI.
+
+For a real file it then checks the binary is still there and the agent has permission to delete it. Either failing writes nothing and returns a reason.
 
 It ensures the trash container exists, takes a best-effort ACL snapshot (a failure just records `hasAclSnapshot: false` rather than blocking the delete), then copies the binary into `trash/<id>/` under the fixed name `payload`, alongside `index.ttl` and a `tombstone.ttl` recording where it came from and when it expires.
 
-A row is appended to the trash catalog. Then the original binary is deleted only if it is still the version that was copied, and the rest of the container is removed via `deleteResource`.
+A row is appended to the trash catalog. Then the original binary is deleted only if it is still the version that was copied, `index.ttl` is deleted, and the container is removed with one non-recursive `DELETE`. Finally the file's row is removed from the main catalog, best-effort.
 
 == Conditional delete
 
@@ -18,7 +24,7 @@ The copy's `GET` (sent with `cache: "no-store"`, so the tag is the server's curr
 
 RFC 9110 compares `If-Match` strongly, so a weak (`W/"…"`) or missing tag cannot guard the delete. For such servers the binary is re-checked with `HEAD` right before the `DELETE` (tag by weak comparison, `Last-Modified`, and `Content-Length` against the copy's `GET` header, so content coding does not matter), and the `DELETE` carries `If-Unmodified-Since`. A `404` on that `HEAD` means the original is already gone, which is treated like a successful delete. Residual window of this fallback: a write that lands between the re-check and the `DELETE`, within the same second as the copied `Last-Modified` (or on a server without `Last-Modified`), and keeps the same length and weak tag, is still lost.
 
-After the binary is deleted, `deleteResource` removes the rest of the container with `abortIfListed` set to the binary: if another client re-created the binary in the meantime, nothing more is deleted and the caller gets `FILE_CHANGED_DURING_DELETE`, while the trash copy of the deleted version stays. A re-creation after that listing makes the container `DELETE` fail on a non-empty container, so the new binary survives, though its `index.ttl` may already be gone.
+After the binary is deleted, the container is listed once more. If another client re-created the binary in the meantime, nothing more is deleted and the caller gets `FILE_CHANGED_DURING_DELETE`, while the trash copy of the deleted version stays. Otherwise `index.ttl` gets one `DELETE` and the container gets one `DELETE`; the delete is not recursive and does not sweep what the listing shows. A resource that appeared in the container since the copy therefore survives: the server refuses to delete a container that is not empty, the container stays with that resource and with its access rule, and the delete still reports success, because the file itself was moved. The container's access rule is removed only once nothing is left that it protects: after the container is gone, or before one more try when a server refuses to delete an empty container that still has one. A re-creation of the binary after the listing survives the same way, though its `index.ttl` is already gone.
 
 Any failure before the trash catalog append rolls the trash copy back; the original is untouched unless the copy fully completed. If the binary's `DELETE` is refused (`4xx`) or its re-check fails, the original is certainly still in place, so the trash copy and its trash catalog row are removed as for a detected change. If the delete fails in a way that leaves its effect unknown (`5xx`, network error) or fails after the binary is gone, the trash copy is left in place on purpose: a stale trash copy is a safe failure mode, never data loss.
 
@@ -27,7 +33,8 @@ Any failure before the trash catalog append rolls the trash copy back; the origi
 Apart from the conditional delete of the binary, no new delete or catalog logic exists in this module. It reuses:
 
 * `appendToCatalog` (link:../../../../infrastructure/solid/catalog/[catalog]) for the trash catalog row.
-* `deleteResource` and `deleteResourceQuietly` (link:../deleteResource/[deleteResource]) for the real delete (with `abortIfListed`) and the rollback delete, respectively.
+* `deleteResourceQuietly` (link:../deleteResource/[deleteResource]) for the rollback of the trash copy. The original is not removed through the recursive `deleteResource` any more.
+* `softDeleteFolder` (link:../softDeleteFolder/[softDeleteFolder]) for a container that holds more than the file.
 * `snapshotAcl` (link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]) for the ACL copy.
 * `checkHasPermission` (link:../../../../infrastructure/wac/wacAllow/[wacAllow]) for the preflight permission check.
 

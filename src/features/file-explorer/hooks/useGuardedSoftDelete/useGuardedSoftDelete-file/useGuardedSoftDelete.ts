@@ -10,6 +10,7 @@ import { useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { deleteProtectionKindOfReason } from "@/features/file-explorer/services/deleteProtection";
+import { HOLDS_MORE_THAN_ONE_FILE } from "@/features/file-explorer/services/resourceBoundaries";
 
 /**
  * Result shape both {@link deleteResource} and {@link softDeleteFile}
@@ -61,8 +62,10 @@ export interface UseGuardedSoftDeleteReturn {
  * so a delete never fails silently.
  *
  * When a service refuses to delete something the Pod or the app needs
- * (see `deleteProtection`), the toast is the translated explanation of
- * that refusal instead of `failedMessage` with the service's reason.
+ * (see `deleteProtection`), or refuses to delete for good a folder that
+ * only looks like a file (`HOLDS_MORE_THAN_ONE_FILE`), the toast is the
+ * translated explanation of that refusal instead of `failedMessage` with
+ * the service's reason.
  *
  * @public
  */
@@ -83,11 +86,13 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
         const result = await run();
         if (!result.ok) {
           const protection = deleteProtectionKindOfReason(result.reason);
-          showError(
-            protection
-              ? translate(`fileExplorer.deleteProtected.${protection}`)
-              : `${failedMessage}: ${result.reason}`,
-          );
+          if (protection) {
+            showError(translate(`fileExplorer.deleteProtected.${protection}`));
+          } else if (result.reason === HOLDS_MORE_THAN_ONE_FILE) {
+            showError(translate("fileExplorer.deleteHoldsMoreThanOneFile"));
+          } else {
+            showError(`${failedMessage}: ${result.reason}`);
+          }
           return;
         }
         if (successMessage) showSuccess(successMessage);

@@ -167,6 +167,57 @@ test("Restore returns a folder to My Files and removes it from the Recycle bin",
   await after.close();
 });
 
+test("Move to bin on a folder of another app that is shown as a file keeps everything in it, and Restore brings it all back", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.long);
+
+  // An address book as another Solid app lays it out: an index.ttl next to
+  // data files and a subfolder. It has no catalog row. Because it holds an
+  // index.ttl, My Files shows the folder as a file.
+  const name = `contacts-${Date.now()}`;
+  const book = `${peach.pod.appContainer}${name}/`;
+  // Path, Turtle body, and a word of the body to recognize it by (the server re-serializes Turtle).
+  const resources: Array<[path: string, body: string, marker: string]> = [
+    ["index.ttl", '<#this> a <http://www.w3.org/2006/vcard/ns#AddressBook> .', "AddressBook"],
+    ["people.ttl", '<#index> <http://purl.org/dc/terms/title> "People" .', "People"],
+    ["groups.ttl", '<#index> <http://purl.org/dc/terms/title> "Groups" .', "Groups"],
+    ["Person/a1/index.ttl", '<#this> <http://www.w3.org/2006/vcard/ns#fn> "Ada" .', "Ada"],
+  ];
+  for (const [path, body] of resources) {
+    const put = await peach.authedFetch(`${book}${path}`, { method: "PUT", headers: { "Content-Type": "text/turtle" }, body });
+    expect(put.ok).toBe(true);
+  }
+
+  const { page, close } = await freshLogin(browser, peach);
+  await openMyFiles(page);
+  await moveToBinViaUi(page, name);
+
+  // Nothing is left in place, and every resource is in the trash entry: none exists nowhere.
+  expect((await peach.authedFetch(book)).status).toBe(404);
+  const trashItem = await findTrashItemContainerUri(peach.authedFetch, peach.pod, name);
+  for (const [path, , marker] of resources) {
+    const trashed = await peach.authedFetch(`${trashItem}payload/${path}`);
+    expect(trashed.status).toBe(200);
+    expect(await trashed.text()).toContain(marker);
+  }
+
+  await navigateToView(page, "Recycle bin");
+  const trashRow = page.locator("trash-row").filter({ hasText: name });
+  await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await shot(page, "folder of another app in the recycle bin");
+
+  await trashRow.getByRole("button", { name: /^Restore/ }).click();
+  await expect(trashRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+  await expect(page.locator(".toast").last()).toContainText(name);
+
+  for (const [path, , marker] of resources) {
+    const restored = await peach.authedFetch(`${book}${path}`);
+    expect(restored.status).toBe(200);
+    expect(await restored.text()).toContain(marker);
+  }
+
+  await close();
+});
+
 test("Delete permanently from the Recycle bin removes a trashed folder for good", async ({ browser, peach }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);
 

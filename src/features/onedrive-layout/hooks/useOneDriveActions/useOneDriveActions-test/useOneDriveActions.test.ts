@@ -333,8 +333,17 @@ describe('useOneDriveActions', () => {
           webId: undefined,
           catalogUri: 'https://pod.example/app/catalog.ttl',
         },
+        singleFileOnly: false,
       });
       expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+    });
+
+    it('asks the permanent delete of a file selection to refuse a folder that only looks like a file', async () => {
+      const { result } = renderHook(() => useOneDriveActions({ ...softDeleteArgs(), ownerWebId: undefined }));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: fileSelection.uri, singleFileOnly: true }));
     });
 
     it('shows the translated explanation, not "Delete failed", when the service refuses a protected folder', async () => {

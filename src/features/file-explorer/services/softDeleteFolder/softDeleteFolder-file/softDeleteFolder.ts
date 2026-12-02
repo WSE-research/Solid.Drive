@@ -56,6 +56,11 @@ export interface SoftDeleteFolderArgs {
   now?: Date;
   // Injectable trash item ID for deterministic tests. Defaults to `crypto.randomUUID()`.
   uniqueSuffix?: string;
+  /**
+   * Name for the Recycle Bin when the folder has no catalog row of its
+   * own. Without it the last segment of the folder's URI is shown.
+   */
+  title?: string;
 }
 
 /**
@@ -117,7 +122,7 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   const subtreeEntries = collectSubtreeCatalogEntries(parseCatalog(catalogText, catalogUri), containerUri);
   const rootEntry = subtreeEntries.find((entry) => entry.uri === containerUri);
 
-  const title = rootEntry?.title || resourceFileName(containerUri.replace(/\/$/, ""));
+  const title = rootEntry?.title || args.title || resourceFileName(containerUri.replace(/\/$/, ""));
   const modified = rootEntry?.modified || now.toISOString();
   const originalParentUri = rootEntry?.parentUri ?? parentContainerUri;
 

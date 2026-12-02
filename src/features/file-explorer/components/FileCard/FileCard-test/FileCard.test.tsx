@@ -447,6 +447,7 @@ describe('FileCard — delete action', () => {
         catalogUri: CATALOG_URI,
         fetch: expect.any(Function),
         protect: { storageRootUri: undefined, webId: OWNER_WEB_ID, catalogUri: CATALOG_URI },
+        singleFileOnly: true,
       }),
     );
     expect(softDeleteFile).not.toHaveBeenCalled();
@@ -543,6 +544,8 @@ describe('FileCard — delete permanently action', () => {
         catalogUri: CATALOG_URI,
         fetch: expect.any(Function),
         protect: { storageRootUri: OWNER_STORAGE_ROOT, webId: OWNER_WEB_ID, catalogUri: CATALOG_URI },
+        // A card stands for one file: a folder that only looks like one is not deleted for good.
+        singleFileOnly: true,
       }),
     );
     expect(softDeleteFile).not.toHaveBeenCalled();

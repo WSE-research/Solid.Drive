@@ -2,7 +2,7 @@
 
 Checks a URL that comes from a document on the Pod before it decides where a Recycle Bin operation reads, writes, or deletes.
 
-A trash entry's `tombstone.ttl` and the rows of `trash/catalog.ttl` are data. Another client with write access, or a damaged document, can make them name any URL: the folder of the WebID document as the place to restore into, a user's file as the "entry" to purge, or `../../profile/card` as the name of the file to write. The services that follow these values therefore check them here first.
+A trash entry's `tombstone.ttl`, the rows of `trash/catalog.ttl`, and the rows of the main catalog are data. Another client with write access, or a damaged document, can make them name any URL: the folder of the WebID document as the place to restore into, a user's file as the "entry" to purge, or `../../profile/card` as the name of the file to write. The services that follow these values therefore check them here first.
 
 == Rules
 
@@ -20,7 +20,15 @@ A trash entry's `tombstone.ttl` and the rows of `trash/catalog.ttl` are data. An
 
 | `isDirectChildOf(resourceUri, containerUri)`
 | The resource lies exactly one path segment below the container.
-| `restoreTrashedFile` for the binary name in the tombstone.
+| `restoreTrashedFile` for the binary name in the tombstone; link:../softDeleteFile/[softDeleteFile] for the binary a catalog row names.
+
+| `holdsAtMostOneFile(containerUri, children)`
+| The listing names at most one file next to `index.ttl`, and no nested container.
+| link:../deleteResource/[deleteResource] with `singleFileOnly`, which then answers `HOLDS_MORE_THAN_ONE_FILE` instead of deleting a folder that only looks like a file.
+
+| `isSameResource(first, second)`
+| Both URIs name the same resource, whatever their spelling.
+| `softDeleteFile` to tell the file's two resources from anything else its container lists.
 |===
 
 All comparisons use `toComparableUri` of `deleteProtection` (no fragment or query, lower-case host, resolved dot segments, uniform percent-encoding), so another spelling of a URL is no way around a rule.

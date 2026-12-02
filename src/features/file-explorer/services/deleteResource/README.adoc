@@ -12,7 +12,9 @@ Catalog cleanup is non-blocking: a stale or already removed entry does not fail 
 
 Returns a `{ ok: true } | { ok: false; reason }` envelope rather than throwing, so callers can show the server message in a toast.
 
-`abortIfListed` names a direct child the caller already deleted on purpose, for example with a precondition. If the container listing shows it again, another client re-created it, so nothing is deleted and the result is `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`. `softDeleteFile` passes the binary it has just deleted with `If-Match`.
+`abortIfListed` names a direct child the caller already deleted on purpose, for example with a precondition. If the container listing shows it again, another client re-created it, so nothing is deleted and the result is `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`. `softDeleteFile` used it until it stopped removing a file's container recursively; it now deletes the two resources it copied itself.
+
+`singleFileOnly` is for a caller that means to delete one file for good: `FileCard` and the file branch of `useOneDriveActions`. Both layouts show every folder that holds an `index.ttl` as a file, so the container may be a folder that another app wrote. If its listing shows more than one file next to `index.ttl`, or a nested container (`holdsAtMostOneFile` in link:../resourceBoundaries/[resourceBoundaries]), nothing is deleted and the result is `{ ok: false, reason: HOLDS_MORE_THAN_ONE_FILE }`, which `useGuardedSoftDelete` shows translated. Moving such an item to the Recycle bin still works, because `softDeleteFile` hands it to `softDeleteFolder`.
 
 `protect` carries what the caller knows about the Pod and the signed-in user (storage root, WebID, catalog). When it is given, the delete is refused, before any request, for a resource the Pod or the app needs: the storage root, the Recycle bin itself, and the WebID document, the catalog, and the app container, or a container that holds one of them (see link:../deleteProtection/[deleteProtection]). The result is `{ ok: false, reason }` with the matching entry of `DELETE_PROTECTION_REASONS`. Every caller that deletes what a user picked passes it: `FileCard`, `FolderEntry`, and `useOneDriveActions`. The trash side does not: `useTrashEntries` and the restore services check what a tombstone or a trash catalog row names against the narrower rules of link:../resourceBoundaries/[resourceBoundaries] before they call this service (a trash entry is a container directly below `trash/`).
 
@@ -31,4 +33,5 @@ link:../[file-explorer/services]
 .Uses
 * link:../../../../infrastructure/solid/catalog/[catalog]
 * link:../deleteProtection/[deleteProtection]
+* link:../resourceBoundaries/[resourceBoundaries]
 * link:../../../../types/[types]

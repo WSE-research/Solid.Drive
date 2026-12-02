@@ -151,7 +151,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
               ownerWebId: session.webId,
               fetch: solidFetch,
             })
-          : deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext }),
+          : deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext, singleFileOnly: true }),
     });
   }, [
     runGuardedDelete,
@@ -175,7 +175,8 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
         resourceUri: containerUri,
         confirmMessage: translate("fileCard.deleteConfirmPermanent"),
         failedMessage: translate("fileCard.deleteFail"),
-        run: () => deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext }),
+        // A card stands for one file. A folder that only looks like one is not deleted for good from here.
+        run: () => deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext, singleFileOnly: true }),
       }),
     [runGuardedDelete, translate, containerUri, metadataUri, catalogUri, solidFetch, protectionContext],
   );
