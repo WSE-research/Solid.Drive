@@ -3,6 +3,8 @@
 Recursively deletes a Solid resource, container or leaf.
 Most Solid pods reject `DELETE` on a non-empty container, so the service walks `ldp:contains`, deletes every descendant, then deletes the container itself.
 
+A container whose listing cannot be read is not treated as empty. If the listing answers anything but 2xx or "not found" (404 or 410), or is not valid Turtle, the delete fails with that error before it removes anything from that container, its access-control document included. Only "not found" counts as "no children", so that deleting something that is already gone still succeeds. A resource that is not a container (its URI has no trailing slash) is deleted without a listing.
+
 When `catalogUri` and `metadataUri` are both provided, the service removes the matching DCAT entry after the container delete succeeds.
 
 The same cleanup runs for descendant containers during recursion. Because a container may be cataloged either as a folder, keyed by its own URI, or as a file, keyed by its `index.ttl`, the service tries both forms. Cleanup only happens after that specific container has been deleted successfully. If a nested delete fails, anything still left on the pod keeps its catalog entry too.

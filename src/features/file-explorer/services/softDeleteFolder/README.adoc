@@ -12,7 +12,7 @@ Then, after a best-effort ACL snapshot (a failure just records `hasAclSnapshot: 
 
 Finally appends a folder-shaped row to the trash catalog and removes the original via `deleteResource`, using the folder's own URI as both the container and the catalog key.
 
-Any failure before the trash catalog append rolls the trash copy back and leaves the original untouched. If the final delete fails, the trash copy stays in place on purpose, same as `softDeleteFile`.
+Any failure before the trash catalog append rolls the trash copy back and leaves the original untouched. That includes a container of the subtree that cannot be listed during the copy (for example one `503` or `429`): the copy fails instead of mirroring an empty folder, so nothing is deleted that was not copied. If the rollback cannot finish either, the leftover has no tombstone and no trash catalog row, so nothing lists it or restores from it. If the final delete fails, the trash copy stays in place on purpose, same as `softDeleteFile`.
 
 == Reuse
 

@@ -4,7 +4,7 @@ Moves a catalog-backed file to the trash instead of deleting it outright.
 
 == Sequence
 
-Resolves the source binary (`entry.binaryUri`, falling back to listing the container), checks it's still there and the agent has permission to delete it. Either failing writes nothing and returns a reason.
+Resolves the source binary (`entry.binaryUri`, falling back to listing the container), checks it's still there and the agent has permission to delete it. Any of these failing, a container that cannot be listed included, writes nothing and returns a reason.
 
 It ensures the trash container exists, takes a best-effort ACL snapshot (a failure just records `hasAclSnapshot: false` rather than blocking the delete), then copies the binary into `trash/<id>/` under the fixed name `payload`, alongside `index.ttl` and a `tombstone.ttl` recording where it came from and when it expires.
 

@@ -272,7 +272,13 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   const retentionDays = args.retentionDays ?? TRASH_RETENTION_DAYS;
   const trashItemId = args.uniqueSuffix ?? crypto.randomUUID();
 
-  const sourceBinaryUri = await resolveSourceBinaryUri(containerUri, entry, fetch);
+  let sourceBinaryUri: string | null;
+  try {
+    sourceBinaryUri = await resolveSourceBinaryUri(containerUri, entry, fetch);
+  } catch (error) {
+    // The container could not be listed, which says nothing about its content.
+    return { ok: false, reason: errorMessage(error) };
+  }
   if (!sourceBinaryUri) {
     return { ok: false, reason: "Could not locate the file's binary payload" };
   }

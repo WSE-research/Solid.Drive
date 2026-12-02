@@ -102,8 +102,13 @@ export async function ensureContainer(containerUri: string, fetch: FetchFn): Pro
  * This is copying real data, so bad input doesn't get the benefit of
  * the doubt the way a read-only view could give it.
  *
- * @throws Error if a copy or container creation fails, a child isn't
- * nested under its own container, or the listing cycles.
+ * Throws as well when a container of the source tree cannot be listed
+ * (any answer but 2xx, a 404 included, or a body that is not valid
+ * Turtle). The callers delete the source after a successful copy, so a
+ * listing that failed must never count as an empty folder.
+ *
+ * @throws Error if a listing, a copy, or a container creation fails, a
+ * child isn't nested under its own container, or the listing cycles.
  *
  * @public
  */

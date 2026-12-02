@@ -10,7 +10,7 @@ If it's occupied and no resolution was given, nothing is written; the result nam
 
 Once the location is settled, it copies the trash payload back, restores the ACL if one was snapshotted, and replays the catalog snapshot's entries (the folder and every descendant) into the original catalog. A missing snapshot just means nothing to replay. The trash copy is then removed, best-effort.
 
-Any failure after the occupancy check rolls the restore back and leaves the trash copy in place so it can be retried. The rollback deletes through the original catalog too, not just the physical copy, since some entries may already have been replayed before the failure. If that failure comes after a "replace" already moved the folder that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the folder is safe in the Recycle Bin but not where the person last saw it.
+Any failure after the occupancy check rolls the restore back and leaves the trash copy in place so it can be retried. A container of the trash payload that cannot be listed is such a failure: the restore does not bring back an empty folder and then remove the trash entry that holds the only copy. The rollback deletes through the original catalog too, not just the physical copy, since some entries may already have been replayed before the failure. If that failure comes after a "replace" already moved the folder that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the folder is safe in the Recycle Bin but not where the person last saw it.
 
 == Reuse
 

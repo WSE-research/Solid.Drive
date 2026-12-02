@@ -183,8 +183,10 @@ async function collectBarePayloadEntries(
  * actually come back on a full restore.
  *
  * @remarks
- * The payload walk is best-effort: a listing failure degrades to the
- * snapshot-only result rather than hiding entries that did parse fine.
+ * The payload walk is best-effort: a listing failure anywhere in it
+ * degrades to the snapshot-only result rather than hiding entries that
+ * did parse fine. That is safe because the result is only shown, never
+ * used to decide what to delete.
  *
  * @param trashItemContainerUri - The trash item's own container URI
  * @param originalContainerUri - The trashed folder's original URI, from its tombstone

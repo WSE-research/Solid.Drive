@@ -182,6 +182,21 @@ describe('readTrashFolderContents', () => {
 
     expect(result.entries).toEqual([expect.objectContaining({ uri: `${catalogued}index.ttl` })]);
   });
+
+  it('degrades to the snapshot-only result when a listing deeper in the payload fails, instead of guessing what that container is', async () => {
+    const catalogued = `${originalRootUri}beach.jpg/`;
+    const bareFolder = `${payloadRootUri}extras/`;
+    const fetch = makeRouter({
+      [snapshotUri]: () => new Response(snapshotTurtle(originalRootUri, [{ uri: `${catalogued}index.ttl`, title: 'beach.jpg' }])),
+      [payloadRootUri]: () => new Response(turtleWithChildren(payloadRootUri, [`${payloadRootUri}beach.jpg/`, bareFolder])),
+      [bareFolder]: () => new Response('', { status: 503, statusText: 'Service Unavailable' }),
+    });
+
+    const result = await readTrashFolderContents(trashItemContainerUri, originalRootUri, fetch);
+
+    expect(result.entries).toEqual([expect.objectContaining({ uri: `${catalogued}index.ttl` })]);
+    expect(result).toMatchObject({ fileCount: 1, folderCount: 0 });
+  });
 });
 
 describe('writeCatalogEntry', () => {

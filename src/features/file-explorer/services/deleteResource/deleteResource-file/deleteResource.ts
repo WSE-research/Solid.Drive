@@ -1,6 +1,9 @@
 /**
  * Recursively hard-deletes Solid resources. Non-empty containers are
  * cleared by deleting their descendants first, then the container itself.
+ * A container whose listing cannot be read (any answer but 2xx or "not
+ * found", or a body that is not valid Turtle) is not deleted: the
+ * operation fails before it removes anything from that container.
  * When `catalogUri` is given, every descendant container's catalog entry
  * is cleaned up too, so deleting a folder doesn't leave its contents
  * orphaned in the catalog. Catalog cleanup is best-effort because not
@@ -109,7 +112,14 @@ export async function deleteResource(
   args: DeleteResourceArgs,
 ): Promise<DeleteResourceResult> {
   try {
-    const children = await listContainerChildren(args.containerUri, args.fetch);
+    // Only a container has children. A missing container (404 or 410) has
+    // none either, and deleting it again is harmless. Any other failed
+    // listing stops the delete: taking it for "empty" would drop the
+    // container's ACL below and then fail on a container that still holds
+    // everything.
+    const children = args.containerUri.endsWith('/')
+      ? await listContainerChildren(args.containerUri, args.fetch, { missingAsEmpty: true })
+      : [];
     if (args.abortIfListed && children.includes(args.abortIfListed)) {
       return { ok: false, reason: RESOURCE_RECREATED_DURING_DELETE };
     }

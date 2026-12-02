@@ -345,6 +345,17 @@ describe('softDeleteFile', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
+  it('reports the failed listing, not a missing payload, when the container cannot be listed to locate the binary', async () => {
+    const entry: SharedEntry = { ...baseEntry, binaryUri: '' };
+    const fetchFn = makeFetch({ [`GET ${containerUri}`]: errorResponse(503, 'Service Unavailable') });
+
+    const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${containerUri}: 503 Service Unavailable` });
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
   it('still succeeds when no clock or trash-item ID is explicitly given', async () => {
     const result = await softDeleteFile({
       containerUri,
