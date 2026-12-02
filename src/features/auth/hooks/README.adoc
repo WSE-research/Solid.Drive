@@ -4,7 +4,8 @@ React hooks for authentication logic.
 
 == Contents
 
-*useAuth*:: Exposes `isLoggedIn`, `webId`, `session`, `login(issuerUrl)`, and `logout()`. A thin convenience wrapper over `useSolidAuth` from `@ldo/solid-react`.
+*useAuth*:: Exposes `isLoggedIn`, `webId`, `session`, `login(issuerUrl)`, and `logout()`. A thin convenience wrapper over `useSolidAuth` from `@ldo/solid-react`. `login` checks the provider first and rejects for a provider that fails the check.
+*useLoginWithFeedback*:: The `login(issuerUrl)` the login buttons use. Checks the provider first, and shows a failed or refused sign-in to the user as a toast.
 *useIssuerSelection*:: State and validation for the landing-page Solid provider picker (suggested provider vs. custom issuer URL).
 *useResizeObserver*:: Tracks a ref'd element's rendered `{ width, height }` via `ResizeObserver`, used by the landing page to drive container-width breakpoints.
 

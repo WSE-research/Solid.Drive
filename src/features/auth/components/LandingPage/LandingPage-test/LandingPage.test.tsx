@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactElement } from 'react';
 
@@ -63,10 +63,12 @@ import { LandingPage } from '../LandingPage-file/LandingPage';
 
 // The login button now reports failures through the notification toast, so the
 // components under test consume NotificationContext. Mocked rather than wrapped
-// in a real provider: these tests assert on login wiring, not on toasts.
+// in a real provider: these tests assert on login wiring and on which message
+// is handed to the toast, not on the toast itself.
+const showErrorMock = vi.fn();
 vi.mock('@/shared/contexts/NotificationContext', () => ({
   useNotifications: () => ({
-    showError: vi.fn(),
+    showError: showErrorMock,
     showToast: vi.fn(),
     showSuccess: vi.fn(),
     showInfo: vi.fn(),
@@ -76,6 +78,26 @@ vi.mock('@/shared/contexts/NotificationContext', () => ({
 
 
 const loginMock = vi.fn();
+
+// Login reads the provider's discovery document before it calls the session's
+// login. This stands in for the provider.
+const fetchMock = vi.fn<typeof fetch>();
+const providerAnnounces = (issuer: string, overrides: Record<string, unknown> = {}): void => {
+  const base = issuer.replace(/\/$/, '');
+  fetchMock.mockImplementation(async () =>
+    new Response(
+      JSON.stringify({
+        issuer,
+        authorization_endpoint: `${base}/auth`,
+        token_endpoint: `${base}/token`,
+        jwks_uri: `${base}/jwks`,
+        registration_endpoint: `${base}/reg`,
+        ...overrides,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ),
+  );
+};
 
 const realProviders = SOLID_PROVIDERS.filter(
   (provider) => provider.value !== CUSTOM_PROVIDER_VALUE,
@@ -89,8 +111,15 @@ const openProviderListbox = (): void => {
 const getProviderOption = (label: string): HTMLElement =>
   screen.getByRole('option', { name: new RegExp(label, 'i') });
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 beforeEach(() => {
   vi.clearAllMocks();
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
   currentLayout = 'classic';
   currentTheme = 'dark';
   observedWidth = 0;
@@ -181,19 +210,59 @@ describe('LandingPage — custom issuer', () => {
 });
 
 describe('LandingPage — login action', () => {
-  it('calls login with the selected provider value', () => {
+  it('calls login with the selected provider value once the provider has passed the check', async () => {
+    providerAnnounces(recommendedProvider.value);
     renderWithRouter(<LandingPage />);
     fireEvent.click(screen.getByRole('button', { name: 'landing.actions.loginAria' }));
-    expect(loginMock).toHaveBeenCalledWith(recommendedProvider.value, window.location.href);
+    await waitFor(() =>
+      expect(loginMock).toHaveBeenCalledWith(recommendedProvider.value, window.location.href),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${new URL(recommendedProvider.value).origin}/.well-known/openid-configuration`,
+      expect.objectContaining({ credentials: 'omit' }),
+    );
+    expect(showErrorMock).not.toHaveBeenCalled();
   });
 
-  it('calls login with a valid custom URL', () => {
+  it('calls login with a valid custom URL', async () => {
+    providerAnnounces('https://typed.example/');
     renderWithRouter(<LandingPage />);
     fireEvent.change(screen.getByPlaceholderText('landing.customIssuer.placeholder'), {
       target: { value: 'https://typed.example' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'landing.actions.loginAria' }));
-    expect(loginMock).toHaveBeenCalledWith('https://typed.example', window.location.href);
+    await waitFor(() =>
+      expect(loginMock).toHaveBeenCalledWith('https://typed.example', window.location.href),
+    );
+  });
+
+  it.each([
+    ['announces a script as authorization endpoint', { authorization_endpoint: "javascript:void(document.title='x')//" }, 'auth.loginError.unsafeEndpoint'],
+    ['announces a plain-http token endpoint', { token_endpoint: 'http://typed.example/token' }, 'auth.loginError.unsafeEndpoint'],
+    ['announces a registration endpoint that is not a URL', { registration_endpoint: 'data:text/html,x' }, 'auth.loginError.unsafeEndpoint'],
+    ['names another issuer', { issuer: 'https://other.example' }, 'auth.loginError.issuerMismatch'],
+    ['announces no key set', { jwks_uri: undefined }, 'auth.loginError.invalidConfiguration'],
+  ])('does not call login and reports the reason when the custom provider %s', async (_label, overrides, messageKey) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    providerAnnounces('https://typed.example', overrides);
+    renderWithRouter(<LandingPage />);
+    fireEvent.change(screen.getByPlaceholderText('landing.customIssuer.placeholder'), {
+      target: { value: 'https://typed.example' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'landing.actions.loginAria' }));
+
+    await waitFor(() => expect(showErrorMock).toHaveBeenCalledWith(messageKey));
+    expect(loginMock).not.toHaveBeenCalled();
+  });
+
+  it('does not call login and reports the reason when the provider cannot be reached', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    renderWithRouter(<LandingPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'landing.actions.loginAria' }));
+
+    await waitFor(() => expect(showErrorMock).toHaveBeenCalledWith('auth.loginError.unreachable'));
+    expect(loginMock).not.toHaveBeenCalled();
   });
 
   it('does not call login when nothing is selected and no valid URL is typed', () => {

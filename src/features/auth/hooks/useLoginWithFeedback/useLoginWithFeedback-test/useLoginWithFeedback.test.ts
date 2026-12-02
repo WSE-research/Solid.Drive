@@ -1,5 +1,24 @@
-import { describe, it, expect } from "vitest";
-import { describeLoginError } from "../useLoginWithFeedback-file/useLoginWithFeedback";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { renderHook } from "@testing-library/react";
+
+vi.mock("@ldo/solid-react", () => ({
+  useSolidAuth: vi.fn(),
+}));
+
+vi.mock("react-i18next", () => ({
+  useTranslation: () => [
+    (key: string, options: Record<string, unknown>) => `${key}|${JSON.stringify(options)}`,
+  ],
+}));
+
+const showErrorMock = vi.fn();
+vi.mock("@/shared/contexts/NotificationContext", () => ({
+  useNotifications: () => ({ showError: showErrorMock }),
+}));
+
+import { useSolidAuth } from "@ldo/solid-react";
+import { ProviderRefusedError } from "@/features/auth/utils/checkIdentityProvider";
+import { describeLoginError, useLoginWithFeedback } from "../useLoginWithFeedback-file/useLoginWithFeedback";
 
 /** Echoes the key and its interpolations, so tests assert on mapping, not wording. */
 const translate = (key: string, options: Record<string, unknown>) =>
@@ -65,8 +84,140 @@ describe("describeLoginError", () => {
       new Error("HTTP error! Status: 503"),
       new TypeError("Failed to fetch"),
       new Error("weird"),
+      new ProviderRefusedError("invalidIssuer", "not a provider address"),
+      new ProviderRefusedError("timeout", "no answer"),
+      new ProviderRefusedError("unreachable", "could not read"),
+      new ProviderRefusedError("httpStatus", "HTTP error! Status: 404", "404"),
+      new ProviderRefusedError("invalidConfiguration", "not JSON"),
+      new ProviderRefusedError("issuerMismatch", "RFC 9207 - iss !== idp", "a !== b"),
+      new ProviderRefusedError("unsafeEndpoint", "unsafe", "authorization_endpoint"),
     ]) {
       expect(describeLoginError(error, issuer, translate)).toContain(issuer);
     }
+  });
+});
+
+describe("describeLoginError — a provider refused by the app's own check", () => {
+  it.each([
+    ["invalidIssuer", "auth.loginError.invalidIssuer"],
+    ["timeout", "auth.loginError.timeout"],
+    ["unreachable", "auth.loginError.unreachable"],
+    ["invalidConfiguration", "auth.loginError.invalidConfiguration"],
+    ["issuerMismatch", "auth.loginError.issuerMismatch"],
+    ["unsafeEndpoint", "auth.loginError.unsafeEndpoint"],
+  ] as const)("maps the reason %s to its own message", (reason, key) => {
+    const message = describeLoginError(new ProviderRefusedError(reason, "internal wording"), "https://x/", translate);
+    expect(keyOf(message)).toBe(key);
+  });
+
+  it("names the refused field for an unsafe endpoint", () => {
+    const error = new ProviderRefusedError("unsafeEndpoint", "unsafe", "authorization_endpoint");
+    const message = describeLoginError(error, "https://x/", translate);
+    expect(message).toContain('"detail":"authorization_endpoint"');
+  });
+
+  it("keeps both identities for an issuer mismatch", () => {
+    const error = new ProviderRefusedError("issuerMismatch", "RFC 9207", "https://a !== https://b");
+    const message = describeLoginError(error, "https://b", translate);
+    expect(message).toContain("https://a !== https://b");
+  });
+
+  it("maps an error status of the discovery request like the same status from the sign-in library", () => {
+    const notFound = new ProviderRefusedError("httpStatus", "HTTP error! Status: 404", "404");
+    expect(keyOf(describeLoginError(notFound, "https://x/", translate))).toBe("auth.loginError.notAProvider");
+
+    const unavailable = new ProviderRefusedError("httpStatus", "HTTP error! Status: 503", "503");
+    expect(keyOf(describeLoginError(unavailable, "https://x/", translate))).toBe("auth.loginError.providerUnavailable");
+
+    const forbidden = new ProviderRefusedError("httpStatus", "HTTP error! Status: 403", "403");
+    expect(keyOf(describeLoginError(forbidden, "https://x/", translate))).toBe("auth.loginError.generic");
+  });
+});
+
+describe("useLoginWithFeedback", () => {
+  const ISSUER = "https://idp.example";
+  const loginMock = vi.fn<(issuer: string, redirect: string) => Promise<void>>();
+  const fetchMock = vi.fn<typeof fetch>();
+
+  const answerDiscoveryWith = (overrides: Record<string, unknown> = {}): void => {
+    fetchMock.mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          issuer: ISSUER,
+          authorization_endpoint: `${ISSUER}/auth`,
+          token_endpoint: `${ISSUER}/token`,
+          jwks_uri: `${ISSUER}/jwks`,
+          ...overrides,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    loginMock.mockResolvedValue(undefined);
+    vi.mocked(useSolidAuth).mockReturnValue({ login: loginMock } as unknown as ReturnType<typeof useSolidAuth>);
+    vi.stubGlobal("fetch", fetchMock);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("starts the sign-in and resolves to true for a provider that passes the check", async () => {
+    answerDiscoveryWith();
+    const { result } = renderHook(() => useLoginWithFeedback());
+
+    await expect(result.current(ISSUER)).resolves.toBe(true);
+
+    expect(loginMock).toHaveBeenCalledWith(ISSUER, window.location.href);
+    expect(showErrorMock).not.toHaveBeenCalled();
+  });
+
+  it("does not call login and tells the user when the provider announces an address that is not a web address", async () => {
+    answerDiscoveryWith({ authorization_endpoint: "javascript:void(0)//" });
+    const { result } = renderHook(() => useLoginWithFeedback());
+
+    await expect(result.current(ISSUER)).resolves.toBe(false);
+
+    expect(loginMock).not.toHaveBeenCalled();
+    expect(showErrorMock).toHaveBeenCalledTimes(1);
+    const message = showErrorMock.mock.calls[0][0] as string;
+    expect(keyOf(message)).toBe("auth.loginError.unsafeEndpoint");
+    expect(message).toContain(ISSUER);
+    expect(message).toContain("authorization_endpoint");
+  });
+
+  it("does not call login and tells the user when the provider cannot be reached", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const { result } = renderHook(() => useLoginWithFeedback());
+
+    await expect(result.current(ISSUER)).resolves.toBe(false);
+
+    expect(loginMock).not.toHaveBeenCalled();
+    expect(keyOf(showErrorMock.mock.calls[0][0] as string)).toBe("auth.loginError.unreachable");
+  });
+
+  it("does not call login or the network for an address that is not a valid provider URL", async () => {
+    const { result } = renderHook(() => useLoginWithFeedback());
+
+    await expect(result.current("http://idp.example")).resolves.toBe(false);
+
+    expect(loginMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(keyOf(showErrorMock.mock.calls[0][0] as string)).toBe("auth.loginError.invalidIssuer");
+  });
+
+  it("reports a failure of the sign-in library itself", async () => {
+    answerDiscoveryWith();
+    loginMock.mockRejectedValue(new Error("HTTP error! Status: 503"));
+    const { result } = renderHook(() => useLoginWithFeedback());
+
+    await expect(result.current(ISSUER)).resolves.toBe(false);
+
+    expect(keyOf(showErrorMock.mock.calls[0][0] as string)).toBe("auth.loginError.providerUnavailable");
   });
 });

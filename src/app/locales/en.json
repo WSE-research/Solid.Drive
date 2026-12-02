@@ -88,7 +88,8 @@
     "logIn": "Log In",
     "podDescription": "A Pod is your personal data store on the web.",
     "learnMore": "Learn more.",
-    "createPod": "Create a Pod"
+    "createPod": "Create a Pod",
+    "customProviderInvalid": "Invalid provider URL. Use https:// unless running on localhost."
   },
   "fileExplorer": {
     "loginPrompt": "Please log in to access your drive.",
@@ -490,7 +491,11 @@
       "issuerMismatch": "{{issuer}} reported a different identity than expected, so sign-in was stopped for your safety. ({{detail}})",
       "providerUnavailable": "{{issuer}} is currently unavailable. Please try again later.",
       "unreachable": "Could not reach {{issuer}}. Check the address and your network connection.",
-      "generic": "Sign-in with {{issuer}} failed. ({{detail}})"
+      "generic": "Sign-in with {{issuer}} failed. ({{detail}})",
+      "invalidIssuer": "{{issuer}} is not a valid provider address. Use https:// unless running on localhost.",
+      "timeout": "{{issuer}} did not answer in time. Please try again later.",
+      "invalidConfiguration": "{{issuer}} did not return a valid sign-in configuration, so sign-in was stopped. Check the address, or pick a different provider.",
+      "unsafeEndpoint": "{{issuer}} announces a sign-in address that is not a secure web address ({{detail}}), so sign-in was stopped for your safety."
     }
   }
 }

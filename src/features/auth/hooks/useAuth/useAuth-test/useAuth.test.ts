@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 
 vi.mock('@ldo/solid-react', () => ({
@@ -11,8 +11,30 @@ import { useAuth } from '../useAuth-file/useAuth';
 const mockLogin = vi.fn();
 const mockLogout = vi.fn();
 
+// login reads the provider's discovery document before it calls the session's
+// login. This stands in for the provider.
+const fetchMock = vi.fn<typeof fetch>();
+const providerAnnounces = (configuration: Record<string, unknown>): void => {
+  fetchMock.mockImplementation(async () =>
+    new Response(JSON.stringify(configuration), { status: 200, headers: { 'content-type': 'application/json' } }),
+  );
+};
+const SOLIDCOMMUNITY_CONFIGURATION = {
+  issuer: 'https://solidcommunity.net/',
+  authorization_endpoint: 'https://solidcommunity.net/.oidc/auth',
+  token_endpoint: 'https://solidcommunity.net/.oidc/token',
+  jwks_uri: 'https://solidcommunity.net/.oidc/jwks',
+  registration_endpoint: 'https://solidcommunity.net/.oidc/reg',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe('useAuth — logged out', () => {
@@ -49,10 +71,21 @@ describe('useAuth — logged out', () => {
     expect(result.current.session).toEqual({ isActive: false, webId: undefined });
   });
 
-  it('calls login with the issuer URL', async () => {
+  it('calls login with the issuer URL once the provider has passed the check', async () => {
+    providerAnnounces(SOLIDCOMMUNITY_CONFIGURATION);
     const { result } = renderHook(() => useAuth());
     await result.current.login('https://solidcommunity.net');
     expect(mockLogin).toHaveBeenCalledWith('https://solidcommunity.net', window.location.href);
+  });
+
+  it('rejects without calling login when the provider announces an address that is not a secure web address', async () => {
+    providerAnnounces({ ...SOLIDCOMMUNITY_CONFIGURATION, authorization_endpoint: 'javascript:void(0)//' });
+    const { result } = renderHook(() => useAuth());
+    await expect(result.current.login('https://solidcommunity.net')).rejects.toMatchObject({
+      name: 'ProviderRefusedError',
+      reason: 'unsafeEndpoint',
+    });
+    expect(mockLogin).not.toHaveBeenCalled();
   });
 
   it('calls logout on the underlying session and completes once', async () => {

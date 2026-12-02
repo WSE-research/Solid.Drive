@@ -1,0 +1,21 @@
+= loginWithCheckedProvider
+
+`loginWithCheckedProvider(login, issuerUrl, redirectUrl): Promise<void>` is the one way the app starts a sign-in. It runs link:../checkIdentityProvider/[checkIdentityProvider] and calls `login` (the `login` of `useSolidAuth()`) only for a provider that passed.
+
+== Why the checked document is handed to the sign-in library
+
+`@uvdsl/solid-oidc-client-browser` fetches the discovery document itself and has no parameter to pass one in. A check of a separate copy would prove nothing, because a provider can answer two requests differently. While `login` runs, `fetch` is therefore wrapped: the library's request for the provider's discovery address is answered with the document that was checked, a request for any other `/.well-known/openid-configuration` on the provider's origin is rejected, and every other request passes through unchanged (so a sign-in with another provider can start while the first is still under way). The wrapper is removed as soon as `login` settles. A side effect is that the check costs no extra request: the provider is asked once.
+
+If a later version of the library looks the document up at a different address, the sign-in fails with "was not checked" instead of using an unchecked document. The test `loginWithCheckedProvider.test.ts` runs the real library against this function and fails in that case.
+
+== Who may call the session's login
+
+Only link:../../hooks/useLoginWithFeedback/[useLoginWithFeedback] and link:../../hooks/useAuth/[useAuth], both through this function. A `no-restricted-syntax` rule in `eslint.config.js` rejects, anywhere else in `src/`, `login` and `signUp` taken from `useSolidAuth()` or called on the session, and keeping the whole result of `useSolidAuth()` in one variable.
+
+== Navigation
+
+.Parent
+link:../[features/auth/utils]
+
+.Uses
+* link:../checkIdentityProvider/[checkIdentityProvider]

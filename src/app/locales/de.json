@@ -88,7 +88,8 @@
     "logIn": "Anmelden",
     "podDescription": "Ein Pod ist Ihr persönlicher Datenspeicher im Web.",
     "learnMore": "Mehr erfahren.",
-    "createPod": "Pod erstellen"
+    "createPod": "Pod erstellen",
+    "customProviderInvalid": "Bitte eine gültige https://-URL angeben (http:// nur für localhost erlaubt)."
   },
   "fileExplorer": {
     "loginPrompt": "Bitte melden Sie sich an, um auf Ihr Laufwerk zuzugreifen.",
@@ -490,7 +491,11 @@
       "issuerMismatch": "{{issuer}} hat eine andere Identität gemeldet als erwartet. Die Anmeldung wurde zur Sicherheit abgebrochen. ({{detail}})",
       "providerUnavailable": "{{issuer}} ist derzeit nicht erreichbar. Bitte später erneut versuchen.",
       "unreachable": "{{issuer}} konnte nicht erreicht werden. Bitte Adresse und Netzwerkverbindung prüfen.",
-      "generic": "Die Anmeldung bei {{issuer}} ist fehlgeschlagen. ({{detail}})"
+      "generic": "Die Anmeldung bei {{issuer}} ist fehlgeschlagen. ({{detail}})",
+      "invalidIssuer": "{{issuer}} ist keine gültige Anbieteradresse. Bitte eine https://-URL angeben (http:// nur für localhost erlaubt).",
+      "timeout": "{{issuer}} hat nicht rechtzeitig geantwortet. Bitte später erneut versuchen.",
+      "invalidConfiguration": "{{issuer}} hat keine gültige Anmeldekonfiguration geliefert. Die Anmeldung wurde abgebrochen. Bitte die Adresse prüfen oder einen anderen Anbieter wählen.",
+      "unsafeEndpoint": "{{issuer}} nennt eine Anmeldeadresse, die keine sichere Webadresse ist ({{detail}}). Die Anmeldung wurde zur Sicherheit abgebrochen."
     }
   }
 }

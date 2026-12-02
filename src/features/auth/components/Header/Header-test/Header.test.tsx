@@ -1,5 +1,5 @@
-﻿import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+﻿import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { Header } from '../Header-file/Header';
 
 vi.mock('@ldo/solid-react', () => ({
@@ -30,10 +30,12 @@ import { EXTERNAL_LINKS, SOLID_PROVIDERS } from '@/config';
 
 // The login button now reports failures through the notification toast, so the
 // components under test consume NotificationContext. Mocked rather than wrapped
-// in a real provider: these tests assert on login wiring, not on toasts.
+// in a real provider: these tests assert on login wiring and on which message
+// is handed to the toast, not on the toast itself.
+const showErrorMock = vi.fn();
 vi.mock('@/shared/contexts/NotificationContext', () => ({
   useNotifications: () => ({
-    showError: vi.fn(),
+    showError: showErrorMock,
     showToast: vi.fn(),
     showSuccess: vi.fn(),
     showInfo: vi.fn(),
@@ -45,11 +47,38 @@ vi.mock('@/shared/contexts/NotificationContext', () => ({
 const mockLogin = vi.fn();
 const mockLogout = vi.fn();
 
+// Login reads the provider's discovery document before it calls the session's
+// login. This stands in for the provider.
+const fetchMock = vi.fn<typeof fetch>();
+const providerAnnounces = (issuer: string, overrides: Record<string, unknown> = {}): void => {
+  const base = issuer.replace(/\/$/, '');
+  fetchMock.mockImplementation(async () =>
+    new Response(
+      JSON.stringify({
+        issuer,
+        authorization_endpoint: `${base}/auth`,
+        token_endpoint: `${base}/token`,
+        jwks_uri: `${base}/jwks`,
+        registration_endpoint: `${base}/reg`,
+        ...overrides,
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ),
+  );
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
   vi.mocked(isLoadable).mockReturnValue(false);
   vi.mocked(useResource).mockReturnValue(null);
   vi.mocked(useSubject).mockReturnValue(undefined);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('Header — logged out', () => {
@@ -89,13 +118,21 @@ describe('Header — logged out', () => {
     expect(screen.getByRole('button', { name: 'header.logIn' })).not.toBeDisabled();
   });
 
-  it('calls login with the selected provider URL when clicked', () => {
+  it('calls login with the selected provider URL once the provider has passed the check', async () => {
+    providerAnnounces('https://solidcommunity.net/');
     render(<Header />);
     fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), {
       target: { value: 'https://solidcommunity.net' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'header.logIn' }));
-    expect(mockLogin).toHaveBeenCalledWith('https://solidcommunity.net', window.location.href);
+    await waitFor(() =>
+      expect(mockLogin).toHaveBeenCalledWith('https://solidcommunity.net', window.location.href),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://solidcommunity.net/.well-known/openid-configuration',
+      expect.objectContaining({ credentials: 'omit' }),
+    );
+    expect(showErrorMock).not.toHaveBeenCalled();
   });
 
   it('shows a custom URL input when "Custom…" is selected', () => {
@@ -104,14 +141,82 @@ describe('Header — logged out', () => {
     expect(screen.getByPlaceholderText('header.customProviderPlaceholder')).toBeInTheDocument();
   });
 
-  it('calls login with the custom URL when entered and submitted', () => {
+  it('calls login with the custom URL when entered and submitted', async () => {
+    providerAnnounces('https://my.custom.provider');
+    render(<Header />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), { target: { value: 'custom' } });
+    fireEvent.change(screen.getByPlaceholderText('header.customProviderPlaceholder'), {
+      target: { value: '  https://my.custom.provider ' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'header.logIn' }));
+    await waitFor(() =>
+      expect(mockLogin).toHaveBeenCalledWith('https://my.custom.provider', window.location.href),
+    );
+  });
+
+  it('does not call login and reports the reason when the custom provider announces an address that is not a secure web address', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    providerAnnounces('https://my.custom.provider', { authorization_endpoint: 'javascript:void(0)//' });
     render(<Header />);
     fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), { target: { value: 'custom' } });
     fireEvent.change(screen.getByPlaceholderText('header.customProviderPlaceholder'), {
       target: { value: 'https://my.custom.provider' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'header.logIn' }));
-    expect(mockLogin).toHaveBeenCalledWith('https://my.custom.provider', window.location.href);
+
+    await waitFor(() => expect(showErrorMock).toHaveBeenCalledWith('auth.loginError.unsafeEndpoint'));
+    expect(mockLogin).not.toHaveBeenCalled();
+  });
+
+  it('does not call login and reports the reason when the provider cannot be reached', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<Header />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), {
+      target: { value: 'https://solidcommunity.net' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'header.logIn' }));
+
+    await waitFor(() => expect(showErrorMock).toHaveBeenCalledWith('auth.loginError.unreachable'));
+    expect(mockLogin).not.toHaveBeenCalled();
+  });
+
+  it.each(['not a url', 'http://my.custom.provider', 'javascript:alert(1)'])(
+    'shows an inline error and keeps Login disabled for the custom URL %j',
+    (value) => {
+      render(<Header />);
+      fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), { target: { value: 'custom' } });
+      const input = screen.getByPlaceholderText('header.customProviderPlaceholder');
+      fireEvent.change(input, { target: { value } });
+
+      expect(screen.getByRole('alert')).toHaveTextContent('header.customProviderInvalid');
+      expect(input).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByRole('button', { name: 'header.logIn' })).toBeDisabled();
+
+      fireEvent.click(screen.getByRole('button', { name: 'header.logIn' }));
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(mockLogin).not.toHaveBeenCalled();
+    },
+  );
+
+  it('shows no error and keeps Login disabled while the custom URL is still empty', () => {
+    render(<Header />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), { target: { value: 'custom' } });
+    fireEvent.change(screen.getByPlaceholderText('header.customProviderPlaceholder'), { target: { value: '   ' } });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'header.logIn' })).toBeDisabled();
+  });
+
+  it('accepts an http URL on localhost as custom provider', () => {
+    render(<Header />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'header.provider' }), { target: { value: 'custom' } });
+    fireEvent.change(screen.getByPlaceholderText('header.customProviderPlaceholder'), {
+      target: { value: 'http://localhost:3001/' },
+    });
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'header.logIn' })).not.toBeDisabled();
   });
 
   it('renders a "learn more" link pointing to the Solid project page', () => {

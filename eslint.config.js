@@ -169,6 +169,41 @@ export default defineConfig([
     },
   },
 
+  // ── Sign-in goes through the provider check ───────────────────────────────
+  // useSolidAuth().login hands the provider's discovery document straight to
+  // the sign-in library, which navigates to whatever address it names. The two
+  // hooks below call it through loginWithCheckedProvider, which refuses a
+  // provider whose document fails the check. Everything else signs in through
+  // them, so a new login button cannot skip the check by accident.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: [
+      'src/**/*-test/**',
+      'src/features/auth/hooks/useLoginWithFeedback/**',
+      'src/features/auth/hooks/useAuth/**',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error',
+        {
+          selector: 'VariableDeclarator[init.callee.name="useSolidAuth"] > ObjectPattern > Property[key.name=/^(login|signUp)$/]',
+          message: 'Sign in through useLoginWithFeedback (or useAuth().login): they check the identity provider first. useSolidAuth().login skips that check.',
+        },
+        {
+          selector: 'MemberExpression[object.callee.name="useSolidAuth"][property.name=/^(login|signUp)$/]',
+          message: 'Sign in through useLoginWithFeedback (or useAuth().login): they check the identity provider first. useSolidAuth().login skips that check.',
+        },
+        {
+          selector: 'MemberExpression[property.name=/^(login|signUp)$/]:matches([object.name="session"], [object.property.name="session"])',
+          message: 'Sign in through useLoginWithFeedback (or useAuth().login): they check the identity provider first. session.login skips that check.',
+        },
+        {
+          selector: ':matches(VariableDeclarator[init.callee.name="useSolidAuth"][id.type="Identifier"], VariableDeclarator[init.callee.name="useSolidAuth"] > ObjectPattern > RestElement)',
+          message: 'Destructure the fields you need from useSolidAuth(). Keeping the whole object makes its login reachable without the identity provider check.',
+        },
+      ],
+    },
+  },
+
   // ── Layer: e2e/ ───────────────────────────────────────────────────────────
   // Playwright fixture functions destructure the dependency-injection object
   // as their first argument. When a fixture needs none of the available

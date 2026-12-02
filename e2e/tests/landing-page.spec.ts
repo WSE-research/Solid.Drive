@@ -22,6 +22,59 @@ const openProviderListbox = async (page: Page): Promise<void> => {
   await shot(page, "provider listbox open");
 };
 
+// A provider that exists only inside the browser: every request to it is
+// answered by the routes below, so the tests can decide what its OpenID
+// configuration says.
+const ROUTED_ISSUER = "https://idp.e2e.test";
+const ROUTED_DISCOVERY_URL = `${ROUTED_ISSUER}/.well-known/openid-configuration`;
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "*",
+};
+const routedConfiguration = (overrides: Record<string, unknown> = {}): string =>
+  JSON.stringify({
+    issuer: ROUTED_ISSUER,
+    authorization_endpoint: `${ROUTED_ISSUER}/auth`,
+    token_endpoint: `${ROUTED_ISSUER}/token`,
+    jwks_uri: `${ROUTED_ISSUER}/jwks`,
+    registration_endpoint: `${ROUTED_ISSUER}/reg`,
+    ...overrides,
+  });
+// An authorization endpoint that is not a web address. If the app followed
+// it, the page title would change.
+const NON_WEB_AUTHORIZATION_ENDPOINT = "javascript:void(document.title='followed')//";
+
+/**
+ * Serves the routed provider. `configurations` are handed out in order, the
+ * last one for every further request. Returns counters for what was asked.
+ */
+const serveRoutedProvider = async (
+  page: Page,
+  configurations: readonly string[],
+): Promise<{ discovery: number; registration: number }> => {
+  const requests = { discovery: 0, registration: 0 };
+  await page.route(ROUTED_DISCOVERY_URL, (route) => {
+    const body = configurations[Math.min(requests.discovery, configurations.length - 1)];
+    requests.discovery += 1;
+    return route.fulfill({ contentType: "application/json", headers: CORS_HEADERS, body });
+  });
+  await page.route(`${ROUTED_ISSUER}/reg`, (route) => {
+    requests.registration += 1;
+    return route.fulfill({
+      contentType: "application/json",
+      headers: CORS_HEADERS,
+      body: JSON.stringify({ client_id: "e2e-client" }),
+    });
+  });
+  await page.route(`${ROUTED_ISSUER}/auth?*`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<!doctype html><title>Provider sign-in</title><h1>Provider sign-in</h1>",
+    }),
+  );
+  return requests;
+};
+
 const isListboxOpen = (page: Page) =>
   page.evaluate(
     (id) => document.getElementById(id)?.getAttribute("data-state") === "open",
@@ -184,4 +237,48 @@ test("Login with a valid custom issuer navigates to that issuer", async ({ page 
     page.waitForURL(new RegExp(new URL(URLS.css).host), { timeout: UI_TIMEOUTS.medium }),
     page.getByRole("button", { name: LOGIN_BUTTON_NAME }).click(),
   ]);
+});
+
+test("Login is refused with a message when the provider announces an authorization endpoint that is not a web address", async ({ page }) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+  await gotoLanding(page);
+  const requests = await serveRoutedProvider(page, [
+    routedConfiguration({ authorization_endpoint: NON_WEB_AUTHORIZATION_ENDPOINT }),
+  ]);
+  const titleBefore = await page.title();
+  const urlBefore = page.url();
+
+  await page.getByPlaceholder(CUSTOM_ISSUER_PLACEHOLDER).fill(ROUTED_ISSUER);
+  await page.getByRole("button", { name: LOGIN_BUTTON_NAME }).click();
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: /not a secure web address|keine sichere Webadresse/i }),
+  ).toContainText(ROUTED_ISSUER);
+  await shot(page, "provider refused");
+  // The sign-in stopped at the check: nothing was registered with the
+  // provider, and the page is still the landing page it was.
+  expect(requests.discovery).toBe(1);
+  expect(requests.registration).toBe(0);
+  expect(await page.title()).toBe(titleBefore);
+  expect(page.url()).toBe(urlBefore);
+  await expect(page.getByRole("button", { name: LOGIN_BUTTON_NAME })).toBeEnabled();
+});
+
+test("Login uses the provider configuration that was checked, even if the provider answers differently when asked again", async ({ page }) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+  await gotoLanding(page);
+  const requests = await serveRoutedProvider(page, [
+    routedConfiguration(),
+    routedConfiguration({ authorization_endpoint: NON_WEB_AUTHORIZATION_ENDPOINT }),
+  ]);
+
+  await page.getByPlaceholder(CUSTOM_ISSUER_PLACEHOLDER).fill(ROUTED_ISSUER);
+  await Promise.all([
+    page.waitForURL(`${ROUTED_ISSUER}/auth?*`, { timeout: UI_TIMEOUTS.medium }),
+    page.getByRole("button", { name: LOGIN_BUTTON_NAME }).click(),
+  ]);
+
+  await expect(page).toHaveTitle("Provider sign-in");
+  expect(requests.discovery).toBe(1);
+  expect(requests.registration).toBe(1);
 });
