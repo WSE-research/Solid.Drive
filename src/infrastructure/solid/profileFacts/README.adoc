@@ -13,8 +13,8 @@ This module is the only place profile data is taken from the dataset. React code
 | Name | Description
 
 | `ProfileFacts` | Plain read-only snapshot: `webId`, `documentUri`, `name` (`foaf:name`), `fn` (`vcard:fn`), `img` (`foaf:img`), `knows` (`foaf:knows`), `storage` (`pim:storage`), `catalog` (`dcat:catalog`). Not assignable from the LDO `SolidProfile` type, so an LDO object cannot be passed where facts are expected
-| `profileDocumentUri(webId)` | The WebID without fragment and query, normalised the way LDO names the graph of a fetched document; `undefined` for anything that is not an `http(s)` URL
-| `readProfileFacts(dataset, webId)` | Reads the facts from the graph of the WebID's document only. IRI-valued properties accept only IRIs, names only literals. Returns empty lists while the document is not loaded
+| `profileDocumentUri(webId)` | The WebID without its fragment (a query is kept), in the URL parser's normal form; `undefined` for anything that is not an `http(s)` URL. It is the name of the graph the reader looks in, so a profile must be loaded under exactly this string (link:../../../shared/hooks/useProfileDocument/[useProfileDocument] does that; `useResource(webId)` does not for a WebID whose document is a container)
+| `readProfileFacts(dataset, webId)` | Reads the facts from the graph of the WebID's document only, through link:../ownStatements/[ownStatements]. IRI-valued properties accept only IRIs, names only literals. Returns empty lists while the document is not loaded
 | `profileStorageRoot(profile)` | The first declared `pim:storage` that is an `http(s)` URL. Pod discovery, the classic file card, and the avatar upload all take the profile's storage root from here, so they agree on it
 |===
 
@@ -22,6 +22,7 @@ This module is the only place profile data is taken from the dataset. React code
 
 == See also
 
+* link:../ownStatements/[ownStatements] is the graph-scoped read this module is built on, shared with the file metadata reader.
 * link:../storageScope/[storageScope] decides whether an address taken from a profile lies inside the user's storage.
 * link:../catalog/[catalog] resolves the catalog address from these facts (`resolveCatalogUri`).
 * link:../profile/[profile] is the write side: it patches the profile document.
@@ -33,3 +34,4 @@ link:../[infrastructure/solid]
 
 .Uses
 * link:../../../config/[config]
+* link:../ownStatements/[ownStatements]

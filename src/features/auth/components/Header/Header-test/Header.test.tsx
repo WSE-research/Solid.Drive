@@ -192,6 +192,12 @@ describe('Header — logged in', () => {
     expect(useProfileFacts).toHaveBeenCalledWith('https://user.solidcommunity.net/profile/card#me');
   });
 
+  it("loads the profile under its document's address, the name its facts are read from", () => {
+    render(<Header />);
+    expect(useResource).toHaveBeenCalledWith('https://user.solidcommunity.net/profile/card', undefined);
+    expect(useResource).not.toHaveBeenCalledWith('https://user.solidcommunity.net/profile/card#me', undefined);
+  });
+
   it('displays profile.fn as display name when available', () => {
     vi.mocked(useProfileFacts).mockReturnValue(profileFacts({ fn: 'Alice Doe' }));
     render(<Header />);

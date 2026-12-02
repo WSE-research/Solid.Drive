@@ -10,13 +10,17 @@ const mockUseProfileFacts = vi.fn((webId: string) => {
   void webId;
   return mockProfileOverride !== undefined ? mockProfileOverride ?? undefined : mockProfile;
 });
+const mockUseResource = vi.fn();
 const mockAddProfileContact = vi.fn();
 const mockRemoveProfileContact = vi.fn();
 let mockProfileOverride: { knows: string[] } | null | undefined = undefined;
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ fetch: mockFetch }),
-  useResource: () => mockWebIdResource,
+  useResource: (uri: string | undefined, options?: { subscribe?: boolean }) => {
+    mockUseResource(uri, options);
+    return mockWebIdResource;
+  },
 }));
 
 vi.mock('@/shared/hooks/useProfileFacts', () => ({
@@ -53,6 +57,12 @@ describe('useContacts', () => {
   it("reads the contacts from the owner's own profile facts", () => {
     renderHook(() => useContacts(ownerWebId));
     expect(mockUseProfileFacts).toHaveBeenCalledWith(ownerWebId);
+  });
+
+  it("loads the profile under its document's address and keeps it subscribed", () => {
+    renderHook(() => useContacts(ownerWebId));
+    expect(mockUseResource).toHaveBeenCalledWith('https://pod.example/profile/card', { subscribe: true });
+    expect(mockUseResource).not.toHaveBeenCalledWith(ownerWebId, expect.anything());
   });
 
   it('follows the profile when its contacts change', () => {

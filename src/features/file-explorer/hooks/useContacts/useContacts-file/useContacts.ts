@@ -7,8 +7,9 @@
  */
 
 import { useMemo } from 'react';
-import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useSolidAuth } from '@ldo/solid-react';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
+import { useProfileDocument } from '@/shared/hooks/useProfileDocument';
 
 /**
  * Returns the list of contact WebIDs from the current session profile.
@@ -28,7 +29,7 @@ export function useContacts(): string[] {
   const { session } = useSolidAuth();
   // Force a fetch + subscription on the signed-in profile so a freshly
   // added contact triggers a re-render of every consumer.
-  void useResource(session.webId, { subscribe: true });
+  void useProfileDocument(session.webId, { subscribe: true });
   const profile = useProfileFacts(session.webId);
 
   // `profile` is a new object whenever a fact changes, so it is the only

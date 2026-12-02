@@ -4,7 +4,7 @@ The one way React code reads a Solid profile: returns what the profile document 
 
 Use it for the signed-in user (`useProfileFacts(session.webId)`) and for other people (a contact, the sender of a request, a file's publisher). Do not use `useSubject(SolidProfileShapeType, webId)`: LDO merges every loaded document there, so a document from another Pod could give the user a different catalog, storage root, contact list, or name. An import of the profile shape type anywhere in `src/` and `tests/` is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and fails `tests/integration/profile-read-guard.test.ts`.
 
-The hook only reads. Loading the document stays with the caller (`useResource(webId)`), as before.
+The hook only reads. Loading the document stays with the caller, who does it with link:../useProfileDocument/[useProfileDocument]: that hook loads the profile under the name this one reads. A plain `useResource(webId)` stores a profile whose document is a container (`https://alice.example/#me`) under a name this hook never looks at.
 
 == Parameters
 

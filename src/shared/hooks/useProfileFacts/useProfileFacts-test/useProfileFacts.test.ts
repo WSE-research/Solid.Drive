@@ -177,38 +177,33 @@ describe("useProfileFacts", () => {
   });
 
   describe("listening to the dataset", () => {
-    const ownStatements: [ReturnType<typeof namedNode>, null, null, ReturnType<typeof namedNode>] = [
-      namedNode(USER),
-      null,
-      null,
-      namedNode(USER_DOC),
-    ];
+    const documentGraph: [null, null, null, ReturnType<typeof namedNode>] = [null, null, null, namedNode(USER_DOC)];
 
     it("stops listening when unmounted", () => {
       const { unmount } = renderHook(() => useProfileFacts(USER));
-      expect(dataset.listenerCount(ownStatements)).toBe(1);
+      expect(dataset.listenerCount(documentGraph)).toBe(1);
 
       unmount();
 
-      expect(dataset.listenerCount(ownStatements)).toBe(0);
+      expect(dataset.listenerCount(documentGraph)).toBe(0);
     });
 
-    it("shares one dataset listener between all readers of a WebID and updates each of them", async () => {
+    it("shares one dataset listener between all readers of a profile document and updates each of them", async () => {
       const readers = Array.from({ length: 12 }, () => renderHook(() => useProfileFacts(USER)));
-      expect(dataset.listenerCount(ownStatements)).toBe(1);
+      expect(dataset.listenerCount(documentGraph)).toBe(1);
 
       await load(USER_DOC);
       for (const reader of readers) expect(reader.result.current).toEqual(USER_FACTS);
 
       readers.slice(1).forEach((reader) => reader.unmount());
-      expect(dataset.listenerCount(ownStatements)).toBe(1);
+      expect(dataset.listenerCount(documentGraph)).toBe(1);
 
       documents[USER_DOC] = USER_PROFILE.replace('"User"', '"User Two"');
       await load(USER_DOC);
       expect(readers[0].result.current?.name).toBe("User Two");
 
       readers[0].unmount();
-      expect(dataset.listenerCount(ownStatements)).toBe(0);
+      expect(dataset.listenerCount(documentGraph)).toBe(0);
     });
 
     it("listens again for a WebID after its last reader was unmounted", async () => {
@@ -231,7 +226,7 @@ describe("useProfileFacts", () => {
 
       expect(contact.result.current).not.toBe(contactBefore);
       expect(contact.result.current?.name).toBe("Contact");
-      expect(dataset.listenerCount(ownStatements)).toBe(0);
+      expect(dataset.listenerCount(documentGraph)).toBe(0);
     });
   });
 });

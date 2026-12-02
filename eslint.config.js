@@ -64,14 +64,17 @@ export default defineConfig([
     },
   },
 
-  // ── Exception: useProfileFacts ────────────────────────────────────────────
-  // This hook lives in shared/ because app/, every feature, and other shared
-  // hooks read Solid profiles through it. The reading itself (one WebID, one
-  // named graph) is Solid infrastructure and stays React-free in
-  // infrastructure/solid/profileFacts, so the hook is allowed to reach into
+  // ── Exception: useProfileFacts, useProfileDocument ────────────────────────
+  // These hooks live in shared/ because app/, every feature, and other shared
+  // hooks read and load Solid profiles through them. The reading itself (one
+  // WebID, one named graph) is Solid infrastructure and stays React-free in
+  // infrastructure/solid/profileFacts, so the hooks are allowed to reach into
   // infrastructure/ while staying barred from app/ and features/.
   {
-    files: ['src/shared/hooks/useProfileFacts/**/*.{ts,tsx}'],
+    files: [
+      'src/shared/hooks/useProfileFacts/**/*.{ts,tsx}',
+      'src/shared/hooks/useProfileDocument/**/*.{ts,tsx}',
+    ],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [

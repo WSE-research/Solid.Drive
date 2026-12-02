@@ -4,8 +4,9 @@
  */
 
 import { useState } from "react";
-import { useResource, useSolidAuth } from "@ldo/solid-react";
+import { useSolidAuth } from "@ldo/solid-react";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { addContact as addProfileContact, removeContact as removeProfileContact } from "@/infrastructure/solid/profile";
 
@@ -35,7 +36,7 @@ export function useContacts(ownerWebId: string): UseContactsReturn {
   const { fetch: solidFetch } = useSolidAuth();
   // Subscribe so an added or removed foaf:knows from another tab or
   // device is picked up without a reload.
-  const webIdResource = useResource(ownerWebId, { subscribe: true });
+  const webIdResource = useProfileDocument(ownerWebId, { subscribe: true });
   const profile = useProfileFacts(ownerWebId);
   const [contacts, setContacts] = useState<string[]>([]);
   const [isAdding, setIsAdding] = useState(false);

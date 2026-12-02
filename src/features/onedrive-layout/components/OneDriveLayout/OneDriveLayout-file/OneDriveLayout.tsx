@@ -16,8 +16,9 @@
 import type { FunctionComponent } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useSolidAuth } from '@ldo/solid-react';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
+import { useProfileDocument } from '@/shared/hooks/useProfileDocument';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
 import { getAppContainerUri } from '@/infrastructure/solid/sharedCatalog';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
@@ -111,7 +112,7 @@ export const OneDriveLayout: FunctionComponent = () => {
   const [pickedFile, setPickedFile] = useState<File | undefined>();
 
   const { fetch: solidFetch, session } = useSolidAuth();
-  void useResource(session.webId);
+  void useProfileDocument(session.webId);
   const profile = useProfileFacts(session.webId);
   const { storageRootUri } = useDriveInitialization();
   const contacts = useContacts();

@@ -4,8 +4,9 @@
  */
 
 import { useState, useEffect, useMemo } from "react";
-import { useSolidAuth, useResource } from "@ldo/solid-react";
+import { useSolidAuth } from "@ldo/solid-react";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { parseCatalog } from "@/infrastructure/solid/catalog";
 import { isVisibleResourceUri } from "@/features/file-explorer/services/fileFilter";
@@ -201,7 +202,7 @@ async function loadSharedCatalog(
 export function useSharedCatalog(contactWebId: string, viewerWebId: string): UseSharedCatalogReturn {
   const { fetch: solidFetch } = useSolidAuth();
   const profileDocUri = contactWebId.split("#")[0];
-  const profileResource = useResource(profileDocUri);
+  const profileResource = useProfileDocument(contactWebId);
   const profile = useProfileFacts(contactWebId);
 
   const isProfileLoading = !!(profileResource && "isLoading" in profileResource && (profileResource as { isLoading: () => boolean }).isLoading());

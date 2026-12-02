@@ -80,4 +80,45 @@ describe("isInsideStorage", () => {
   it("accepts http on the same origin, as used by a local development server", () => {
     expect(isInsideStorage("http://localhost:3001/peach/catalog.ttl", "http://localhost:3001/peach/")).toBe(true);
   });
+
+  it("rejects a host that differs by a trailing dot, another port, or its punycode look-alike", () => {
+    expect(isInsideStorage("https://pod.example./alice/x", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example:444/alice/x", ROOT)).toBe(false);
+    expect(isInsideStorage("https://xn--pod-example/alice/x", ROOT)).toBe(false);
+  });
+
+  it("rejects a backslash that moves the storage's host into the user part or the path", () => {
+    expect(isInsideStorage("https://pod.example\\@evil.example/alice/x", ROOT)).toBe(false);
+    expect(isInsideStorage("https://evil.example\\@pod.example/alice/x", ROOT)).toBe(false);
+  });
+
+  it("rejects a tab or line break that hides a dot segment", () => {
+    expect(isInsideStorage("https://pod.example/alice/\t../bob/", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/alice/.\n./bob/", ROOT)).toBe(false);
+  });
+
+  it("rejects a path that reaches the root's name only through an extra slash or an encoded letter", () => {
+    expect(isInsideStorage("https://pod.example//alice/x", ROOT)).toBe(false);
+    expect(isInsideStorage("https://pod.example/%61lice/x", ROOT)).toBe(false);
+  });
+
+  it("keeps a double slash below the root inside the root", () => {
+    expect(isInsideStorage("https://pod.example/alice//evil.example/x", ROOT)).toBe(true);
+  });
+
+  it("normalises the storage root as well", () => {
+    expect(isInsideStorage("https://pod.example/alice/x", "https://pod.example/alice/#frag")).toBe(true);
+    expect(isInsideStorage("https://pod.example/alice/x", "https://pod.example/alice?x")).toBe(true);
+    expect(isInsideStorage("https://pod.example/bob/x", "https://pod.example/alice/../")).toBe(true);
+  });
+
+  // Known limit, kept visible: the URL parser does not decode `%2f`, and
+  // `..;` is an ordinary segment to it, so these stay below the root's path.
+  // They leave the root only on a server that decodes them before it
+  // resolves dot segments; such a server is at fault itself.
+  it("counts a path as inside when only an encoded slash or a `..;` segment would lead out", () => {
+    expect(isInsideStorage("https://pod.example/alice/..%2f..%2fbob/x", ROOT)).toBe(true);
+    expect(isInsideStorage("https://pod.example/alice/%2e%2e%2fbob/x", ROOT)).toBe(true);
+    expect(isInsideStorage("https://pod.example/alice/x/..;/..;/bob", ROOT)).toBe(true);
+  });
 });

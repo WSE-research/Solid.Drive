@@ -14,8 +14,9 @@
  */
 
 import { DataFactory } from "n3";
-import type { DatasetCore, Term } from "@rdfjs/types";
+import type { DatasetCore } from "@rdfjs/types";
 import { RDF_NAMESPACES } from "@/config";
+import { documentUriOf, ownStatementsOf } from "@/infrastructure/solid/ownStatements";
 
 const { namedNode } = DataFactory;
 
@@ -66,36 +67,19 @@ function parseHttpUrl(uri: string): URL | undefined {
  * anything that is not an `http(s)` URL.
  *
  * @remarks
- * Drops fragment and query, the way LDO names the graph a fetched
- * document is stored in (`normalizeUri` of its Solid plugin), so the
- * result can be used as that graph's name.
+ * Drops the fragment only; a query is part of the document's address
+ * (`https://id.example/profile?user=alice#me`) and stays. The value is
+ * also the name of the graph {@link readProfileFacts} reads, so a profile
+ * must be loaded under exactly this string for LDO to store it there (see
+ * {@link documentUriOf}). React code does that with `useProfileDocument`;
+ * do not load a profile with `useResource(webId)`.
  *
  * @param webId - The WebID to locate
  *
  * @public
  */
 export function profileDocumentUri(webId: string): string | undefined {
-  const url = parseHttpUrl(webId);
-  if (!url) return undefined;
-  url.hash = "";
-  url.search = "";
-  return url.toString();
-}
-
-function objectsOf(
-  dataset: DatasetCore,
-  subject: Term,
-  predicate: Term,
-  graph: Term,
-  termType: "NamedNode" | "Literal",
-): string[] {
-  const values: string[] = [];
-  for (const quad of dataset.match(subject, predicate, null, graph)) {
-    if (quad.object.termType === termType && !values.includes(quad.object.value)) {
-      values.push(quad.object.value);
-    }
-  }
-  return values;
+  return documentUriOf(webId);
 }
 
 /**
@@ -118,24 +102,18 @@ export function readProfileFacts(
   dataset: DatasetCore,
   webId: string | undefined | null,
 ): ProfileFacts | undefined {
-  if (!webId) return undefined;
-  const documentUri = profileDocumentUri(webId);
-  if (!documentUri) return undefined;
-
-  const subject = namedNode(webId);
-  const graph = namedNode(documentUri);
-  const iris = (predicate: Term) => objectsOf(dataset, subject, predicate, graph, "NamedNode");
-  const literals = (predicate: Term) => objectsOf(dataset, subject, predicate, graph, "Literal");
+  const own = ownStatementsOf(dataset, webId);
+  if (!webId || !own) return undefined;
 
   return {
     webId,
-    documentUri,
-    name: literals(FOAF_NAME)[0],
-    fn: literals(VCARD_FN)[0],
-    img: iris(FOAF_IMG)[0],
-    knows: iris(FOAF_KNOWS),
-    storage: iris(PIM_STORAGE),
-    catalog: iris(DCAT_CATALOG)[0],
+    documentUri: own.documentUri,
+    name: own.literals(FOAF_NAME)[0],
+    fn: own.literals(VCARD_FN)[0],
+    img: own.iris(FOAF_IMG)[0],
+    knows: own.iris(FOAF_KNOWS),
+    storage: own.iris(PIM_STORAGE),
+    catalog: own.iris(DCAT_CATALOG)[0],
   };
 }
 

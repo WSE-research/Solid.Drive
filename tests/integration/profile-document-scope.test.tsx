@@ -12,7 +12,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
-import { dataset, useResource } from "@ldo/solid-react";
+import { dataset } from "@ldo/solid-react";
 import { DataFactory } from "n3";
 
 const { namedNode } = DataFactory;
@@ -36,6 +36,9 @@ const PREFIXES = `
 const STORAGE_LINK = '<http://www.w3.org/ns/pim/space#Storage>; rel="type"';
 
 let documents: Record<string, string>;
+/** The signed-in user, and the storage root that user's Pod server declares. */
+let sessionWebId: string;
+let declaredStorage: string;
 const requests: { method: string; url: string }[] = [];
 
 const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -45,7 +48,7 @@ const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === "HEAD") {
     return new Response(null, {
       status: 200,
-      headers: url === USER_STORAGE ? { Link: STORAGE_LINK } : {},
+      headers: url === declaredStorage ? { Link: STORAGE_LINK } : {},
     });
   }
   const body = method === "GET" ? documents[url] : undefined;
@@ -55,7 +58,7 @@ const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
 
 vi.mock("@ldo/solid-react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@ldo/solid-react")>()),
-  useSolidAuth: () => ({ session: { webId: USER, isActive: true }, fetch: network }),
+  useSolidAuth: () => ({ session: { webId: sessionWebId, isActive: true }, fetch: network }),
 }));
 
 vi.mock("react-i18next", () => ({
@@ -63,6 +66,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { useContactProfile } from "@/shared/hooks/useContactProfile";
 import { useRequesterProfile } from "@/features/profile/hooks/useRequesterProfile";
 import { usePodDiscovery } from "@/features/file-explorer/hooks/usePodDiscovery";
@@ -82,13 +86,13 @@ const isLoaded = (document: string): boolean =>
  * contacts, and the sender's name as in the request toast, bell, and list.
  */
 function useAppWithRequestFromSender() {
-  useResource(USER);
+  useProfileDocument(sessionWebId);
   const sender = useRequesterProfile(SENDER);
-  const ownProfile = useProfileFacts(USER);
+  const ownProfile = useProfileFacts(sessionWebId);
   const { storageRootUri, noStorageDetected } = usePodDiscovery(60_000);
   return {
     senderName: sender.displayName,
-    ownName: useContactProfile(USER).displayName,
+    ownName: useContactProfile(sessionWebId).displayName,
     contacts: ownProfile?.knows ?? [],
     storageRootUri,
     noStorageDetected,
@@ -98,6 +102,8 @@ function useAppWithRequestFromSender() {
 
 describe("a profile the app loads to show a name makes statements about other people", () => {
   beforeEach(() => {
+    sessionWebId = USER;
+    declaredStorage = USER_STORAGE;
     requests.length = 0;
     dataset.deleteMatches(undefined, undefined, undefined, undefined);
     dataset.forgetAllResources();
@@ -190,5 +196,90 @@ describe("a profile the app loads to show a name makes statements about other pe
     const fetched = requests.filter((request) => request.method === "GET").map((request) => request.url);
     expect(fetched.filter((url) => url.startsWith("https://sender.example/"))).toEqual([SENDER_DOC]);
     expect(fetched.some((url) => url.startsWith("https://contact.example/my-solid-app/.shared-"))).toBe(true);
+  });
+});
+
+/**
+ * A WebID does not have to look like `…/profile/card#me`. Its document can
+ * be a container (`https://solo.example/#me`), and its address can carry a
+ * query. LDO stores a document under the string it was loaded with, so the
+ * app loads every profile under the document's own address; these cases run
+ * the app's hooks for such users.
+ */
+describe("a user whose WebID document is a container or has a query in its address", () => {
+  const profileOf = (name: string, storage: string, contact: string) => `${PREFIXES}
+<#me> a foaf:Person ; foaf:name "${name}" ; pim:storage <${storage}> ; foaf:knows <${contact}> .
+`;
+
+  beforeEach(() => {
+    requests.length = 0;
+    dataset.deleteMatches(undefined, undefined, undefined, undefined);
+    dataset.forgetAllResources();
+    dataset.setContext("solid", { fetch: network });
+    __resetSharedCatalogCacheForTests();
+    documents = {
+      [SENDER_DOC]: `${PREFIXES}
+<#me> a foaf:Person ; foaf:name "Sender" .
+`,
+    };
+  });
+
+  it.each([
+    {
+      shape: "the root container of the Pod",
+      webId: "https://solo.example/#me",
+      document: "https://solo.example/",
+      storage: "https://solo.example/",
+    },
+    {
+      shape: "a container below the root",
+      webId: "https://solo.example/profile/#me",
+      document: "https://solo.example/profile/",
+      storage: "https://solo.example/",
+    },
+    {
+      shape: "an address with a query",
+      webId: "https://id.example/profile?user=solo#me",
+      document: "https://id.example/profile?user=solo",
+      storage: "https://pod.example/solo/",
+    },
+  ])("signed in with a WebID whose document is $shape: name, contacts and storage come from the profile", async ({ webId, document, storage }) => {
+    sessionWebId = webId;
+    declaredStorage = "https://nowhere.example/";
+    documents[document] = profileOf("Solo", storage, CONTACT);
+
+    const { result } = renderHook(() => useAppWithRequestFromSender());
+
+    await waitFor(() => {
+      expect(result.current.ownName).toBe("Solo");
+      expect(result.current.storageRootUri).toBeDefined();
+    });
+
+    expect(result.current.storageRootUri).toBe(storage);
+    expect(result.current.catalogUri).toBe(`${storage}catalog.ttl`);
+    expect(result.current.contacts).toEqual([CONTACT]);
+    expect(result.current.noStorageDetected).toBe(false);
+    // The storage came from the profile: nobody had to be asked which container is a storage.
+    expect(requests.filter((request) => request.method === "HEAD")).toEqual([]);
+  });
+
+  it("a contact with such a WebID is shown by the name in the contact's own document, and shared files are looked up in the contact's storage", async () => {
+    const contact = "https://friend.example/#me";
+    documents["https://friend.example/"] = profileOf("Friend", "https://friend.example/", USER);
+
+    const { result } = renderHook(() => ({
+      shared: useSharedCatalog(contact, USER),
+      contactName: useContactProfile(contact).displayName,
+      requesterName: useRequesterProfile(contact).displayName,
+    }));
+
+    await waitFor(() => {
+      expect(result.current.contactName).toBe("Friend");
+      expect(requests.some((request) => request.url === "https://friend.example/catalog.ttl")).toBe(true);
+    });
+
+    expect(result.current.requesterName).toBe("Friend");
+    const fetched = requests.filter((request) => request.method === "GET").map((request) => request.url);
+    expect(fetched.some((url) => url.startsWith("https://friend.example/my-solid-app/.shared-"))).toBe(true);
   });
 });

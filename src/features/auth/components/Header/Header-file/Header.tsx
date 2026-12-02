@@ -6,10 +6,11 @@
 
 import { useState } from "react";
 import type { FunctionComponent } from "react";
-import { useResource, useSolidAuth } from "@ldo/solid-react";
+import { useSolidAuth } from "@ldo/solid-react";
 import { useLoginWithFeedback } from "@/features/auth/hooks/useLoginWithFeedback";
 import { useTranslation } from "react-i18next";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { isLoadable } from "@/infrastructure/solid/resourceGuards";
 import { LanguageSwitcher } from "@/features/auth/components/LanguageSwitcher";
 import { ExperienceSwitcher, NotificationBell, InstallAppButton } from "@/features/onedrive-layout";
@@ -31,7 +32,7 @@ export const Header: FunctionComponent = () => {
   const [selectedProvider, setSelectedProvider] = useState("");
   const [customIssuerUrl, setCustomIssuerUrl] = useState("");
 
-  const webIdResource = useResource(session.webId);
+  const webIdResource = useProfileDocument(session.webId);
   const profile = useProfileFacts(session.webId);
 
   const displayName = isLoadable(webIdResource) && webIdResource.isLoading()

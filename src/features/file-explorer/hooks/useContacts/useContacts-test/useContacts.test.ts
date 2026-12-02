@@ -37,7 +37,8 @@ describe('useContacts', () => {
   it("reads the contacts from the signed-in user's own profile facts and keeps the profile document subscribed", () => {
     renderHook(() => useContacts());
     expect(mockUseProfileFacts).toHaveBeenCalledWith(SESSION_WEB_ID);
-    expect(mockUseResource).toHaveBeenCalledWith(SESSION_WEB_ID, { subscribe: true });
+    // Loaded under the document's own address (no fragment), the name the facts are read from.
+    expect(mockUseResource).toHaveBeenCalledWith('https://pod.example/profile/card', { subscribe: true });
   });
 
   it('returns the WebID list from profile.knows', () => {

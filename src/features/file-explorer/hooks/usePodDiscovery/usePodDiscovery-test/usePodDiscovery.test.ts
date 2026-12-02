@@ -8,6 +8,7 @@ let mockProfileValue: { storage: string[] } | undefined = {
   storage: ['https://pod.example/'],
 };
 const mockUseProfileFacts = vi.fn((webId: string | undefined) => (webId ? mockProfileValue : undefined));
+const loadedResourceUris: (string | undefined)[] = [];
 let mockWebIdResource: Record<string, unknown> = { isLoading: () => false };
 const mockGetResource = vi.fn(() => ({}));
 const mockSolidFetch = vi.fn();
@@ -18,7 +19,10 @@ vi.mock('@ldo/solid-react', () => ({
     fetch: mockSolidFetch,
   }),
   useLdo: () => ({ getResource: mockGetResource }),
-  useResource: () => mockWebIdResource,
+  useResource: (uri: string | undefined) => {
+    loadedResourceUris.push(uri);
+    return mockWebIdResource;
+  },
 }));
 
 vi.mock('@/shared/hooks/useProfileFacts', () => ({
@@ -69,6 +73,13 @@ describe('usePodDiscovery', () => {
     expect(result.current).toHaveProperty('handleRetryStorage');
     expect(result.current).toHaveProperty('initialCurrentUri');
     expect(result.current).toHaveProperty('initialBreadcrumbLabel');
+  });
+
+  it("loads the profile under its document's address, the name its facts are read from", () => {
+    loadedResourceUris.length = 0;
+    renderHook(() => usePodDiscovery(10000));
+    expect(loadedResourceUris).toContain('https://pod.example/profile/card');
+    expect(loadedResourceUris).not.toContain(SESSION_WEB_ID);
   });
 
   it('discovers storage from profile', () => {

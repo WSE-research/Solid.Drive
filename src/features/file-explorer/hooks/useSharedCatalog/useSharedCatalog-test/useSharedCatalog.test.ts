@@ -10,10 +10,14 @@ const defaultProfile: ContactFacts = {
   catalog: 'https://contact.example/catalog.ttl',
 };
 const mockUseProfileFacts = vi.fn((webId: string) => (webId ? mockProfileOverride ?? defaultProfile : undefined));
+const loadedResourceUris: (string | undefined)[] = [];
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ fetch: mockFetch }),
-  useResource: () => mockProfileResource,
+  useResource: (uri: string | undefined) => {
+    loadedResourceUris.push(uri);
+    return mockProfileResource;
+  },
 }));
 
 vi.mock('@/shared/hooks/useProfileFacts', () => ({
@@ -578,6 +582,15 @@ describe('useSharedCatalog', () => {
 
     expect(second.current.sharedEntries).toEqual(first.current.sharedEntries);
     expect(mockFetch.mock.calls.length).toBe(fetchCountAfterFirst);
+  });
+
+  it("loads the contact's profile under its document's address, the name its facts are read from", () => {
+    loadedResourceUris.length = 0;
+    renderHook(() =>
+      useSharedCatalog('https://contact.example/#me', 'https://viewer.example/profile/card#me')
+    );
+    expect(loadedResourceUris).toContain('https://contact.example/');
+    expect(loadedResourceUris).not.toContain('https://contact.example/#me');
   });
 
   it("takes the contact's storage root and catalog link from the contact's own profile facts", async () => {

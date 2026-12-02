@@ -4,7 +4,7 @@ Resolves a Solid WebID into the display fields needed to render a contact row: a
 
 Used by the SharePanel, the OneDrive DetailPanel's Has access row, and the contacts list, so all three render the same name and avatar for a given WebID.
 
-The `#me` fragment is split off the WebID so `useResource` always points at the profile document.
+The profile is loaded with link:../useProfileDocument/[useProfileDocument], under its document's own address, and read with link:../useProfileFacts/[useProfileFacts].
 The display name flows through `getProfileDisplayName`, which makes sure every caller produces the same name and initial.
 
 == Returns
@@ -32,3 +32,4 @@ link:../[shared/hooks]
 .Uses
 * link:../../utils/[utils]
 * link:../useProfileFacts/[useProfileFacts]
+* link:../useProfileDocument/[useProfileDocument]

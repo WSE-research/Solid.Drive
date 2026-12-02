@@ -1,0 +1,26 @@
+= useProfileDocument
+
+The one way React code loads a Solid profile into the LDO dataset: under the name link:../useProfileFacts/[useProfileFacts] reads it from.
+
+LDO stores a fetched document in a graph named after the string it was loaded with, and for a document that is a container it keeps that string as given, fragment included. `useResource("https://alice.example/#me")` therefore fills the graph `https://alice.example/#me`, while the profile reader looks in the graph of the document, `https://alice.example/`. This hook loads every profile under the document's own address (the WebID without its fragment, a query kept), so the two names are the same string for every WebID. Do not load a profile with `useResource(webId)`; `tests/integration/profile-read-guard.test.ts` fails on it.
+
+== Parameters
+
+`webId`:: The WebID whose profile to load, the signed-in user's or anyone else's. Nothing is loaded while it is missing or is not an `http(s)` URL
+`options.subscribe`:: `true` to follow changes made elsewhere through the server's notifications
+
+== Returns
+
+The LDO resource of the profile document, as `useResource` returns it, or `undefined` when nothing is loaded.
+
+== See also
+
+* link:../../../infrastructure/solid/ownStatements/[ownStatements] explains how LDO names graphs and provides `documentUriOf`.
+
+== Navigation
+
+.Parent
+link:../[shared/hooks]
+
+.Uses
+* link:../../../infrastructure/solid/ownStatements/[ownStatements]

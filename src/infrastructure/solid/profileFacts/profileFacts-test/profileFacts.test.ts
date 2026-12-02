@@ -39,8 +39,17 @@ describe("profileDocumentUri", () => {
     expect(profileDocumentUri("https://id.example/alice")).toBe("https://id.example/alice");
   });
 
-  it("drops the query and normalises the host, like the graph name LDO stores a document under", () => {
-    expect(profileDocumentUri("https://Alice.Example/profile/card?x=1#me")).toBe(OWN_DOC);
+  it("keeps a query, which is part of the document's address", () => {
+    expect(profileDocumentUri("https://id.example/profile?user=alice#me")).toBe("https://id.example/profile?user=alice");
+  });
+
+  it("returns a document that is a container as it is", () => {
+    expect(profileDocumentUri("https://alice.example/#me")).toBe("https://alice.example/");
+    expect(profileDocumentUri("https://alice.example/profile/#me")).toBe("https://alice.example/profile/");
+  });
+
+  it("writes host and default port in the URL parser's normal form", () => {
+    expect(profileDocumentUri("https://Alice.Example:443/profile/card#me")).toBe(OWN_DOC);
   });
 
   it("returns undefined for a relative reference or another scheme", () => {

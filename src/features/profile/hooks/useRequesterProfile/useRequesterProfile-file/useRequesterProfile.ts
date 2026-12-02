@@ -13,8 +13,8 @@
  * @packageDocumentation
  */
 
-import { useResource } from "@ldo/solid-react";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import type { ProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { isLoadable } from "@/infrastructure/solid/resourceGuards";
 import { getProfileDisplayName } from "@/shared/utils";
@@ -31,8 +31,6 @@ export interface UseRequesterProfileResult {
   avatarUrl: string | undefined;
 }
 
-const getProfileDocUri = (webId: string): string => webId.split("#")[0];
-
 /**
  * Subscribes to a WebID's profile document and exposes the bits the
  * request UI needs.
@@ -40,7 +38,7 @@ const getProfileDocUri = (webId: string): string => webId.split("#")[0];
  * @public
  */
 export const useRequesterProfile = (webId: string): UseRequesterProfileResult => {
-  const profileResource = useResource(getProfileDocUri(webId));
+  const profileResource = useProfileDocument(webId);
   const profile = useProfileFacts(webId);
   const profileLoading = isLoadable(profileResource) && profileResource.isLoading();
   const displayName = getProfileDisplayName(profile, webId);

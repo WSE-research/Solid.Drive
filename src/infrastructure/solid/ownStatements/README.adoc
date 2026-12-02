@@ -1,0 +1,26 @@
+= ownStatements
+
+Reads what a resource's own document says about that resource, and nothing any other loaded document says about it. Every reader of profile data and of file metadata is built on this module.
+
+LDO keeps every document the app loads in one dataset, one named graph per document, and its subject objects (`useSubject`, `usingType(...).fromSubject(...)`) read across all graphs. Any loaded document can therefore make statements about a resource that lives elsewhere: about a person's WebID, or about a file's `index.ttl`. The functions here read one graph only, the one of the document the resource URI itself points to.
+
+== The graph name, and why a document must be loaded under it
+
+LDO names a graph after its resource's `uri`. For a document that is not a container it parses the string it was given, drops the fragment and serialises it again. For a container it keeps the string exactly as given, fragment included. A query stays part of the name in both cases. `documentUriOf` returns the URI without fragment in the URL parser's normal form: the leaf case leaves that value unchanged, and a container keeps it verbatim, so a document loaded under this value is stored in the graph of this name whatever kind it is. Loaded under the resource URI with its fragment, a container document would land in a graph the readers never look at.
+
+The name is never taken from `dataset.getResource(uri).uri`: LDO keeps one resource per address without query, so an address that differs only in its query can have created that resource first, and its graph would then be read as if it were the document asked for.
+
+== API
+
+`documentUriOf(resourceUri)`:: The URL of the document the resource lies in, also the name of its graph; `undefined` for anything that is not an `http(s)` URL.
+`ownStatementsOf(dataset, resourceUri)`:: Access to the statements that document makes about the resource: `documentUri`, `iris(predicate)`, `literals(predicate)`, each in document order without duplicates. The resource is matched as the caller wrote it and as a relative IRI in the document resolves (the two differ only for a URI that is not in normal form, such as a host in upper case). Returns `undefined` for a missing or non-`http(s)` URI.
+
+== See also
+
+* link:../profileFacts/[profileFacts] reads a person's profile through this module.
+* link:../../../shared/hooks/useProfileDocument/[useProfileDocument] loads a profile under the name read here.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]

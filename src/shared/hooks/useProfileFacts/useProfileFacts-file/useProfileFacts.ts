@@ -29,9 +29,9 @@ type ProfileDataset = ReturnType<typeof useLdo>["dataset"];
 const NO_FACTS = "";
 
 /**
- * The hook instances that read one WebID, behind a single dataset
- * listener. A profile is read in many components at once (every file
- * card reads its owner's), and the dataset warns of a leak beyond ten
+ * The hook instances that read one profile document, behind a single
+ * dataset listener. A profile is read in many components at once (every
+ * file card reads its owner's), and the dataset warns of a leak beyond ten
  * listeners per event.
  *
  * @internal
@@ -44,43 +44,37 @@ interface ProfileChannel {
 const channelsByDataset = new WeakMap<ProfileDataset, Map<string, ProfileChannel>>();
 
 /**
- * Calls `onChange` whenever the statements about `webId` in its own
- * document change. Only those statements can change the facts, so that
- * is the only change listened for.
+ * Calls `onChange` whenever the graph of the profile document changes.
+ * Only statements in that graph can change the facts, so that is the only
+ * change listened for.
  *
  * @internal
  */
-function subscribeToOwnStatements(
+function subscribeToDocument(
   dataset: ProfileDataset,
-  webId: string,
   documentUri: string,
   onChange: () => void,
 ): () => void {
   const channels = channelsByDataset.get(dataset) ?? new Map<string, ProfileChannel>();
   channelsByDataset.set(dataset, channels);
 
-  let channel = channels.get(webId);
+  let channel = channels.get(documentUri);
   if (!channel) {
     const subscribers = new Set<() => void>();
-    const ownStatements: [ReturnType<typeof namedNode>, null, null, ReturnType<typeof namedNode>] = [
-      namedNode(webId),
-      null,
-      null,
-      namedNode(documentUri),
-    ];
+    const documentGraph: [null, null, null, ReturnType<typeof namedNode>] = [null, null, null, namedNode(documentUri)];
     const notifyAll = () => [...subscribers].forEach((notify) => notify());
-    dataset.on(ownStatements, notifyAll);
-    channel = { subscribers, detach: () => dataset.off(ownStatements, notifyAll) };
-    channels.set(webId, channel);
+    dataset.on(documentGraph, notifyAll);
+    channel = { subscribers, detach: () => dataset.off(documentGraph, notifyAll) };
+    channels.set(documentUri, channel);
   }
 
   const joined = channel;
   joined.subscribers.add(onChange);
   return () => {
     joined.subscribers.delete(onChange);
-    if (joined.subscribers.size === 0 && channels.get(webId) === joined) {
+    if (joined.subscribers.size === 0 && channels.get(documentUri) === joined) {
       joined.detach();
-      channels.delete(webId);
+      channels.delete(documentUri);
     }
   };
 }
@@ -90,10 +84,11 @@ function subscribeToOwnStatements(
  * re-renders when those statements change.
  *
  * @remarks
- * The hook only reads; loading the document stays with the caller
- * (`useResource(webId)`), as it was with `useSubject`. The returned
- * object keeps its identity until a fact changes, so it is safe as a
- * dependency of `useMemo` and `useEffect`.
+ * The hook only reads; loading the document stays with the caller, who
+ * does it with `useProfileDocument(webId)`. That hook loads the document
+ * under the name this one reads; a plain `useResource(webId)` does not for
+ * every WebID. The returned object keeps its identity until a fact
+ * changes, so it is safe as a dependency of `useMemo` and `useEffect`.
  *
  * @param webId - The WebID to read, the signed-in user's or a contact's
  * @returns The facts, with empty lists until the document is loaded, or
@@ -107,8 +102,8 @@ export function useProfileFacts(webId: string | undefined | null): ProfileFacts 
   const subscribe = useCallback(
     (onChange: () => void) => {
       const documentUri = webId ? profileDocumentUri(webId) : undefined;
-      if (!webId || !documentUri) return () => {};
-      return subscribeToOwnStatements(dataset, webId, documentUri, onChange);
+      if (!documentUri) return () => {};
+      return subscribeToDocument(dataset, documentUri, onChange);
     },
     [dataset, webId],
   );

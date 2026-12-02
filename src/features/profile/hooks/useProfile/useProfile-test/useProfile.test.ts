@@ -9,12 +9,16 @@ let mockProfile: Record<string, unknown> | undefined = {
   fn: 'Test FN',
   img: 'https://pod.example/avatar.jpg',
 };
+const mockUseResource = vi.fn();
 const mockSaveProfileFields = vi.fn();
 const mockEnsureProfileDocType = vi.fn();
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession, fetch: mockFetch }),
-  useResource: () => mockWebIdResource,
+  useResource: (uri: string | undefined, options?: { subscribe?: boolean }) => {
+    mockUseResource(uri, options);
+    return mockWebIdResource;
+  },
 }));
 
 const mockUseProfileFacts = vi.fn((webId: string | undefined) => {
@@ -196,6 +200,12 @@ describe('useProfile', () => {
   it("reads the signed-in user's own profile facts", () => {
     renderHook(() => useProfile());
     expect(mockUseProfileFacts).toHaveBeenCalledWith('https://pod.example/profile/card#me');
+  });
+
+  it("loads the profile under its document's address and keeps it subscribed", () => {
+    renderHook(() => useProfile());
+    expect(mockUseResource).toHaveBeenCalledWith('https://pod.example/profile/card', { subscribe: true });
+    expect(mockUseResource).not.toHaveBeenCalledWith('https://pod.example/profile/card#me', expect.anything());
   });
 
   it('uploadAvatar PUTs file to storageRoot/public/avatar.<ext> and sets imgUrl on success', async () => {

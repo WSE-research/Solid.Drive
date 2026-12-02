@@ -4,9 +4,10 @@
  */
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { useLdo, useResource, useSolidAuth } from "@ldo/solid-react";
+import { useLdo, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isLoadable, isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { getAppContainerUri } from "@/infrastructure/solid/sharedCatalog";
@@ -40,7 +41,7 @@ export function usePodDiscovery(storageRetryDelayMs: number): UsePodDiscoveryRet
   const [translate] = useTranslation();
   const { session, fetch: solidFetch } = useSolidAuth();
   const profile = useProfileFacts(session.webId);
-  const webIdResource = useResource(session.webId);
+  const webIdResource = useProfileDocument(session.webId);
   const { getResource } = useLdo();
   const initialized = useRef(false);
   const discoveryStarted = useRef(false);
