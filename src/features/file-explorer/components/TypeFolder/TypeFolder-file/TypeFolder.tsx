@@ -14,6 +14,7 @@ import { useTranslation } from "react-i18next";
 import { getFileTypeInfo } from "@/infrastructure/validation/fileTypeRegistry";
 import type { CatalogEntry } from "@/types";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
+import { resourceFileName } from "@/infrastructure/solid/catalog";
 import type { AccessApproval, AccessRejection } from "@/infrastructure/inbox/inboxAccess";
 import { useFileAccessRequests } from "@/features/file-explorer/hooks/useAccessRequests";
 import { useRequestStatus } from "@/shared/hooks/usePendingRequests";
@@ -43,9 +44,9 @@ const FileRow: FunctionComponent<FileRowProps> = ({ entry, approval, rejection, 
   const status = useRequestStatus(toContainerUri(entry.uri), { approved: !!approval, denied: !!rejection });
   const outcomeMessageUri = approval?.messageUri ?? rejection?.messageUri;
 
-  const label = entry.title || decodeURIComponent(
-    entry.uri.replace(/\/index\.ttl$/, "").split("/").pop() ?? entry.uri
-  );
+  // The entry comes from the contact's catalog: a name that is not valid
+  // percent-encoding is shown as it is instead of failing the whole list.
+  const label = entry.title || resourceFileName(entry.uri.replace(/\/index\.ttl$/, ""));
 
   const settledRow = (settledStatus: "approved" | "denied", labelKey: string) => (
     <type-folder-file-actions>

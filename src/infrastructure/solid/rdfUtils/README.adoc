@@ -6,6 +6,13 @@ Converts an array of N3 `Quad` objects into a Turtle string.
 Accepts an optional prefix map for cleaner output.
 Used by `aclManager` and `inboxMessages` to build HTTP request bodies.
 
+== IRI checks
+
+The N3 writer does not escape the characters Turtle forbids inside `<…>`, so a value that carries one would end its own IRI and turn the rest into statements of its own.
+
+`serializeTurtle(quads, prefixes)`:: Throws when an IRI in `quads` contains a control character, a space, or one of `<`, `>`, `"`, `{`, `}`, `|`, `^`, the backslash and the backtick. Nothing is written in that case.
+`isSafeIri(iri)` / `assertSafeIri(iri, label)`:: Stricter check for values that come from outside the app (an inbox message, a profile field, user input): an absolute `http(s)` IRI without whitespace and without those characters. Used by `aclManager` for every resource and WebID of an ACL document, and by `profile` for its N3 patches.
+
 
 == See also
 

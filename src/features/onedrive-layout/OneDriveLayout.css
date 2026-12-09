@@ -3157,6 +3157,17 @@ request-card-body {
   font-size: var(--odl-font-size-md);
   color: var(--odl-text-muted);
 }
+.odl-request-card__target {
+  margin: 0;
+  font-size: var(--odl-font-size-sm);
+  color: var(--odl-text-faint);
+  overflow-wrap: anywhere;
+}
+.odl-request-card__invalid {
+  margin: 2px 0 0;
+  font-size: var(--odl-font-size-sm);
+  color: #f3a4a4;
+}
 .odl-request-card__time {
   font-size: var(--odl-font-size-sm);
   color: var(--odl-text-faint);

@@ -588,4 +588,74 @@ describe('RequestNotificationsContext', () => {
     });
     expect(loadRequests).toHaveBeenCalledTimes(1);
   });
+
+  describe('when the toast for a new request cannot be shown', () => {
+    const newRequest = (overrides: Partial<AccessRequest> = {}) =>
+      makeRequest({ timestamp: futureTimestamp(), ...overrides });
+
+    const renderApp = (requests: AccessRequest[]) => {
+      setupAccessReturn(requests);
+      return render(
+        <RequestNotificationsProvider
+          ownerWebId="https://owner.example/profile/card#me"
+          storageRoot="https://owner.example/"
+          catalogUri="https://owner.example/catalog.ttl"
+        >
+          <main data-testid="app">the whole app</main>
+        </RequestNotificationsProvider>,
+      );
+    };
+
+    it('keeps everything else mounted', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockShowInfo.mockImplementationOnce(() => {
+        throw new Error('toast cannot be built');
+      });
+
+      const { getByTestId } = renderApp([newRequest()]);
+
+      expect(mockShowInfo).toHaveBeenCalledTimes(1);
+      expect(getByTestId('app')).toHaveTextContent('the whole app');
+      consoleError.mockRestore();
+    });
+
+    it('still shows the toasts of the other new requests', () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockShowInfo.mockImplementation((message: string) => {
+        if (message.includes('alice')) throw new Error('toast cannot be built');
+      });
+
+      const { getByTestId } = renderApp([
+        newRequest(),
+        newRequest({ messageUri: 'urn:msg:2', requesterWebId: 'https://bob.solidcommunity.net/profile/card#me' }),
+      ]);
+
+      expect(mockShowInfo).toHaveBeenCalledWith(expect.stringContaining('bob'));
+      expect(getByTestId('app')).toBeInTheDocument();
+      mockShowInfo.mockReset();
+      consoleError.mockRestore();
+    });
+  });
+
+  it('toasts for a new file request whose target is not valid percent-encoding', () => {
+    setupAccessReturn([
+      makeRequest({
+        requestType: 'file',
+        accessTo: 'https://owner.example/my-solid-app/100%/',
+        timestamp: futureTimestamp(),
+      }),
+    ]);
+    const { getByTestId } = render(
+      <RequestNotificationsProvider
+        ownerWebId="https://owner.example/profile/card#me"
+        storageRoot="https://owner.example/"
+        catalogUri="https://owner.example/catalog.ttl"
+      >
+        <main data-testid="app">the whole app</main>
+      </RequestNotificationsProvider>,
+    );
+
+    expect(mockShowInfo).toHaveBeenCalledWith(expect.stringContaining('wants access to 100%'));
+    expect(getByTestId('app')).toBeInTheDocument();
+  });
 });

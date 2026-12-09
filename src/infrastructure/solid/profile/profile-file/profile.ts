@@ -5,16 +5,11 @@
 
 import type { FetchFn, ProfileFields } from "@/types";
 import { RDF_NAMESPACES, CONTENT_TYPES } from "@/config";
+import { assertSafeIri } from "@/infrastructure/solid/rdfUtils";
 
 export type { ProfileFields };
 
 type FetchFnLocal = FetchFn;
-
-function assertSafeIri(iri: string, label: string): void {
-  if (!/^https?:\/\/[^\s<>"{}|\\^`[\]]*$/.test(iri)) {
-    throw new Error(`Invalid ${label}: must be a valid http(s):// URL without special characters`);
-  }
-}
 
 function escapeN3String(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");

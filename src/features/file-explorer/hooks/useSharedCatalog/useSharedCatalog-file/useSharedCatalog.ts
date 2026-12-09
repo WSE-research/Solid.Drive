@@ -8,7 +8,7 @@ import { useSolidAuth } from "@ldo/solid-react";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
-import { parseCatalog } from "@/infrastructure/solid/catalog";
+import { isFolderEntry, parseCatalog } from "@/infrastructure/solid/catalog";
 import { isVisibleResourceUri } from "@/features/file-explorer/services/fileFilter";
 import { getAppContainerUri, getCandidateSharedCatalogUris, hasAccess } from "@/infrastructure/solid/sharedCatalog";
 import { useSharedCatalogVersion } from "@/shared/hooks/useSharedCatalogVersion";
@@ -63,9 +63,13 @@ function parseVisibleCatalog(turtleText: string, baseUri: string): CatalogEntry[
   return parseCatalog(turtleText, baseUri).filter((entry) => isVisibleResourceUri(entry.uri));
 }
 
+// Groups the entries a viewer can ask access to. Folders are left out: an
+// owner can approve a request for one file or for a file type, never for
+// a folder, so offering one would only produce a request that is refused.
 function bucketByClass(entries: CatalogEntry[]): Map<string, CatalogEntry[]> {
   const groups = new Map<string, CatalogEntry[]>();
   for (const entry of entries) {
+    if (isFolderEntry(entry)) continue;
     const key = entry.conformsTo || DEFAULT_FILE_TYPE_URI;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }

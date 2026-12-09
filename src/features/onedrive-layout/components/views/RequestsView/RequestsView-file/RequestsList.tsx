@@ -20,7 +20,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRequestNotifications } from '@/features/profile/contexts/RequestNotificationsContext';
+import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import { RequestCard } from './RequestCard';
+import { UnreadableRequestCard } from './UnreadableRequestCard';
 
 /**
  * Renders the Requests view body.
@@ -111,16 +113,25 @@ export const RequestsList: FunctionComponent = () => {
         <requests-list-body>
           {requests.map((request) => {
             const isSelected = request.messageUri === selectedRequestId;
+            const busy = busyMessageUri === request.messageUri;
+            // One request that cannot be rendered must not take the list
+            // down, and has to stay deniable.
             return (
-              <RequestCard
+              <ErrorBoundary
                 key={request.messageUri}
-                request={request}
-                busy={busyMessageUri === request.messageUri}
-                highlighted={isSelected}
-                onApprove={notifications.approve}
-                onDeny={notifications.deny}
-                cardRef={registerCard(request.messageUri)}
-              />
+                fallback={
+                  <UnreadableRequestCard request={request} busy={busy} onDeny={notifications.deny} />
+                }
+              >
+                <RequestCard
+                  request={request}
+                  busy={busy}
+                  highlighted={isSelected}
+                  onApprove={notifications.approve}
+                  onDeny={notifications.deny}
+                  cardRef={registerCard(request.messageUri)}
+                />
+              </ErrorBoundary>
             );
           })}
         </requests-list-body>
