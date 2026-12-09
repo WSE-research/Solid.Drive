@@ -49,12 +49,13 @@ export type AccessRequestType = "catalog" | "file" | "type";
 /**
  * Why a request cannot be approved: the sender is not named by a usable
  * WebID (`requester`), a file request does not name one file of the
- * recipient (`target`), or a type request does not name a file type
- * (`type`).
+ * recipient (`target`), a type request does not name a file type
+ * (`type`), or the catalog the request would be checked against is not
+ * in the recipient's own storage (`catalog`).
  *
  * @public
  */
-export type AccessRequestInvalidReason = "requester" | "target" | "type";
+export type AccessRequestInvalidReason = "requester" | "target" | "type" | "catalog";
 
 /**
  * Parsed access request from an inbox message.

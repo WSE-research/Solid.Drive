@@ -22,6 +22,7 @@ const INVALID_REASON_KEYS = {
   requester: "requestsPanel.invalidRequester",
   target: "requestsPanel.invalidTarget",
   type: "requestsPanel.invalidType",
+  catalog: "requestsPanel.invalidCatalog",
 } as const;
 
 /**

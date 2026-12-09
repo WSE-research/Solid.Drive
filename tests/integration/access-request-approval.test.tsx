@@ -55,14 +55,19 @@ const CATALOG_TTL = `
 /** One request the pod received that changes something. */
 type Write = { method: string; url: string };
 
-/** An in-memory pod. Like any server it never sees the fragment of a URL. */
-function makePod(message: string) {
+/**
+ * An in-memory pod, and any documents `elsewhere` on servers of their own.
+ * Like any server it never sees the fragment of a URL.
+ */
+function makePod(message: string, elsewhere: ReadonlyMap<string, string> = new Map()) {
   const documents = new Map<string, string>([
     [`${ROOT}profile/card`, `<#me> <http://www.w3.org/ns/ldp#inbox> <${INBOX}> .`],
     [INBOX, `<> <http://www.w3.org/ns/ldp#contains> <${MESSAGE}> .`],
     [MESSAGE, message],
     [CATALOG, CATALOG_TTL],
+    ...elsewhere,
   ]);
+  const servedOrigins = new Set([ROOT, ...elsewhere.keys()].map((uri) => new URL(uri).origin));
   const writes: Write[] = [];
 
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -70,7 +75,7 @@ function makePod(message: string) {
     parsed.hash = "";
     const url = parsed.href;
     const method = (init?.method ?? "GET").toUpperCase();
-    if (!url.startsWith(ROOT)) return new Response(null, { status: 404 });
+    if (!servedOrigins.has(parsed.origin)) return new Response(null, { status: 404 });
 
     const exists = documents.has(url) || url.endsWith("/");
     if (method === "HEAD") {
@@ -124,9 +129,9 @@ function grantsIn(aclUri: string, agent: string, resource: string): string[] {
 
 const aclWrites = () => pod.writes.filter((write) => write.url.endsWith(".acl")).map((write) => write.url);
 
-async function loadRequests(message: string) {
-  pod = makePod(message);
-  const rendered = renderHook(() => useAccessRequests(OWNER, ROOT, CATALOG));
+async function loadRequests(message: string, catalogUri = CATALOG, elsewhere?: ReadonlyMap<string, string>) {
+  pod = makePod(message, elsewhere);
+  const rendered = renderHook(() => useAccessRequests(OWNER, ROOT, catalogUri));
   await waitFor(() => expect(rendered.result.current.loading).toBe(false));
   return rendered;
 }
@@ -216,5 +221,41 @@ describe("approving an access request from the inbox", () => {
 
     expect(result.current.requests).toEqual([]);
     expect(pod.writes).toEqual([]);
+  });
+
+  describe("with a catalog address outside the owner's storage", () => {
+    // A document on another server that claims the app folder holds one
+    // file, so a grant on the app folder would pass as a grant on one file.
+    const FOREIGN_CATALOG = "https://elsewhere.example/catalog.ttl";
+    const FOREIGN_CATALOG_TTL = `
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix sd: <${SD}> .
+<${FOREIGN_CATALOG}> a dcat:Catalog ; dcat:dataset <${APP}index.ttl> .
+<${APP}index.ttl> a dcat:Dataset, sd:File ; dcterms:conformsTo <http://schema.org/ImageObject> ;
+  dcterms:title "One file" ; dcterms:publisher <${OWNER}> .
+`;
+
+    it.each([
+      ["a file request for the app folder", `<> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${APP}> .`],
+      ["a type request", `<> a sa:TypeAccessRequest ; acl:agent <${REQUESTER}> ; sa:forClass <http://schema.org/ImageObject> .`],
+      ["a catalog request", `<> a sa:CatalogAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${OWNER}> .`],
+    ])("shows %s as invalid, reads nothing from that address and writes nothing when it is approved", async (_label, body) => {
+      const { result } = await loadRequests(
+        `${MESSAGE_PREFIXES} ${body}`,
+        FOREIGN_CATALOG,
+        new Map([[FOREIGN_CATALOG, FOREIGN_CATALOG_TTL]]),
+      );
+      expect(result.current.requests).toHaveLength(1);
+      expect(result.current.requests[0].invalidReason).toBe("catalog");
+
+      await act(async () => { await result.current.approve(result.current.requests[0]); });
+
+      expect(pod.writes).toEqual([]);
+      expect(pod.fetch.mock.calls.map(([input]) => String(input)).filter((url) => url.startsWith("https://elsewhere.example/"))).toEqual([]);
+      expect(result.current.error).toBeNull();
+      expect(result.current.requests).toHaveLength(1);
+      expect(result.current.requests[0].invalidReason).toBe("catalog");
+    });
   });
 });

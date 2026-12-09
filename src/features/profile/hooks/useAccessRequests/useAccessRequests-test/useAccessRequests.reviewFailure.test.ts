@@ -3,7 +3,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 
 // A review that fails, whatever the cause: the hook runs it while the
 // request list renders, and again inside `approve`.
-vi.mock('@/features/profile/utils/reviewAccessRequest', () => ({
+vi.mock('@/features/profile/utils/reviewAccessRequest', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/profile/utils/reviewAccessRequest')>()),
   reviewAccessRequest: () => {
     throw new TypeError('Invalid URL');
   },

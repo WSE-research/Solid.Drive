@@ -15,7 +15,7 @@ Approve (catalog):: Creates a per-viewer shared catalog, grants read access to i
 Approve (file):: Grants the requester read access to the container of the one file the request names. Deletes the inbox message on success.
 Approve (type):: Reads the catalog, walks every file entry whose `conformsTo` matches the requested file type, and grants read on each file's container. Tolerates per-entry failures; only fails when every matching container is unreachable.
 Full target:: A file or type request shows the complete address or class it asks for below the short description.
-Invalid request:: A request that carries `invalidReason` (it does not name one of the owner's files or a file type, or its sender has no usable WebID) shows why it cannot be approved and offers Deny only.
+Invalid request:: A request that carries `invalidReason` (it does not name one of the owner's files or a file type, its sender has no usable WebID, or the owner's catalog address lies outside the owner's storage) shows why it cannot be approved and offers Deny only.
 Unreadable request:: Every row sits in an link:../../../../shared/components/ErrorBoundary/[ErrorBoundary]. A row that fails to render is replaced by a notice with Deny, and the other rows stay.
 Discovery access:: Every approve path also calls `ensureDiscoveryAccess` so the requester gains read on the main catalog and list-only on the app container.
 Deny:: Sends a rejection notification to the requester's inbox, then deletes the message.

@@ -29,7 +29,7 @@ import {
   catalogEntryToSharedEntry,
   syncSharedCatalog,
 } from "@/features/sharing/services/sharedCatalogWriter";
-import { reviewAccessRequest } from "@/features/profile/utils/reviewAccessRequest";
+import { isCatalogInStorage, reviewAccessRequest } from "@/features/profile/utils/reviewAccessRequest";
 import type { AccessRequestReview } from "@/features/profile/utils/reviewAccessRequest";
 import { CONTENT_TYPES } from "@/config";
 import type { CatalogEntry, FetchFn } from "@/types";
@@ -164,15 +164,20 @@ function reviewOrRefuse(
 }
 
 /**
- * Marks a request that must not be approved. A request that needs the
- * catalog stays unmarked until the catalog has been read; `approve`
- * checks it again in any case.
+ * Marks a request that must not be approved. Every request is marked
+ * while the catalog's address lies outside the owner's storage. Otherwise
+ * a request that needs the catalog stays unmarked until the catalog has
+ * been read; `approve` checks it again in any case.
  */
 function markIfInvalid(
   request: AccessRequest,
   catalogEntries: readonly CatalogEntry[] | null,
   storageRoot: string,
+  catalogUri: string,
 ): AccessRequest {
+  if (catalogUri && !isCatalogInStorage(catalogUri, storageRoot)) {
+    return { ...request, invalidReason: "catalog" };
+  }
   const entries = needsCatalog(request) ? catalogEntries : [];
   if (entries === null) return request;
   const review = reviewOrRefuse(request, entries, storageRoot);
@@ -220,8 +225,10 @@ export function useAccessRequests(
   }, [allRequests]);
 
   const hasRequestNeedingCatalog = allRequests.some(needsCatalog);
+  // A document outside the owner's storage is not the owner's catalog and is not read.
+  const hasOwnCatalog = Boolean(catalogUri) && isCatalogInStorage(catalogUri, storageRoot);
   useEffect(() => {
-    if (!hasRequestNeedingCatalog || !catalogUri) return;
+    if (!hasRequestNeedingCatalog || !hasOwnCatalog) return;
     let cancelled = false;
     readCatalogEntries(catalogUri, solidFetch).then(
       (entries) => {
@@ -234,14 +241,14 @@ export function useAccessRequests(
     return () => {
       cancelled = true;
     };
-  }, [allRequests, hasRequestNeedingCatalog, catalogUri, solidFetch]);
+  }, [allRequests, hasRequestNeedingCatalog, hasOwnCatalog, catalogUri, solidFetch]);
 
   const requests = useMemo(
     () =>
       dedupeAccessRequests(allRequests).map((request) =>
-        markIfInvalid(request, catalogEntries, storageRoot),
+        markIfInvalid(request, catalogEntries, storageRoot, catalogUri),
       ),
-    [allRequests, catalogEntries, storageRoot],
+    [allRequests, catalogEntries, storageRoot, catalogUri],
   );
 
   const findDuplicateMessageUris = useCallback((request: AccessRequest): string[] => {
@@ -288,6 +295,10 @@ export function useAccessRequests(
         // Until the storage and its catalog are known there is nothing to
         // check the request against, and no address to write to.
         if (!storageRoot || !catalogUri) return;
+        // The rows of a document outside the owner's storage say nothing
+        // about the owner's files: nothing is read from it or approved on
+        // it. The list shows every request as invalid meanwhile.
+        if (!isCatalogInStorage(catalogUri, storageRoot)) return;
         const appContainerUri = getAppContainerUri(storageRoot);
 
         // Nothing is written before the request has been resolved against

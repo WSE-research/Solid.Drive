@@ -214,6 +214,7 @@
     "invalidRequester": "Der Absender ist nicht durch eine gültige WebID ausgewiesen.",
     "invalidTarget": "Sie benennt keine einzelne Datei in Ihrem Speicher.",
     "invalidType": "Sie benennt keinen Dateityp.",
+    "invalidCatalog": "Der Katalog Ihrer Dateien liegt nicht in Ihrem eigenen Speicher.",
     "unreadableRequest": "Diese Anfrage konnte nicht angezeigt werden.",
     "approve": "Genehmigen",
     "deny": "Ablehnen",

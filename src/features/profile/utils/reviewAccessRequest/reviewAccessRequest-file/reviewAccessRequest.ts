@@ -52,21 +52,51 @@ function parseUrl(value: string): URL | null {
 }
 
 /**
- * True when `containerUri` is a container strictly below `storageRoot`.
- * Compares the parsed URL, so `..` segments cannot leave the storage, and
- * refuses a query or a fragment, which the server would not see as part
- * of the resource. A value that does not parse as a URL is below nothing.
+ * True when `uri` lies strictly below `storageRoot`: same origin, and a
+ * path that continues the root's path. Compares the parsed, normalised
+ * URLs, so `..` segments cannot leave the storage, and refuses a query or
+ * a fragment, which the server would not see as part of the resource. A
+ * value that does not parse as a URL lies below nothing.
  *
  * @internal
  */
-function isBelowStorageRoot(containerUri: string, storageRoot: string): boolean {
-  if (!isSafeIri(containerUri) || !isSafeIri(storageRoot) || /[?#]/.test(containerUri)) return false;
-  if (!containerUri.endsWith("/")) return false;
-  const container = parseUrl(containerUri)?.href;
-  const root = parseUrl(storageRoot)?.href;
-  if (container === undefined || root === undefined) return false;
-  return root.endsWith("/") && container.length > root.length && container.startsWith(root);
+function liesBelowStorageRoot(uri: string, storageRoot: string): boolean {
+  if (!isSafeIri(uri) || !isSafeIri(storageRoot) || /[?#]/.test(uri)) return false;
+  const resource = parseUrl(uri);
+  const root = parseUrl(storageRoot);
+  if (resource === null || root === null || !root.href.endsWith("/")) return false;
+  return (
+    resource.origin === root.origin &&
+    resource.href.length > root.href.length &&
+    resource.href.startsWith(root.href)
+  );
 }
+
+/**
+ * True when `containerUri` is a container strictly below `storageRoot`.
+ *
+ * @internal
+ */
+const isBelowStorageRoot = (containerUri: string, storageRoot: string): boolean =>
+  containerUri.endsWith("/") && liesBelowStorageRoot(containerUri, storageRoot);
+
+/**
+ * True when `catalogUri` is a document strictly below `storageRoot`, the
+ * only place where the owner's own catalog can be.
+ *
+ * @remarks
+ * A review trusts the catalog's rows to say what is one file of the
+ * owner. The rows of a document anywhere else say nothing about the
+ * owner's storage, so no request may be approved on them, and such a
+ * document is not read at all.
+ *
+ * @param catalogUri - URI of the catalog a review would read
+ * @param storageRoot - Root of the recipient's storage
+ *
+ * @public
+ */
+export const isCatalogInStorage = (catalogUri: string, storageRoot: string): boolean =>
+  !catalogUri.endsWith("/") && liesBelowStorageRoot(catalogUri, storageRoot);
 
 /**
  * The catalog arranged for the question "to which files does this
@@ -141,6 +171,9 @@ function fileRowsOwningContainer(containerUri: string, catalog: CatalogIndex, st
  * - Type request: the class is a file class of the type registry; the
  *   approval opens the file rows of that class, each in its own container.
  * - Catalog request: opens no file.
+ *
+ * The caller makes sure that `entries` come from the recipient's own
+ * catalog ({@link isCatalogInStorage}).
  *
  * @param request - The request as parsed from the inbox
  * @param entries - Rows of the recipient's own catalog

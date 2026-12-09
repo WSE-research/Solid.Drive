@@ -911,6 +911,39 @@ describe('useAccessRequests', () => {
     expect(result.current.error).toBeNull();
   });
 
+  it.each([
+    ['a file request', () => makeFileRequest('https://pod.example/files/doc/')],
+    ['a type request', () => makeTypeRequest()],
+    [
+      'a catalog request',
+      () => ({
+        messageUri: 'https://pod.example/inbox/msg-cat',
+        requesterWebId,
+        requestType: 'catalog' as const,
+        accessTo: ownerWebId,
+        timestamp: '',
+      }),
+    ],
+  ])('refuses %s while the catalog lies outside the owner\'s storage, and neither reads nor writes', async (_label, makeRequest) => {
+    const foreignCatalogUri = 'https://elsewhere.example/catalog.ttl';
+    mockListAccessRequests.mockResolvedValue([makeRequest()]);
+    // What the document elsewhere would say, were it read.
+    mockParseCatalog.mockReturnValue([docEntry]);
+    const { result } = renderHook(() => useAccessRequests(ownerWebId, storageRoot, foreignCatalogUri));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(result.current.requests[0].invalidReason).toBe('catalog');
+
+    await act(async () => { await result.current.approve(result.current.requests[0]); });
+
+    expectNothingWritten();
+    expect(mockFetch).not.toHaveBeenCalledWith(foreignCatalogUri);
+    expect(result.current.requests).toHaveLength(1);
+    expect(result.current.requests[0].invalidReason).toBe('catalog');
+    expect(result.current.error).toBeNull();
+    expect(result.current.busyMessageUri).toBeNull();
+  });
+
   it('ignores a catalog read that a newer one has overtaken', async () => {
     const request = makeFileRequest('https://pod.example/files/doc/');
     let finishFirstRead: (response: unknown) => void = () => {};

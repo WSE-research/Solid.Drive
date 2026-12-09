@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { AccessRequest } from "@/infrastructure/inbox/inboxAccess";
 import type { CatalogEntry } from "@/types";
-import { reviewAccessRequest } from "../reviewAccessRequest-file/reviewAccessRequest";
+import { isCatalogInStorage, reviewAccessRequest } from "../reviewAccessRequest-file/reviewAccessRequest";
 
 const ROOT = "https://owner.example/";
 const OWNER = `${ROOT}profile/card#me`;
@@ -210,5 +210,36 @@ describe("reviewAccessRequest", () => {
         expect(reviewAccessRequest(request, catalog, ROOT)).toEqual({ approvable: false, reason: "requester" });
       }
     });
+  });
+});
+
+describe("isCatalogInStorage", () => {
+  it.each([
+    ["the catalog the app writes", `${ROOT}catalog.ttl`, ROOT],
+    ["a document further down", `${ROOT}my-solid-app/catalog.ttl`, ROOT],
+    ["a document below a storage root with a path", `${ROOT}alice/catalog.ttl`, `${ROOT}alice/`],
+    ["a spelling with the default port", "https://owner.example:443/catalog.ttl", ROOT],
+    ["dot segments that stay below the root", `${ROOT}alice/drive/../catalog.ttl`, `${ROOT}alice/`],
+  ])("accepts %s", (_label, catalogUri, storageRoot) => {
+    expect(isCatalogInStorage(catalogUri, storageRoot)).toBe(true);
+  });
+
+  it.each([
+    ["a document on another server", "https://elsewhere.example/catalog.ttl", ROOT],
+    ["a document on another port of the same host", "https://owner.example:8443/catalog.ttl", ROOT],
+    ["a document under plain http", "http://owner.example/catalog.ttl", ROOT],
+    ["a document with user information", "https://someone@owner.example/catalog.ttl", ROOT],
+    ["a document beside the storage root", `${ROOT}bob/catalog.ttl`, `${ROOT}alice/`],
+    ["a document that leaves the storage through dot segments", `${ROOT}alice/../bob/catalog.ttl`, `${ROOT}alice/`],
+    ["the storage root itself", ROOT, ROOT],
+    ["a container below the storage root", `${ROOT}my-solid-app/`, ROOT],
+    ["a document with a query", `${ROOT}catalog.ttl?x=1`, ROOT],
+    ["a document with a fragment", `${ROOT}catalog.ttl#it`, ROOT],
+    ["an address that is not http(s)", "urn:example:catalog", ROOT],
+    ["an IRI that is no URL", "https://owner.example:99999/catalog.ttl", "https://owner.example:99999/"],
+    ["any document while the storage root is unknown", `${ROOT}catalog.ttl`, ""],
+    ["any document when the storage root is not a container address", `${ROOT}pod/catalog.ttl`, `${ROOT}pod`],
+  ])("refuses %s", (_label, catalogUri, storageRoot) => {
+    expect(isCatalogInStorage(catalogUri, storageRoot)).toBe(false);
   });
 });

@@ -130,6 +130,7 @@ describe("buildInvalidRequestNotice", () => {
     ["requester", "requestsPanel.invalidRequester"],
     ["target", "requestsPanel.invalidTarget"],
     ["type", "requestsPanel.invalidType"],
+    ["catalog", "requestsPanel.invalidCatalog"],
   ] as const)("says that the request cannot be approved and why (%s)", (invalidReason, reasonKey) => {
     const request: AccessRequest = { ...baseRequest, requestType: "file", invalidReason };
     expect(buildInvalidRequestNotice(request, translate)).toBe(`requestsPanel.invalidRequest ${reasonKey}`);
@@ -148,6 +149,7 @@ describe("request texts in the language files", () => {
       "invalidRequester",
       "invalidTarget",
       "invalidType",
+      "invalidCatalog",
       "unreadableRequest",
     ]) {
       expect(texts[key]).toEqual(expect.any(String));

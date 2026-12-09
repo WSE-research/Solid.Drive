@@ -6,7 +6,11 @@ describe("features/profile/utils/reviewAccessRequest/index exports", () => {
     expect(typeof Module.reviewAccessRequest).toBe("function");
   });
 
-  it("exports exactly 1 runtime value", () => {
-    expect(Object.keys(Module)).toHaveLength(1);
+  it("exports isCatalogInStorage", () => {
+    expect(typeof Module.isCatalogInStorage).toBe("function");
+  });
+
+  it("exports exactly 2 runtime values", () => {
+    expect(Object.keys(Module)).toHaveLength(2);
   });
 });
