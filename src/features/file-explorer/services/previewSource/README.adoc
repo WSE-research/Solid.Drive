@@ -1,0 +1,47 @@
+= previewSource
+
+Decides how a file from a Pod may be shown inside the app, and builds the object URL the preview element loads.
+
+An object URL has the origin of the page that created it. A document loaded from it in a frame, or opened from it in a tab, is a page of this app: if the browser treats the bytes as HTML, XHTML, SVG or XML, a script in them runs with the user's session. Which of these the browser picks depends on the media type of the blob alone. So the app chooses that type itself, from a short list, and never passes on the `Content-Type` the server sent or a declared type outside that list. The bytes may be anything; with these types the worst a mismatch does is a preview that does not render.
+
+== What a file is shown as
+
+The decision is made from the media type that the catalog row or the file's metadata declares.
+
+[cols="2,2,3", options="header"]
+|===
+| Declared type | Shown in | Type of the object URL
+
+| `application/pdf` | Frame with the browser's PDF viewer | exactly `application/pdf`
+| any `text/…`, including `text/html` and `text/xml` | Frame without script and without access to the app (`sandbox=""`), as plain text | `text/plain;charset=utf-8`
+| `image/…`, `video/…`, `audio/…` | `<img>`, `<video>`, `<audio>` | the declared type when it is one of the listed image, video and audio types, otherwise `application/octet-stream`
+| `image/svg+xml` | no preview | `application/octet-stream`
+| everything else, or nothing | no preview | `application/octet-stream`
+|===
+
+The text type names its charset because the sandboxed frame has an origin of its own and inherits no encoding from the app's page; without `charset=utf-8` a browser falls back to windows-1252 and shows UTF-8 text with non-ASCII characters garbled. UTF-8 is the encoding the app has always shown text in, whatever charset a file's metadata declares.
+
+The PDF frame has no `sandbox` attribute because the PDF viewer built into Chromium does not load in a sandboxed frame at all, whatever the sandbox allows. What keeps that frame safe is its source: only a `pdf` preview is put into it, and its bytes are typed `application/pdf` and nothing else.
+
+A file without a preview still gets an object URL, typed as plain binary. `FileCard` uses it for its download link; a browser saves such a URL instead of showing it.
+
+== Public surface
+
+`planPreview(declaredMediaType)`:: Returns `{ kind, blobType }`: the element (`image`, `video`, `audio`, `pdf`, `text`, `none`) and the media type the bytes are given.
+`createPreviewSource(content, declaredMediaType)`:: Builds the object URL for `content` with the type from `planPreview` and returns `{ url, kind }`. The caller revokes `url`.
+`createDownloadUrl(content)`:: Builds the object URL for a download of `content`, typed `application/octet-stream` whatever type the bytes arrived with; the bytes are unchanged. A download leaves through a link with a `download` attribute; a browser that ignores the attribute for an object URL opens the URL instead, and typed as plain binary it is saved rather than shown as a page of the app. The caller revokes the URL.
+
+Every object URL that the app shows in an element or a frame, or keeps in the page as a link target, is to be built with `createPreviewSource`; every object URL behind a download, with `createDownloadUrl`.
+
+== Navigation
+
+.Parent
+link:../[file-explorer/services]
+
+.Used by
+* link:../../hooks/useFilePreview/[useFilePreview] — file cards and the OneDrive detail panel
+* link:../../../onedrive-layout/components/FilePreviewDialog/[FilePreviewDialog] — the preview dialog for shared and recent files
+* link:../downloadResource/[downloadResource] and link:../../components/FileExplorer/[FileExplorer] — downloads
+
+.Uses
+* link:../../../../config/[config]

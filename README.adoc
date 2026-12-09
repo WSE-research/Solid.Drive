@@ -87,7 +87,7 @@ toc::[]
 * *File upload:* accepts any file type. Users can upload through the dialog form, by dragging files onto the panel or a folder row, or from the OneDrive Create menu. The binary and a metadata document `index.ttl` are stored inside a dedicated container on the Pod, and an upload tray surfaces progress and per-file retry.
 * *Folder creation:* the classic explorer uses an inline form, and the OneDrive shell opens a modal dialog. Both create LDP BasicContainers under the active folder.
 * *File adoption:* renders files that existed on the Pod before the app was used, showing folder name and download button for containers lacking `index.ttl`
-* *Inline preview:* images, videos, audio, PDFs, and text files preview directly in the browser, no request leaves the browser after the file is fetched
+* *Inline preview:* images, videos, audio, PDFs, and text files preview directly in the browser, no request leaves the browser after the file is fetched. A preview never runs code from a file: HTML and other markup is shown as plain text, and SVG files are offered for download only
 * *Download:* triggers a browser native download from the blob URL
 * *File info:* a toggle on each file card shows type, size, upload date, modified date, and publisher name resolved from their Solid profile
 * *Selection actions:* the OneDrive shell shows Share, Copy link, Delete, and Download in the page header, plus Move to and Rename stubs. Actions that no longer fit inline spill into a kebab dropdown at narrow viewports.

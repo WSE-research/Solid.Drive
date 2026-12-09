@@ -9,9 +9,9 @@ The closed state is reported through `aria-hidden`, which lets CSS collapse the 
 For files the panel shows a thumbnail preview, an inline editable description, the Has access row, and Type, Size, Created, and Modified rows.
 For folders the layout is the same minus the thumbnail, the description, and Type, and Size is replaced with an item count.
 
-The preview kind is derived from the MIME type.
-Images, video, audio, PDFs, and text files are embedded inline.
-Everything else falls back to the branded chip icon.
+The preview kind comes from link:../../../file-explorer/hooks/useFilePreview/[useFilePreview], which derives it from the MIME type.
+Images, video, audio, PDFs, and text files are embedded inline; text, HTML and other markup included, is shown as plain text in a frame without script and without access to the app.
+Everything else, SVG included, falls back to the branded chip icon.
 
 == Props
 

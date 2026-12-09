@@ -17,13 +17,13 @@ vi.mock(
   () => ({
     FileMediaPreview: (props: {
       previewUrl: string;
-      mimeType: string;
+      kind: string;
       name?: string;
     }) => (
       <file-preview-body
         data-testid="file-media-preview"
         data-preview-url={props.previewUrl}
-        data-mime={props.mimeType}
+        data-kind={props.kind}
         data-name={props.name ?? ''}
       />
     ),
@@ -97,7 +97,7 @@ describe('FilePreviewDialog', () => {
     });
     const preview = screen.getByTestId('file-media-preview');
     expect(preview.getAttribute('data-preview-url')).toBe('blob:mock');
-    expect(preview.getAttribute('data-mime')).toBe('application/pdf');
+    expect(preview.getAttribute('data-kind')).toBe('pdf');
     expect(preview.getAttribute('data-name')).toBe('Baggage_description.pdf');
   });
 

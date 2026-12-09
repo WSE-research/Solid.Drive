@@ -395,7 +395,8 @@
     },
     "preview": {
       "loading": "Vorschau wird geladen…",
-      "error": "Vorschau konnte nicht geladen werden"
+      "error": "Vorschau konnte nicht geladen werden",
+      "unavailable": "Für diesen Dateityp gibt es keine Vorschau. Lade die Datei herunter, um sie zu öffnen."
     },
     "filters": {
       "typeGroup": "Dateitypfilter",

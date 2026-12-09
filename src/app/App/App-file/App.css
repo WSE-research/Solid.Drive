@@ -134,6 +134,10 @@ file-card { display: block; background: var(--surface); border: 1px solid var(--
 .file-card__preview { width: 100%; max-height: 240px; object-fit: cover; border-radius: var(--radius-sm); margin-bottom: 12px; display: block; }
 .file-card__preview--audio { width: 100%; margin-bottom: 12px; display: block; }
 .file-card__preview--doc { width: 100%; height: 360px; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 12px; display: block; }
+/* A text preview is a sandboxed frame the app cannot style from inside. The
+   browser draws its text in the frame's own color scheme, so the scheme is
+   named here and the background is the one that goes with it. */
+.file-card__preview--text { background: #ffffff; color-scheme: light; }
 file-card-body { display: block; }
 file-card-info { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
 .file-card__type { font-size: 11px; font-weight: 500; color: var(--text-muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; }

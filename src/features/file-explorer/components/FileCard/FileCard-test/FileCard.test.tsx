@@ -51,7 +51,7 @@ vi.mock('@/features/file-explorer/hooks/useFileSharing', () => ({
 }));
 
 vi.mock('@/features/file-explorer/hooks/useFilePreview', () => ({
-  useFilePreview: vi.fn(() => ({ previewUrl: null })),
+  useFilePreview: vi.fn(() => ({ previewUrl: null, previewKind: 'none' })),
 }));
 
 vi.mock('@/shared/contexts/NotificationContext', () => ({
@@ -59,7 +59,9 @@ vi.mock('@/shared/contexts/NotificationContext', () => ({
 }));
 
 vi.mock('../FileCard-file/FileMediaPreview', () => ({
-  FileMediaPreview: () => <div data-testid="file-media-preview" />,
+  FileMediaPreview: ({ previewUrl, kind }: { previewUrl: string; kind: string }) => (
+    <div data-testid="file-media-preview" data-preview-url={previewUrl} data-kind={kind} />
+  ),
 }));
 
 const infoPanelProps = vi.fn();
@@ -142,7 +144,7 @@ beforeEach(() => {
   vi.mocked(isSolidContainer).mockReturnValue(false);
 
   vi.mocked(useFileSharing).mockReturnValue(false);
-  vi.mocked(useFilePreview).mockReturnValue({ previewUrl: undefined });
+  vi.mocked(useFilePreview).mockReturnValue({ previewUrl: undefined, previewKind: 'none' });
   vi.mocked(useNotifications).mockReturnValue({
     confirm: mockConfirm,
     showError: mockShowError,
@@ -311,7 +313,7 @@ describe('FileCard — full card render', () => {
   });
 
   it('renders FileMediaPreview when previewUrl is available', () => {
-    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview' });
+    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview', previewKind: 'image' });
     renderCard();
     expect(screen.getByTestId('file-media-preview')).toBeInTheDocument();
   });
@@ -322,7 +324,7 @@ describe('FileCard — full card render', () => {
   });
 
   it('renders a download link using previewUrl when available', () => {
-    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview' });
+    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview', previewKind: 'image' });
     renderCard();
     expect(screen.getByRole('link', { name: 'fileCard.download' })).toHaveAttribute('href', 'blob:preview');
   });
@@ -668,12 +670,27 @@ describe('FileCard — SharePanel props fallback branches', () => {
     expect(screen.getByTestId('share-panel')).toBeInTheDocument();
   });
 
-  it('passes encodingFormat fallback to FileMediaPreview when previewUrl exists', () => {
-    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview' });
+  it('renders FileMediaPreview with the kind the preview hook chose when encodingFormat is missing', () => {
+    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview', previewKind: 'none' });
     withFileMeta({ encodingFormat: undefined });
     renderCard();
-    // encodingFormat ?? "" is passed to FileMediaPreview (mocked)
-    expect(screen.getByTestId('file-media-preview')).toBeInTheDocument();
+    expect(screen.getByTestId('file-media-preview')).toHaveAttribute('data-kind', 'none');
+    expect(vi.mocked(useFilePreview).mock.lastCall?.[1]).toBeUndefined();
+  });
+
+  it('asks the preview hook for a URL typed by the declared media type of the file', () => {
+    withFileMeta({ encodingFormat: 'text/plain' });
+    renderCard();
+    expect(vi.mocked(useFilePreview).mock.lastCall?.[1]).toBe('text/plain');
+  });
+
+  it('shows the preview in the element the preview hook chose, with the URL it built', () => {
+    vi.mocked(useFilePreview).mockReturnValue({ previewUrl: 'blob:preview', previewKind: 'text' });
+    withFileMeta({ encodingFormat: 'text/html' });
+    renderCard();
+    const preview = screen.getByTestId('file-media-preview');
+    expect(preview).toHaveAttribute('data-kind', 'text');
+    expect(preview).toHaveAttribute('data-preview-url', 'blob:preview');
   });
 });
 

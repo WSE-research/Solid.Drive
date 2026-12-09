@@ -2,6 +2,7 @@
 
 Fetches a Solid resource through the supplied session bound fetch and triggers a browser download with the given filename.
 Wraps the blob in an anchor click and revokes the object URL on the same tick, so the caller does not have to manage cleanup.
+The object URL is built with `createDownloadUrl` of link:../previewSource/[previewSource]: it is typed `application/octet-stream`, never with the `Content-Type` the server sent, so a browser saves it and never shows it as a page of the app. The bytes and the file name are unchanged.
 
 Returns a `{ ok: true } | { ok: false; reason }` envelope rather than throwing, so callers can surface the failure reason in a toast.
 
@@ -15,4 +16,5 @@ Returns a `{ ok: true } | { ok: false; reason }` envelope rather than throwing, 
 link:../[file-explorer/services]
 
 .Uses
+* link:../previewSource/[previewSource]
 * link:../../../../types/[types]
