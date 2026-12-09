@@ -151,3 +151,22 @@ export function createPreviewSource(
   const { kind, blobType } = planPreview(declaredMediaType);
   return { url: URL.createObjectURL(content.slice(0, content.size, blobType)), kind };
 }
+
+/**
+ * Builds the object URL for a download of `content`, typed as plain
+ * binary whatever type the bytes arrived with. The bytes are not changed.
+ *
+ * @remarks
+ * A download leaves the app through a link with a `download` attribute. A
+ * browser that ignores that attribute for an object URL opens the URL
+ * instead, and one typed as HTML, XML or SVG would then be a page of this
+ * app. Typed as plain binary it is saved in any case. The caller revokes
+ * the URL when done.
+ *
+ * @param content - The file's bytes
+ *
+ * @public
+ */
+export function createDownloadUrl(content: Blob): string {
+  return URL.createObjectURL(content.slice(0, content.size, CONTENT_TYPES.OCTET_STREAM));
+}

@@ -29,8 +29,9 @@ A file without a preview still gets an object URL, typed as plain binary. `FileC
 
 `planPreview(declaredMediaType)`:: Returns `{ kind, blobType }`: the element (`image`, `video`, `audio`, `pdf`, `text`, `none`) and the media type the bytes are given.
 `createPreviewSource(content, declaredMediaType)`:: Builds the object URL for `content` with the type from `planPreview` and returns `{ url, kind }`. The caller revokes `url`.
+`createDownloadUrl(content)`:: Builds the object URL for a download of `content`, typed `application/octet-stream` whatever type the bytes arrived with; the bytes are unchanged. A download leaves through a link with a `download` attribute; a browser that ignores the attribute for an object URL opens the URL instead, and typed as plain binary it is saved rather than shown as a page of the app. The caller revokes the URL.
 
-Every object URL that the app shows in an element or a frame, or keeps in the page as a link target, is to be built with `createPreviewSource`.
+Every object URL that the app shows in an element or a frame, or keeps in the page as a link target, is to be built with `createPreviewSource`; every object URL behind a download, with `createDownloadUrl`.
 
 == Navigation
 
@@ -40,6 +41,7 @@ link:../[file-explorer/services]
 .Used by
 * link:../../hooks/useFilePreview/[useFilePreview] — file cards and the OneDrive detail panel
 * link:../../../onedrive-layout/components/FilePreviewDialog/[FilePreviewDialog] — the preview dialog for shared and recent files
+* link:../downloadResource/[downloadResource] and link:../../components/FileExplorer/[FileExplorer] — downloads
 
 .Uses
 * link:../../../../config/[config]

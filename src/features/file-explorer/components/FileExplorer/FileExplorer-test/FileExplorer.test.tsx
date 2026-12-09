@@ -96,7 +96,8 @@ vi.mock('@/shared/contexts/NotificationContext', () => ({
   useNotifications: () => ({ showError: mockShowError, showSuccess: vi.fn() }),
 }));
 
-vi.mock('@/config', () => ({
+vi.mock('@/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config')>()),
   STORAGE_RETRY_DELAY_MS: 0,
 }));
 
@@ -352,6 +353,39 @@ describe('FileExplorer', () => {
     expect(createObjectURL).toHaveBeenCalled();
     expect(mockAnchor.click).toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalled();
+  });
+
+  it('handleDownload types the object URL as plain binary, whatever the server sent, and keeps the bytes and the file name', async () => {
+    const served = new Blob(['<script>parent.document.title="ran"</script>'], { type: 'text/html' });
+    const handedOver: Blob[] = [];
+    global.URL.createObjectURL = vi.fn((blob: Blob) => {
+      handedOver.push(blob);
+      return 'blob:test';
+    }) as typeof URL.createObjectURL;
+    global.URL.revokeObjectURL = vi.fn();
+    mockFetch.mockResolvedValue({ ok: true, blob: () => Promise.resolve(served) });
+
+    render(<FileExplorer />);
+
+    const mockAnchor = { href: '', download: '', click: vi.fn(), style: {} };
+    const originalCreateElement = document.createElement.bind(document);
+    const spy = vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
+      if (tag === 'a') return mockAnchor as unknown as HTMLAnchorElement;
+      return originalCreateElement(tag, options);
+    });
+
+    await act(async () => {
+      await capturedDriveFileListProps.onDownload({ uri: 'https://pod.example/notes.html' }, 'notes.html');
+    });
+
+    spy.mockRestore();
+
+    expect(handedOver).toHaveLength(1);
+    expect(handedOver[0].type).toBe('application/octet-stream');
+    expect(await handedOver[0].text()).toBe(await served.text());
+    expect(mockAnchor.href).toBe('blob:test');
+    expect(mockAnchor.download).toBe('notes.html');
+    expect(mockAnchor.click).toHaveBeenCalled();
   });
 
   it('handleDownload shows error on failed response', async () => {

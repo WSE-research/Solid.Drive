@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { createPreviewSource, planPreview } from "../previewSource-file/previewSource";
+import { createDownloadUrl, createPreviewSource, planPreview } from "../previewSource-file/previewSource";
 
 /**
  * Every media type a preview blob may carry. A browser shows each as a
@@ -223,4 +223,34 @@ describe("createPreviewSource", () => {
     expect(handedOver[0].size).toBe(content.size);
     expect(await handedOver[0].text()).toBe("exactly these bytes");
   });
+});
+
+describe("createDownloadUrl", () => {
+  const originalCreateObjectURL = URL.createObjectURL;
+  let handedOver: Blob[];
+
+  beforeEach(() => {
+    handedOver = [];
+    URL.createObjectURL = vi.fn((blob: Blob) => {
+      handedOver.push(blob);
+      return "blob:https://app.example/download";
+    }) as typeof URL.createObjectURL;
+  });
+
+  afterEach(() => {
+    URL.createObjectURL = originalCreateObjectURL;
+  });
+
+  it.each(["text/html", "image/svg+xml", "application/xhtml+xml", "application/pdf", "image/png", ""])(
+    "types the bytes of a download as plain binary, whatever they arrived as (%j)",
+    async (servedType) => {
+      const content = new Blob(["<script>parent.document.title='ran'</script>"], { type: servedType });
+
+      expect(createDownloadUrl(content)).toBe("blob:https://app.example/download");
+      expect(handedOver).toHaveLength(1);
+      expect(handedOver[0].type).toBe("application/octet-stream");
+      expect(handedOver[0].size).toBe(content.size);
+      expect(await handedOver[0].text()).toBe(await content.text());
+    },
+  );
 });
