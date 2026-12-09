@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { DataFactory, Parser as N3Parser, Store as N3Store } from "n3";
 import {
   appendToCatalog,
   appendFolderToCatalog,
@@ -15,7 +16,8 @@ import {
   resolveCatalogUri,
 } from '../catalog-file/catalog';
 import { getFileTypeLabel } from "@/infrastructure/validation/fileTypeRegistry";
-import type { SolidProfile } from "@/.ldo/solidProfile.typings";
+import { readProfileFacts } from "@/infrastructure/solid/profileFacts";
+import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import type { CatalogEntry } from "@/types";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
@@ -912,6 +914,43 @@ describe("linkCatalogToProfile", () => {
     expect(body).toContain("https://pod.example/catalog.ttl");
   });
 
+  it("states the link about the WebID, the subject resolveCatalogUri reads it back from", async () => {
+    const { fetch, calls } = mockFetch();
+    await linkCatalogToProfile(catalogUri, webId, fetch);
+
+    const body = calls[0].body ?? "";
+    expect(body).toContain(`<${webId}> dcat:catalog <${catalogUri}> .`);
+    expect(body).not.toContain("<https://pod.example/profile/card> dcat:catalog");
+  });
+
+  it("writes a link that reads back as the profile's catalog", async () => {
+    const { fetch, calls } = mockFetch();
+    const linked = "https://pod.example/data/my-catalog.ttl";
+    await linkCatalogToProfile(linked, webId, fetch);
+
+    // Apply the INSERT DATA block to an empty profile document and read it
+    // the way the app does: the WebID's statements in its own document.
+    const inserted = /INSERT DATA \{([\s\S]*)\}/.exec(calls[0].body ?? "")?.[1] ?? "";
+    const profileDocUri = "https://pod.example/profile/card";
+    const store = new N3Store();
+    for (const statement of new N3Parser({ baseIRI: profileDocUri }).parse(
+      `@prefix dcat: <http://www.w3.org/ns/dcat#> .\n${inserted}`,
+    )) {
+      store.addQuad(statement.subject, statement.predicate, statement.object, DataFactory.namedNode(profileDocUri));
+    }
+
+    const facts = readProfileFacts(store, webId);
+    expect(facts?.catalog).toBe(linked);
+    expect(resolveCatalogUri(facts, "https://pod.example/")).toBe(linked);
+  });
+
+  it("throws when the WebID contains a character that would end the IRI", async () => {
+    const { fetch } = mockFetch();
+    await expect(linkCatalogToProfile(catalogUri, "https://pod.example/profile/card#me> <urn:x", fetch))
+      .rejects.toThrow("Unsafe URI");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("INSERT uses INSERT DATA (not DELETE) — a surgical single-triple patch, not a full rewrite", async () => {
     const { fetch, calls } = mockFetch();
     await linkCatalogToProfile(catalogUri, webId, fetch);
@@ -1254,21 +1293,51 @@ describe("resolveCatalogUri", () => {
       .toBe("https://pod.example/catalog.ttl");
   });
 
-  it("uses the catalog URI from the profile when present", () => {
-    const profile = { catalog: { "@id": "https://pod.example/my-catalog.ttl" } } as SolidProfile;
-    expect(resolveCatalogUri(profile, "https://pod.example/"))
-      .toBe("https://pod.example/my-catalog.ttl");
+  const profileLinking = (catalog: string | undefined): ProfileFacts => ({
+    webId: "https://pod.example/profile/card#me",
+    documentUri: "https://pod.example/profile/card",
+    knows: [],
+    storage: ["https://pod.example/"],
+    catalog,
   });
 
-  it("falls back to storageRoot/catalog.ttl when profile catalog is null", () => {
-    const profile = { catalog: null } as unknown as SolidProfile;
-    expect(resolveCatalogUri(profile, "https://pod.example/"))
+  it("uses the catalog URI from the profile when it lies inside the storage root", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/my-catalog.ttl"), "https://pod.example/"))
+      .toBe("https://pod.example/my-catalog.ttl");
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice/data/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/data/catalog.ttl");
+  });
+
+  it("falls back to storageRoot/catalog.ttl when the profile links no catalog", () => {
+    expect(resolveCatalogUri(profileLinking(undefined), "https://pod.example/"))
       .toBe("https://pod.example/catalog.ttl");
   });
 
-  it("profile catalog takes precedence over storageRoot fallback", () => {
-    const profile = { catalog: { "@id": "https://other.example/shared-catalog.ttl" } } as SolidProfile;
-    expect(resolveCatalogUri(profile, "https://pod.example/"))
-      .toBe("https://other.example/shared-catalog.ttl");
+  it("ignores a profile catalog on another origin", () => {
+    expect(resolveCatalogUri(profileLinking("https://other.example/shared-catalog.ttl"), "https://pod.example/"))
+      .toBe("https://pod.example/catalog.ttl");
+  });
+
+  it("ignores a profile catalog in another Pod of the same server", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/bob/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice2/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+  });
+
+  it("ignores a profile catalog that leaves the storage root through dot segments", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice/../bob/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+    expect(resolveCatalogUri(profileLinking("https://pod.example/alice/%2e%2e/bob/catalog.ttl"), "https://pod.example/alice/"))
+      .toBe("https://pod.example/alice/catalog.ttl");
+  });
+
+  it("ignores a profile catalog that is not an http(s) URL", () => {
+    expect(resolveCatalogUri(profileLinking("urn:uuid:9f1c"), "https://pod.example/"))
+      .toBe("https://pod.example/catalog.ttl");
+  });
+
+  it("returns undefined without a storage root even when the profile links a catalog", () => {
+    expect(resolveCatalogUri(profileLinking("https://pod.example/my-catalog.ttl"), undefined)).toBeUndefined();
   });
 });

@@ -4,8 +4,10 @@
  */
 
 import { useState, useEffect, useMemo } from "react";
-import { useSolidAuth, useResource, useSubject } from "@ldo/solid-react";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useSolidAuth } from "@ldo/solid-react";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
+import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isFolderEntry, parseCatalog } from "@/infrastructure/solid/catalog";
 import { isVisibleResourceUri } from "@/features/file-explorer/services/fileFilter";
 import { getAppContainerUri, getCandidateSharedCatalogUris, hasAccess } from "@/infrastructure/solid/sharedCatalog";
@@ -192,6 +194,10 @@ async function loadSharedCatalog(
  * Tries per-viewer shared catalogs first, then falls back to the
  * contact's main catalog and probes file accessibility.
  *
+ * Where the contact's storage and catalog are is read from the contact's
+ * own profile document only, so a third party's document cannot point
+ * this lookup at a catalog of its choosing.
+ *
  * @param contactWebId - WebID of the contact whose files to view
  * @param viewerWebId - WebID of the current user
  *
@@ -200,20 +206,20 @@ async function loadSharedCatalog(
 export function useSharedCatalog(contactWebId: string, viewerWebId: string): UseSharedCatalogReturn {
   const { fetch: solidFetch } = useSolidAuth();
   const profileDocUri = contactWebId.split("#")[0];
-  const profileResource = useResource(profileDocUri);
-  const profile = useSubject(SolidProfileShapeType, contactWebId);
+  const profileResource = useProfileDocument(contactWebId);
+  const profile = useProfileFacts(contactWebId);
 
   const isProfileLoading = !!(profileResource && "isLoading" in profileResource && (profileResource as { isLoading: () => boolean }).isLoading());
 
   const storageRoot =
-    profile?.storage?.toArray()?.[0]?.["@id"] ??
+    profileStorageRoot(profile) ??
     profileDocUri.replace(/\/profile\/card$/, "/");
 
   const catalogUris = useMemo(
     () => storageRoot ? getCandidateSharedCatalogUris(getAppContainerUri(storageRoot), viewerWebId) : [],
     [storageRoot, viewerWebId]
   );
-  const mainCatalogUri = profile?.catalog?.["@id"] ?? (storageRoot ? `${storageRoot}${DEFAULT_CATALOG_FILENAME}` : null);
+  const mainCatalogUri = profile?.catalog ?? (storageRoot ? `${storageRoot}${DEFAULT_CATALOG_FILENAME}` : null);
 
   // Global invalidation signal. Bumped by `notifySharedCatalogsChanged`
   // (focus refresh, manual invalidation). Folded into the cache key so a

@@ -17,7 +17,8 @@
 import { Parser as N3Parser, Store as N3Store, DataFactory } from "n3";
 import type { Quad } from "n3";
 import type { FetchFn, CatalogEntry } from "@/types";
-import type { SolidProfile } from "@/.ldo/solidProfile.typings";
+import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
+import { isInsideStorage } from "@/infrastructure/solid/storageScope";
 import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import { appendTombstones, readTombstonedTags } from "@/infrastructure/solid/catalogTombstones";
@@ -130,21 +131,30 @@ export function isFolderEntry(entry: CatalogEntry): boolean {
 
 /**
  * Returns a user's catalog URI: the profile-linked catalog (`dcat:catalog`)
- * if there is one, otherwise the default location under the storage root.
+ * if there is one inside the storage root, otherwise the default location
+ * under the storage root.
  *
- * @param profile - The user's Solid profile
+ * @remarks
+ * The catalog decides which files the app lists, where it records
+ * uploads, and which containers a share or an approved request touches,
+ * so its address is taken from two sources only: the user's own profile
+ * document (`profile` comes from `readProfileFacts`, never from LDO's
+ * merged view of every loaded document) and the storage root. A link
+ * that points outside the storage root is ignored.
+ *
+ * @param profile - Facts from the user's own profile document
  * @param storageRoot - The user's pod storage root URI
  * @returns The resolved catalog URI, or undefined if no storage root
  *
  * @public
  */
 export function resolveCatalogUri(
-  profile: SolidProfile | undefined | null,
+  profile: ProfileFacts | undefined | null,
   storageRoot: string | undefined
 ): string | undefined {
   if (!storageRoot) return undefined;
-  const fromProfile = profile?.catalog?.["@id"];
-  if (fromProfile) return fromProfile;
+  const fromProfile = profile?.catalog;
+  if (fromProfile && isInsideStorage(fromProfile, storageRoot)) return fromProfile;
   return `${storageRoot}${DEFAULT_CATALOG_FILENAME}`;
 }
 
@@ -740,6 +750,12 @@ export function parseCatalogRecovering(turtleText: string, baseUri: string): Par
  * one-triple insert is safer than reading, rewriting, and putting back
  * the whole document.
  *
+ * The statement is made about the WebID, in the WebID's own document,
+ * which is where {@link resolveCatalogUri} reads it back. Earlier versions
+ * wrote it about the profile document instead (`<card> dcat:catalog`),
+ * which nothing reads; Pods may still hold that statement, and it is left
+ * alone.
+ *
  * @param catalogUri - URI of the catalog to link
  * @param webId - User's WebID
  * @param fetch - Authenticated fetch function
@@ -753,12 +769,12 @@ export async function linkCatalogToProfile(
 ): Promise<void> {
   const profileDocUri = webId.split("#")[0];
   assertSafeUri(catalogUri);
-  assertSafeUri(profileDocUri);
+  assertSafeUri(webId);
 
   const sparqlUpdate = `PREFIX dcat: <${RDF_NAMESPACES.DCAT}>
 
 INSERT DATA {
-  <${profileDocUri}> dcat:catalog <${catalogUri}> .
+  <${webId}> dcat:catalog <${catalogUri}> .
 }`.trim();
 
   const response = await fetch(profileDocUri, {

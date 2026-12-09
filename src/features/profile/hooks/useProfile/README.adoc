@@ -29,3 +29,6 @@ link:../[profile/hooks]
 .Uses
 * link:../../../../infrastructure/solid/profile/[profile]
 * link:../../../../infrastructure/solid/resourceGuards/[resourceGuards]
+* link:../../../../shared/hooks/useProfileFacts/[useProfileFacts]
+* link:../../../../infrastructure/solid/profileFacts/[profileFacts]
+* link:../../../../shared/hooks/useProfileDocument/[useProfileDocument]

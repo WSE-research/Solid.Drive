@@ -9,8 +9,8 @@
  */
 
 import type { FunctionComponent, ReactNode } from 'react';
-import { useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
 import { RequestNotificationsProvider } from '@/features/profile/contexts/RequestNotificationsContext';
@@ -28,7 +28,7 @@ interface RequestNotificationsGateProps {
  */
 export const RequestNotificationsGate: FunctionComponent<RequestNotificationsGateProps> = ({ children }) => {
   const { session } = useSolidAuth();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
   const { storageRootUri } = useDriveInitialization();
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
 

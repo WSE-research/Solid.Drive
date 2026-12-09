@@ -9,7 +9,7 @@
 
 import { useLdo, useResource } from '@ldo/solid-react';
 import { isSolidContainer } from '@/infrastructure/solid/resourceGuards';
-import { readModifiedFromDataset } from '@/features/onedrive-layout/hooks/useResourceModified';
+import { readResourceModified } from '@/infrastructure/solid/fileMetadata';
 import { INDEX_FILE } from '@/config';
 import type { CatalogEntry } from '@/types';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
@@ -88,6 +88,6 @@ export function useResourceDetails({
     uri: selection.uri,
     name: selection.name,
     itemCount,
-    modified: readModifiedFromDataset(dataset, selection.uri),
+    modified: readResourceModified(dataset, selection.uri),
   };
 }

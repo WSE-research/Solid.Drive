@@ -6,9 +6,9 @@
 
 import { useState, Fragment, useCallback, useEffect, useRef } from "react";
 import type { DragEvent, FunctionComponent } from "react";
-import { useResource, useSolidAuth, useSubject } from "@ldo/solid-react";
+import { useResource, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { isSolidContainer, isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { SharedWithMeSection } from "@/features/file-explorer/components/SharedWithMeSection";
 import { FileUpload } from "@/features/file-explorer/components/FileUpload";
@@ -56,7 +56,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
 
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
 
   const {
     appContainerUri,

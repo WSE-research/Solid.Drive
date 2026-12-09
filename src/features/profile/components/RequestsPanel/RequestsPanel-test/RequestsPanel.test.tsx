@@ -45,10 +45,9 @@ vi.mock('react-i18next', () => ({
 }));
 
 let mockResourceLoading = false;
-let mockSubjectValue: Record<string, unknown> | null = {
+let mockProfileFacts: { name?: string; fn?: string; img?: string } | undefined = {
   name: 'Requester',
-  fn: null,
-  img: { '@id': 'https://req.example/avatar.png' },
+  img: 'https://req.example/avatar.png',
 };
 
 // WebID of a requester whose row throws while rendering.
@@ -56,14 +55,13 @@ const BROKEN_REQUESTER = 'https://broken.example/card#me';
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({ isLoading: () => mockResourceLoading }),
-  useSubject: (_shape: unknown, webId: string) => {
-    if (webId === BROKEN_REQUESTER) throw new Error('profile cannot be rendered');
-    return mockSubjectValue;
-  },
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string) => {
+    if (webId === BROKEN_REQUESTER) throw new Error('profile cannot be rendered');
+    return mockProfileFacts;
+  },
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -106,10 +104,9 @@ describe('RequestsPanel', () => {
     mockDeny.mockResolvedValue(undefined);
     mockIsSeen.mockReturnValue(false);
     mockResourceLoading = false;
-    mockSubjectValue = {
+    mockProfileFacts = {
       name: 'Requester',
-      fn: null,
-      img: { '@id': 'https://req.example/avatar.png' },
+      img: 'https://req.example/avatar.png',
     };
     hookReturnValue = buildNotifications();
   });
@@ -321,7 +318,7 @@ describe('RequestsPanel', () => {
 
   it('truncates long display names in RequesterRow', () => {
     // MAX_DISPLAY_NAME_LENGTH is mocked as 30, so a 40-char name should truncate
-    mockSubjectValue = { name: 'A'.repeat(40), fn: null, img: null };
+    mockProfileFacts = { name: 'A'.repeat(40) };
     hookReturnValue = {
       ...hookReturnValue,
       requests: [

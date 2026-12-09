@@ -6,10 +6,11 @@
 
 import { useState } from "react";
 import type { FunctionComponent } from "react";
-import { useResource, useSolidAuth, useSubject } from "@ldo/solid-react";
+import { useSolidAuth } from "@ldo/solid-react";
 import { useLoginWithFeedback } from "@/features/auth/hooks/useLoginWithFeedback";
 import { useTranslation } from "react-i18next";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { isLoadable } from "@/infrastructure/solid/resourceGuards";
 import { LanguageSwitcher } from "@/features/auth/components/LanguageSwitcher";
 import { ExperienceSwitcher, NotificationBell, InstallAppButton } from "@/features/onedrive-layout";
@@ -31,12 +32,12 @@ export const Header: FunctionComponent = () => {
   const [selectedProvider, setSelectedProvider] = useState("");
   const [customIssuerUrl, setCustomIssuerUrl] = useState("");
 
-  const webIdResource = useResource(session.webId);
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const webIdResource = useProfileDocument(session.webId);
+  const profile = useProfileFacts(session.webId);
 
   const displayName = isLoadable(webIdResource) && webIdResource.isLoading()
     ? translate("header.loading", "Loading…")
-    : getProfileDisplayName(profile ?? undefined, session.webId ?? "");
+    : getProfileDisplayName(profile, session.webId ?? "");
 
   const issuerUrl = selectedProvider === CUSTOM_PROVIDER_VALUE ? customIssuerUrl : selectedProvider;
   const registerUrl = SOLID_PROVIDERS.find((provider) => provider.value === selectedProvider)?.registerUrl;

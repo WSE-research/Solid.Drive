@@ -4,8 +4,10 @@
  */
 
 import { useState } from "react";
-import { useResource, useSubject, useSolidAuth } from "@ldo/solid-react";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useSolidAuth } from "@ldo/solid-react";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
+import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isLoadable, isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { saveProfileFields, ensureProfileDocType } from "@/infrastructure/solid/profile";
 import type { ProfileFields } from "@/types";
@@ -39,8 +41,8 @@ export function useProfile({ suspendSync = false }: UseProfileOptions = {}): Use
   const { session, fetch: solidFetch } = useSolidAuth();
   // Subscribe to profile changes so name, avatar, contacts edits made
   // elsewhere flow back into the UI without a manual reload.
-  const webIdResource = useResource(session.webId, { subscribe: true });
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const webIdResource = useProfileDocument(session.webId, { subscribe: true });
+  const profile = useProfileFacts(session.webId);
   const [name, setName] = useState("");
   const [imgUrl, setImgUrl] = useState("");
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -49,7 +51,7 @@ export function useProfile({ suspendSync = false }: UseProfileOptions = {}): Use
   if (!suspendSync && profile && profile !== syncedProfile) {
     setSyncedProfile(profile);
     setName(profile.name ?? "");
-    setImgUrl(profile.img?.["@id"] ?? "");
+    setImgUrl(profile.img ?? "");
   }
 
   const isLoading = isLoadable(webIdResource) && webIdResource.isLoading();
@@ -64,8 +66,10 @@ export function useProfile({ suspendSync = false }: UseProfileOptions = {}): Use
 
   const uploadAvatar = async (file: File) => {
     if (!session.webId) return;
+    // The avatar goes to the storage the user's own profile document
+    // names, never to one another loaded document claims for the user.
     const storageRoot =
-      profile?.storage?.toArray()[0]?.["@id"] ??
+      profileStorageRoot(profile) ??
       session.webId.replace(/\/profile\/card.*/, "/");
     /* v8 ignore next */
     const ext = file.name.split(".").pop() ?? "jpg";

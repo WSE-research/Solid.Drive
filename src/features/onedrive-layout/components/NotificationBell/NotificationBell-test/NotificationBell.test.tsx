@@ -12,17 +12,16 @@ let mockProfileLoading = false;
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({ isLoading: () => mockProfileLoading }),
-  useSubject: (_shapeType: unknown, webId: string | undefined) => {
+}));
+
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => {
     if (!webId) return undefined;
     if (webId.includes('broken')) throw new Error('row cannot be rendered');
     if (webId.includes('alice')) return { name: 'Alice Doe' };
     if (webId.includes('bob')) return { name: 'Bob Builder' };
     return undefined;
   },
-}));
-
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
