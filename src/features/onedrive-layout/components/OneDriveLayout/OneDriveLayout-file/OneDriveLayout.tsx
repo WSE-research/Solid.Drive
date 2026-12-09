@@ -5,7 +5,8 @@
  * new-folder and upload state. Composes the nav rail, top bar, contextual
  * toolbar, the active view, and the detail panel. Wires the
  * selection actions (share, copy link, download, delete, plus the
- * move and rename placeholders) and the share dialog.
+ * move and rename placeholders) and the share dialog. Delete is not
+ * offered for a selection the Pod or the app needs.
  *
  * The root element sets two CSS hooks: `data-rail-expanded`
  * (mirrors `useNavRailExpanded`) and `data-view` (the active view id).
@@ -25,6 +26,7 @@ import { useContacts } from '@/features/file-explorer/hooks/useContacts';
 import { useCatalog } from '@/features/file-explorer/hooks/useCatalog';
 import { useResourceDetails } from '@/features/onedrive-layout/hooks/useResourceDetails';
 import { useOneDriveActions } from '@/features/onedrive-layout/hooks/useOneDriveActions';
+import { isDeleteProtected } from '@/features/file-explorer/services/deleteProtection';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
 import { NavRail } from '@/features/onedrive-layout/components/NavRail';
 import { TopBar } from '@/features/onedrive-layout/components/TopBar';
@@ -184,6 +186,14 @@ export const OneDriveLayout: FunctionComponent = () => {
     ownerWebId: webId,
   });
 
+  // Folders the Pod or the app needs (the profile, the app's own folder,
+  // ...) stay visible and browsable, but offer no delete action. The delete
+  // services refuse them as well.
+  const canDeleteSelection = useMemo(
+    () => !!selected && !isDeleteProtected(selected.uri, { storageRootUri, webId, catalogUri }),
+    [selected, storageRootUri, webId, catalogUri],
+  );
+
   const requestNewFolder = useCallback(() => {
     setView('my-files');
     setShowNewFolder(true);
@@ -260,6 +270,7 @@ export const OneDriveLayout: FunctionComponent = () => {
                 onShare={handleShare}
                 onCopyLink={handleCopyLink}
                 onDelete={handleDelete}
+                canDelete={canDeleteSelection}
                 onDownload={handleDownload}
                 onMoveTo={NOOP}
                 onRename={NOOP}

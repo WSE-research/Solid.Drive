@@ -131,7 +131,15 @@
     "deleteFolder": "Move to bin",
     "deleteFolderConfirm": "Move this folder and its contents to the Recycle bin?",
     "deleteFolderConfirmPermanent": "Delete this folder and its contents permanently? This cannot be undone.",
-    "deleteFolderFail": "Delete failed"
+    "deleteFolderFail": "Delete failed",
+    "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
+    "deleteProtected": {
+      "storageRoot": "This is the root of your Pod storage. It cannot be deleted.",
+      "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",
+      "catalog": "This holds the catalog of your files. It cannot be deleted.",
+      "appContainer": "Solid.drive keeps its own data here. It cannot be deleted.",
+      "trash": "This is the Recycle bin itself. It cannot be deleted."
+    }
   },
   "fileCard": {
     "loading": "Loading\u2026",
@@ -463,6 +471,7 @@
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
         "purgeSuccess": "\"{{name}}\" permanently deleted",
         "purgeFail": "Delete failed",
+        "notATrashEntry": "This is not an item of the Recycle bin, so it was left alone.",
         "aclNotRestored": "Restored, but sharing permissions could not be restored",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"

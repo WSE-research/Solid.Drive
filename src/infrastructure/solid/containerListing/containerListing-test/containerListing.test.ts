@@ -25,9 +25,38 @@ describe('listContainerChildren', () => {
     expect(await listContainerChildren(containerUri, fetchFn)).toEqual(['https://pod.example/app/folder/a.txt']);
   });
 
-  it('returns an empty list for a non-2xx response', async () => {
-    const fetchFn = vi.fn<FetchFn>(async () => new Response('', { status: 403, statusText: 'Forbidden' }));
-    expect(await listContainerChildren('https://pod.example/app/folder/', fetchFn)).toEqual([]);
+  it.each([
+    [401, 'Unauthorized'],
+    [403, 'Forbidden'],
+    [404, 'Not Found'],
+    [429, 'Too Many Requests'],
+    [502, 'Bad Gateway'],
+    [503, 'Service Unavailable'],
+    [504, 'Gateway Timeout'],
+  ])('throws for a %i answer instead of reporting an empty container', async (status, statusText) => {
+    const fetchFn = vi.fn<FetchFn>(async () => new Response('', { status, statusText }));
+    await expect(listContainerChildren('https://pod.example/app/folder/', fetchFn)).rejects.toThrow(
+      `Failed to list https://pod.example/app/folder/: ${status} ${statusText}`,
+    );
+  });
+
+  it('lets a network failure through to the caller', async () => {
+    const fetchFn = vi.fn<FetchFn>(async () => {
+      throw new Error('offline');
+    });
+    await expect(listContainerChildren('https://pod.example/app/folder/', fetchFn)).rejects.toThrow('offline');
+  });
+
+  it.each([404, 410])('answers an empty list for a missing container (%i) when the caller asks for it', async (status) => {
+    const fetchFn = vi.fn<FetchFn>(async () => new Response('', { status }));
+    expect(await listContainerChildren('https://pod.example/app/folder/', fetchFn, { missingAsEmpty: true })).toEqual([]);
+  });
+
+  it.each([401, 403, 429, 500, 503])('still throws for a %i answer when only a missing container may count as empty', async (status) => {
+    const fetchFn = vi.fn<FetchFn>(async () => new Response('', { status }));
+    await expect(
+      listContainerChildren('https://pod.example/app/folder/', fetchFn, { missingAsEmpty: true }),
+    ).rejects.toThrow(String(status));
   });
 
   it('returns an empty list for an empty container', async () => {
@@ -36,9 +65,11 @@ describe('listContainerChildren', () => {
     expect(await listContainerChildren(containerUri, fetchFn)).toEqual([]);
   });
 
-  it('returns an empty list for a 2xx response with malformed Turtle', async () => {
+  it.each([{}, { missingAsEmpty: true }])('throws for a 2xx answer that is not valid Turtle (options: %o)', async (options) => {
     const fetchFn = vi.fn<FetchFn>(async () => new Response('not valid turtle @@@ <<<', { status: 200 }));
-    expect(await listContainerChildren('https://pod.example/app/folder/', fetchFn)).toEqual([]);
+    await expect(listContainerChildren('https://pod.example/app/folder/', fetchFn, options)).rejects.toThrow(
+      'the listing is not valid Turtle',
+    );
   });
 
   it('requests the container with an Accept: text/turtle header', async () => {

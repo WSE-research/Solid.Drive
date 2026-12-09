@@ -7,7 +7,10 @@
  */
 
 import { useCallback, useRef } from "react";
+import { useTranslation } from "react-i18next";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
+import { deleteProtectionKindOfReason } from "@/features/file-explorer/services/deleteProtection";
+import { HOLDS_MORE_THAN_ONE_FILE } from "@/features/file-explorer/services/resourceBoundaries";
 
 /**
  * Result shape both {@link deleteResource} and {@link softDeleteFile}
@@ -58,9 +61,16 @@ export interface UseGuardedSoftDeleteReturn {
  * rejected `run()` is reported the same way as an `{ ok: false }` result,
  * so a delete never fails silently.
  *
+ * When a service refuses to delete something the Pod or the app needs
+ * (see `deleteProtection`), or refuses to delete for good a folder that
+ * only looks like a file (`HOLDS_MORE_THAN_ONE_FILE`), the toast is the
+ * translated explanation of that refusal instead of `failedMessage` with
+ * the service's reason.
+ *
  * @public
  */
 export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
+  const [translate] = useTranslation();
   const { confirm, showSuccess, showError } = useNotifications();
   const deletingUris = useRef(new Set<string>());
 
@@ -75,7 +85,14 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
 
         const result = await run();
         if (!result.ok) {
-          showError(`${failedMessage}: ${result.reason}`);
+          const protection = deleteProtectionKindOfReason(result.reason);
+          if (protection) {
+            showError(translate(`fileExplorer.deleteProtected.${protection}`));
+          } else if (result.reason === HOLDS_MORE_THAN_ONE_FILE) {
+            showError(translate("fileExplorer.deleteHoldsMoreThanOneFile"));
+          } else {
+            showError(`${failedMessage}: ${result.reason}`);
+          }
           return;
         }
         if (successMessage) showSuccess(successMessage);
@@ -86,7 +103,7 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
         deletingUris.current.delete(resourceUri);
       }
     },
-    [confirm, showSuccess, showError],
+    [confirm, showSuccess, showError, translate],
   );
 
   return { runGuardedDelete };

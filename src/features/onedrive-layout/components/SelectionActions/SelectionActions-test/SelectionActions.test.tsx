@@ -85,6 +85,14 @@ describe('SelectionActions', () => {
     }
   });
 
+  it('offers no "Move to bin" for a selection that must not be deleted, and keeps every other action', () => {
+    render(<SelectionActions selection={folderSelection} {...baseHandlers} canDelete={false} />);
+    expect(screen.queryByRole('button', { name: 'Move to bin' })).not.toBeInTheDocument();
+    for (const label of ACTION_LABELS.filter((action) => action !== 'Move to bin')) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+  });
+
   it('clicking Share fires onShare', async () => {
     const user = userEvent.setup();
     const onShare = vi.fn();
@@ -227,6 +235,17 @@ describe('SelectionActions', () => {
         screen.getByRole('button', { name: /more actions/i }),
       ).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+    });
+
+    it('offers no "Move to bin" in the overflow menu either for a selection that must not be deleted', async () => {
+      restore = installResizeObserverStub();
+      const user = userEvent.setup();
+      render(<SelectionActions selection={folderSelection} {...baseHandlers} canDelete={false} />);
+      // Force every action into the kebab.
+      act(() => triggerResize?.(80));
+      await user.click(screen.getByRole('button', { name: /more actions/i }));
+      expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Move to bin' })).not.toBeInTheDocument();
     });
 
     it('forwards a click on a kebab menu item to that action\'s own click handler', async () => {

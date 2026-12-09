@@ -140,7 +140,7 @@ describe('copyContainerTree', () => {
   it('creates just the target root when the source has no children', async () => {
     const fetchFn = vi.fn<FetchFn>(async (_input, init) => {
       if (init?.method === 'PUT') return new Response('', { status: 201 });
-      return new Response('', { status: 404 });
+      return new Response(`<${sourceRoot}> a <http://www.w3.org/ns/ldp#Container> .`, { status: 200 });
     });
 
     await copyContainerTree(sourceRoot, targetRoot, fetchFn);
@@ -148,6 +148,45 @@ describe('copyContainerTree', () => {
     expect(fetchFn).toHaveBeenCalledWith(targetRoot, expect.objectContaining({ method: 'PUT' }));
     const putCalls = fetchFn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
     expect(putCalls).toHaveLength(1);
+  });
+
+  it.each([
+    [401, 'Unauthorized'],
+    [403, 'Forbidden'],
+    [404, 'Not Found'],
+    [429, 'Too Many Requests'],
+    [503, 'Service Unavailable'],
+  ])('fails when the source root cannot be listed (%i), instead of copying an empty folder', async (status, statusText) => {
+    const fetchFn = vi.fn<FetchFn>(async (_input, init) => {
+      if (init?.method === 'PUT') return new Response('', { status: 201 });
+      return new Response('', { status, statusText });
+    });
+
+    await expect(copyContainerTree(sourceRoot, targetRoot, fetchFn)).rejects.toThrow(
+      `Failed to list ${sourceRoot}: ${status} ${statusText}`,
+    );
+  });
+
+  it('fails when a nested container cannot be listed, instead of copying it as an empty folder', async () => {
+    const sub = `${sourceRoot}sub/`;
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'PUT') return new Response('', { status: 201 });
+      if (url === sourceRoot) return new Response(turtleWithChildren(sourceRoot, [sub]), { status: 200 });
+      if (url === sub) return new Response('', { status: 503, statusText: 'Service Unavailable' });
+      return new Response('leaf-body', { status: 200 });
+    });
+
+    await expect(copyContainerTree(sourceRoot, targetRoot, fetchFn)).rejects.toThrow(`Failed to list ${sub}: 503`);
+  });
+
+  it('fails when a listing is not valid Turtle', async () => {
+    const fetchFn = vi.fn<FetchFn>(async (_input, init) => {
+      if (init?.method === 'PUT') return new Response('', { status: 201 });
+      return new Response('<html>Bad gateway</html>', { status: 200 });
+    });
+
+    await expect(copyContainerTree(sourceRoot, targetRoot, fetchFn)).rejects.toThrow('not valid Turtle');
   });
 
   it('propagates a failure copying a leaf', async () => {

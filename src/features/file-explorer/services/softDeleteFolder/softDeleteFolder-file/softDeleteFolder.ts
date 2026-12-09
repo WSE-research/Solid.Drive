@@ -7,6 +7,9 @@
  *
  * If preparation fails, the partial trash copy is rolled back and the
  * original folder remains untouched.
+ *
+ * A folder the Pod or the app needs (see `deleteProtection`) is refused
+ * before anything is read or written.
  */
 
 import { FOLDER_CLASS_URI, appendFolderToCatalog, parseCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
@@ -28,6 +31,7 @@ import { checkHasPermission } from "@/infrastructure/wac/wacAllow";
 import { TRASH_RETENTION_DAYS } from "@/config";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
+import { DELETE_PROTECTION_REASONS, findDeleteProtection } from "@/features/file-explorer/services/deleteProtection";
 import type { FetchFn } from "@/types/solid";
 
 /**
@@ -52,6 +56,11 @@ export interface SoftDeleteFolderArgs {
   now?: Date;
   // Injectable trash item ID for deterministic tests. Defaults to `crypto.randomUUID()`.
   uniqueSuffix?: string;
+  /**
+   * Name for the Recycle Bin when the folder has no catalog row of its
+   * own. Without it the last segment of the folder's URI is shown.
+   */
+  title?: string;
 }
 
 /**
@@ -98,6 +107,11 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   const retentionDays = args.retentionDays ?? TRASH_RETENTION_DAYS;
   const trashItemId = args.uniqueSuffix ?? crypto.randomUUID();
 
+  // Refused before any request: the storage root, the Recycle Bin, and the
+  // containers of the WebID document, the catalog, and the app's own data.
+  const protection = findDeleteProtection(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
+  if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
+
   const parentContainerUri = parentContainerUriOf(containerUri);
   if (!(await checkHasPermission(containerUri, parentContainerUri, fetch))) {
     return { ok: false, reason: "Missing permission to delete this folder" };
@@ -108,7 +122,7 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   const subtreeEntries = collectSubtreeCatalogEntries(parseCatalog(catalogText, catalogUri), containerUri);
   const rootEntry = subtreeEntries.find((entry) => entry.uri === containerUri);
 
-  const title = rootEntry?.title || resourceFileName(containerUri.replace(/\/$/, ""));
+  const title = rootEntry?.title || args.title || resourceFileName(containerUri.replace(/\/$/, ""));
   const modified = rootEntry?.modified || now.toISOString();
   const originalParentUri = rootEntry?.parentUri ?? parentContainerUri;
 
