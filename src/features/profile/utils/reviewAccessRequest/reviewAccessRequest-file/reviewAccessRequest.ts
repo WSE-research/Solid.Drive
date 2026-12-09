@@ -37,18 +37,34 @@ const isFileRow = (entry: CatalogEntry): boolean =>
   !isFolderEntry(entry) && !entry.uri.endsWith("/");
 
 /**
+ * `value` as a parsed URL, or null when it is none. An IRI that Turtle
+ * accepts need not be a URL (`https://x:99999/`, `https://%zz/`), and a
+ * request is somebody else's document, so no parse of its values may throw.
+ *
+ * @internal
+ */
+function parseUrl(value: string): URL | null {
+  try {
+    return new URL(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * True when `containerUri` is a container strictly below `storageRoot`.
  * Compares the parsed URL, so `..` segments cannot leave the storage, and
  * refuses a query or a fragment, which the server would not see as part
- * of the resource.
+ * of the resource. A value that does not parse as a URL is below nothing.
  *
  * @internal
  */
 function isBelowStorageRoot(containerUri: string, storageRoot: string): boolean {
   if (!isSafeIri(containerUri) || !isSafeIri(storageRoot) || /[?#]/.test(containerUri)) return false;
   if (!containerUri.endsWith("/")) return false;
-  const container = new URL(containerUri).href;
-  const root = new URL(storageRoot).href;
+  const container = parseUrl(containerUri)?.href;
+  const root = parseUrl(storageRoot)?.href;
+  if (container === undefined || root === undefined) return false;
   return root.endsWith("/") && container.length > root.length && container.startsWith(root);
 }
 

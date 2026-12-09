@@ -16,6 +16,8 @@ A request is somebody else's document and can name any resource or class. Before
 
 The same check runs whenever requests are listed, against the catalog as last read. A request that fails it is returned with `invalidReason` set, so the UI can say why it cannot be approved and offer Deny only. While the catalog has not been read, a request is returned unmarked; `approve` checks it in any case.
 
+The check runs while the request list renders, so no value of a request may make it fail. Should the review throw all the same, the request counts as one that does not name a single file (`invalidReason` `target`): it is shown as not approvable, `approve` writes nothing for it, and the rest of the app stays up.
+
 == Returns
 
 `requests`:: Current list of access requests; one that cannot be approved carries `invalidReason`

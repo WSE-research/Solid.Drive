@@ -70,6 +70,10 @@ describe("reviewAccessRequest", () => {
       ["an address with a query", `${ROOT}photos/holiday.png/?x=/`],
       ["an address that is not http(s)", "urn:example:photos/holiday.png/"],
       ["an empty address", ""],
+      ["an IRI that is no URL: a port out of range", "https://x:99999/"],
+      ["an IRI that is no URL: a port that is not a number", "https://a:b/"],
+      ["an IRI that is no URL: no host", "https://:80/"],
+      ["an IRI that is no URL: a host that is not valid percent-encoding", "https://%zz/"],
     ])("refuses %s", (_label, accessTo) => {
       expect(reviewAccessRequest(fileRequest(accessTo), catalog, ROOT)).toEqual({
         approvable: false,
@@ -96,6 +100,16 @@ describe("reviewAccessRequest", () => {
       const entries = [row(`${escaped}index.ttl`, DOCUMENT_CLASS)];
 
       expect(reviewAccessRequest(fileRequest(escaped), entries, `${ROOT}alice/`).approvable).toBe(false);
+    });
+
+    it("refuses every target when the storage root is not a URL", () => {
+      const brokenRoot = "https://owner.example:99999/";
+      const entries = [row(`${brokenRoot}photos/holiday.png/index.ttl`, IMAGE_CLASS)];
+
+      expect(reviewAccessRequest(fileRequest(`${brokenRoot}photos/holiday.png/`), entries, brokenRoot)).toEqual({
+        approvable: false,
+        reason: "target",
+      });
     });
 
     it("refuses every target while the storage root is unknown", () => {

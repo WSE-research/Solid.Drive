@@ -13,6 +13,8 @@ Catalog request:: Opens no file.
 
 A file row is a row that is not a folder row and whose URI is a document (`index.ttl` or the file itself), not a container.
 
+Addresses are compared as parsed, normalised URLs. A target or storage root that Turtle accepts as an IRI but that is not a URL (`https://x:99999/`, `https://%zz/`) lies below nothing, so the request is refused with `target`; the review never throws on a value of a request.
+
 == Public surface
 
 `reviewAccessRequest(request, entries, storageRoot)`:: Returns `{ approvable: true, entries }` with the file rows the approval opens, or `{ approvable: false, reason }` with `reason` one of `requester`, `target`, `type`.

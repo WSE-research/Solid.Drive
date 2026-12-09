@@ -30,6 +30,7 @@ import {
   syncSharedCatalog,
 } from "@/features/sharing/services/sharedCatalogWriter";
 import { reviewAccessRequest } from "@/features/profile/utils/reviewAccessRequest";
+import type { AccessRequestReview } from "@/features/profile/utils/reviewAccessRequest";
 import { CONTENT_TYPES } from "@/config";
 import type { CatalogEntry, FetchFn } from "@/types";
 
@@ -145,6 +146,24 @@ async function grantFileRows(
 const needsCatalog = (request: AccessRequest): boolean => request.requestType !== "catalog";
 
 /**
+ * {@link reviewAccessRequest}, with a review that fails counted as a
+ * request that does not name one file. A request is somebody else's
+ * document: whatever its values make the review do, the request is not
+ * approved, and the list that runs the review during render stays up.
+ */
+function reviewOrRefuse(
+  request: AccessRequest,
+  entries: readonly CatalogEntry[],
+  storageRoot: string,
+): AccessRequestReview {
+  try {
+    return reviewAccessRequest(request, entries, storageRoot);
+  } catch {
+    return { approvable: false, reason: "target" };
+  }
+}
+
+/**
  * Marks a request that must not be approved. A request that needs the
  * catalog stays unmarked until the catalog has been read; `approve`
  * checks it again in any case.
@@ -156,7 +175,7 @@ function markIfInvalid(
 ): AccessRequest {
   const entries = needsCatalog(request) ? catalogEntries : [];
   if (entries === null) return request;
-  const review = reviewAccessRequest(request, entries, storageRoot);
+  const review = reviewOrRefuse(request, entries, storageRoot);
   return review.approvable ? request : { ...request, invalidReason: review.reason };
 }
 
@@ -277,7 +296,7 @@ export function useAccessRequests(
         const entries = needsCatalog(request)
           ? await readCatalogEntries(catalogUri, solidFetch)
           : [];
-        const review = reviewAccessRequest(request, entries, storageRoot);
+        const review = reviewOrRefuse(request, entries, storageRoot);
         if (!review.approvable) {
           // Publishing the catalog just read makes the list show the
           // request as invalid; it stays in the inbox and can be denied.
