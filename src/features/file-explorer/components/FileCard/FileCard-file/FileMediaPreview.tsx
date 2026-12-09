@@ -1,66 +1,50 @@
 /**
- * Picks the preview element for a file card from its MIME type: image,
- * video, audio, or an inline document frame.
+ * Renders the preview element for a file card: image, video, audio, or an
+ * inline document frame.
  *
  * @packageDocumentation
  */
 
-import type { FunctionComponent, SyntheticEvent } from "react";
-import { MIME_PREFIXES, CONTENT_TYPES } from "@/config";
+import type { FunctionComponent } from "react";
+import type { PreviewKind } from "@/features/file-explorer/services/previewSource";
 
 /**
  * Props for {@link FileMediaPreview}.
  */
 type FileMediaPreviewProps = {
-  /** Object URL (or src) of the file to preview. */
+  /** Object URL of the file, built by `createPreviewSource`. */
   previewUrl: string;
-  /** MIME type that selects which preview element is rendered. */
-  mimeType: string;
+  /** The element `previewUrl` was built for; comes from the same `createPreviewSource` call. */
+  kind: PreviewKind;
   /** Accessible label and frame title; falls back to "Preview". */
   name?: string;
 };
 
 /**
- * Paints the browser-rendered text or PDF document to match the preview
- * surface. The frame is a separate document that the app's stylesheets
- * cannot reach, so the rule is injected here rather than written in a
- * `.css` file; its colors come from the host frame's design tokens to
- * stay in sync with the layout.
- */
-const applyDarkPreviewTheme = (event: SyntheticEvent<HTMLIFrameElement>): void => {
-  const frame = event.currentTarget;
-  let frameDocument: Document | null;
-  try {
-    frameDocument = frame.contentDocument;
-  } catch {
-    return;
-  }
-  if (!frameDocument?.head) return;
-
-  const tokens = getComputedStyle(frame);
-  const background = tokens.getPropertyValue("--odl-bg-elevated").trim();
-  const color = tokens.getPropertyValue("--odl-text").trim();
-
-  const style = frameDocument.createElement("style");
-  style.textContent = `:root{color-scheme:dark}html,body{background:${background};color:${color}}`;
-  frameDocument.head.appendChild(style);
-};
-
-/**
- * Renders an appropriate preview element based on MIME type.
+ * Renders the preview element for the given kind.
  * Supports images, videos, audio, PDFs, and text files.
+ *
+ * @remarks
+ * The two frames differ on purpose:
+ *
+ * - Text is shown in a frame with an empty `sandbox`: no script, and an
+ *   origin of its own. The app does not reach into it; its colors come
+ *   from the stylesheet rules for `.file-card__preview--text`.
+ * - PDF is shown in a frame without `sandbox`, because the PDF viewer
+ *   built into Chromium does not load in a sandboxed frame at all. What
+ *   keeps that frame safe is its source: `createPreviewSource` types the
+ *   bytes of a `pdf` preview as `application/pdf` and nothing else.
  *
  * @public
  */
 export const FileMediaPreview: FunctionComponent<FileMediaPreviewProps> = ({
   previewUrl,
-  mimeType,
+  kind,
   name,
 }) => {
   const previewLabel = name ?? "Preview";
-  const isDocument = mimeType === CONTENT_TYPES.PDF || mimeType.startsWith(MIME_PREFIXES.TEXT);
 
-  if (mimeType.startsWith(MIME_PREFIXES.IMAGE))
+  if (kind === "image")
     return (
       <img
         className="file-card__preview"
@@ -70,7 +54,7 @@ export const FileMediaPreview: FunctionComponent<FileMediaPreviewProps> = ({
         loading="lazy"
       />
     );
-  if (mimeType.startsWith(MIME_PREFIXES.VIDEO))
+  if (kind === "video")
     return (
       <video
         className="file-card__preview"
@@ -79,7 +63,7 @@ export const FileMediaPreview: FunctionComponent<FileMediaPreviewProps> = ({
         preload="metadata"
       />
     );
-  if (mimeType.startsWith(MIME_PREFIXES.AUDIO))
+  if (kind === "audio")
     return (
       <audio
         className="file-card__preview--audio"
@@ -88,13 +72,21 @@ export const FileMediaPreview: FunctionComponent<FileMediaPreviewProps> = ({
         preload="metadata"
       />
     );
-  if (isDocument)
+  if (kind === "text")
+    return (
+      <iframe
+        className="file-card__preview--doc file-card__preview--text"
+        src={previewUrl}
+        title={previewLabel}
+        sandbox=""
+      />
+    );
+  if (kind === "pdf")
     return (
       <iframe
         className="file-card__preview--doc"
         src={previewUrl}
         title={previewLabel}
-        onLoad={applyDarkPreviewTheme}
       />
     );
   return null;

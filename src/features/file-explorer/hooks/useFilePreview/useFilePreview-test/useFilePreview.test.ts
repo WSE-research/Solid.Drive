@@ -22,6 +22,12 @@ vi.mock('@/infrastructure/solid/resourceGuards', () => ({
 const originalCreateObjectURL = URL.createObjectURL;
 const originalRevokeObjectURL = URL.revokeObjectURL;
 
+/** Media type of the blob the hook last handed to URL.createObjectURL. */
+const typeOfCreatedBlob = (): string => {
+  const calls = vi.mocked(URL.createObjectURL).mock.calls;
+  return (calls[calls.length - 1][0] as Blob).type;
+};
+
 describe('useFilePreview', () => {
   beforeEach(() => {
     mockResource = mockNonBinaryResource;
@@ -42,11 +48,63 @@ describe('useFilePreview', () => {
     expect(result.current.previewUrl).toBeUndefined();
   });
 
-  it('returns a blob URL when resource is binary', () => {
+  it('returns a blob URL and the element to show it in when resource is binary', () => {
     mockResource = mockBinaryResource;
-    const { result } = renderHook(() => useFilePreview('https://pod.example/file.png'));
+    const { result } = renderHook(() => useFilePreview('https://pod.example/file.png', 'image/png'));
     expect(result.current.previewUrl).toBe('blob:http://localhost/fake-id');
-    expect(URL.createObjectURL).toHaveBeenCalledWith(mockBlob);
+    expect(result.current.previewKind).toBe('image');
+    expect(typeOfCreatedBlob()).toBe('image/png');
+  });
+
+  it('reports no preview kind while there is no blob URL', () => {
+    mockResource = mockNonBinaryResource;
+    const { result } = renderHook(() => useFilePreview('https://pod.example/file.png', 'image/png'));
+    expect(result.current.previewKind).toBe('none');
+  });
+
+  it.each([
+    ['text/plain', 'text', 'text/plain;charset=utf-8'],
+    ['application/pdf', 'pdf', 'application/pdf'],
+    ['text/html', 'text', 'text/plain;charset=utf-8'],
+    [undefined, 'none', 'application/octet-stream'],
+  ] as const)(
+    'types the bytes by the declared type %j and never by the type the server sent',
+    (declared, kind, blobType) => {
+      // The server answers with HTML, whatever the catalog row says.
+      mockResource = {
+        isBinary: () => true,
+        getBlob: () => new Blob(['<script>parent.document.title="ran"</script>'], { type: 'text/html' }),
+      };
+      const { result } = renderHook(() => useFilePreview('https://pod.example/notes.txt', declared));
+      expect(result.current.previewKind).toBe(kind);
+      expect(typeOfCreatedBlob()).toBe(blobType);
+    },
+  );
+
+  it('still returns a URL for a file without a preview, typed as plain binary, for the download link', () => {
+    mockResource = mockBinaryResource;
+    const { result } = renderHook(() => useFilePreview('https://pod.example/archive.zip', 'application/zip'));
+    expect(result.current.previewUrl).toBe('blob:http://localhost/fake-id');
+    expect(result.current.previewKind).toBe('none');
+    expect(typeOfCreatedBlob()).toBe('application/octet-stream');
+  });
+
+  it('builds a new URL and revokes the old one when the declared type becomes known', () => {
+    mockResource = mockBinaryResource;
+    vi.mocked(URL.createObjectURL)
+      .mockReturnValueOnce('blob:http://localhost/first')
+      .mockReturnValueOnce('blob:http://localhost/second');
+    const { result, rerender } = renderHook(
+      ({ mediaType }: { mediaType: string | undefined }) => useFilePreview('https://pod.example/file.png', mediaType),
+      { initialProps: { mediaType: undefined as string | undefined } },
+    );
+    expect(result.current.previewKind).toBe('none');
+
+    rerender({ mediaType: 'image/png' });
+
+    expect(result.current.previewUrl).toBe('blob:http://localhost/second');
+    expect(result.current.previewKind).toBe('image');
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:http://localhost/first');
   });
 
   it('returns undefined previewUrl when binaryUri is undefined', () => {

@@ -66,6 +66,9 @@ the localStorage key and event names the helpers reach into.
 | `e2e/fixtures/assets/*.png`
 | Real PNGs uploaded as the binary content of seeded files.
 
+| `e2e/fixtures/assets/Scripted_Note.txt`
+| The source of an HTML page with a script, seeded as an HTML file to check that a preview shows markup as plain text and does not run it. It has a `.txt` name on disk because Vite scans every `.html` file in the project as an entry point of the app.
+
 2+| **Helpers**
 
 | `e2e/helpers/fixtures.ts`

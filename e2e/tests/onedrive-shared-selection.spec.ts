@@ -110,6 +110,55 @@ test("Open shows the in-app preview dialog with the file content and a close con
   await close();
 });
 
+test("Open shows a shared HTML file as plain text and does not run its script", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+
+  // Both the declared media type and the Content-Type of the file are
+  // text/html, as for any .html file a contact uploads and shares. The
+  // fixture has a .txt name on disk because Vite scans every .html file in
+  // the project as an entry point of the app.
+  const seeded = await seedFile({
+    authedFetch: peach.authedFetch,
+    pod: peach.pod,
+    fileName: `shared-${Date.now()}.html`,
+    title: "Scripted Note",
+    classUri: "http://schema.org/TextDigitalDocument",
+    mediaType: "text/html",
+    asset: "Scripted_Note.txt",
+  });
+  await grantDiscoveryAccess(peach.authedFetch, peach.pod, parni.pod.webId);
+  await shareFileWith(peach.authedFetch, peach.pod, parni.pod.webId, seeded.containerUri);
+  await addContact(parni.authedFetch, parni.pod.webId, peach.pod.webId);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await enterOneDriveLayout(page, "shared");
+
+  const fileRow = page.locator("shared-files-row").filter({ hasText: "Scripted Note" });
+  await expect(fileRow).toBeVisible({ timeout: UI_TIMEOUTS.long });
+  await fileRow.click();
+  const titleBefore = await page.title();
+  await page.locator("selection-actions").getByRole("button", { name: "Open", exact: true }).click();
+
+  // The file is shown in a frame that grants nothing: an empty sandbox
+  // attribute means no script and no access to the app.
+  const dialog = page.locator(".odl-preview-dialog");
+  const frame = dialog.locator("file-preview-body iframe.file-card__preview--text");
+  await expect(frame).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await expect(frame).toHaveAttribute("sandbox", "");
+  await expect(frame).toHaveAttribute("src", /^blob:/);
+
+  // The markup arrives as text: the tags are on screen, nothing was built
+  // from them, and the script left no mark in the frame or in the app.
+  const framed = dialog.frameLocator("iframe.file-card__preview--text");
+  await expect(framed.locator("body")).toContainText("<script>", { timeout: UI_TIMEOUTS.medium });
+  await expect(framed.locator("body")).toContainText("A note that carries a script.");
+  await expect(framed.locator("p")).toHaveCount(0);
+  await expect(framed.locator("script")).toHaveCount(0);
+  expect(await page.title()).toBe(titleBefore);
+
+  await close();
+});
+
 test("the preview dialog body shows the loading state before the binary finishes loading", async ({ browser, peach, parni }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);
 

@@ -26,6 +26,7 @@ import { SearchResults } from "@/features/file-explorer/components/SearchResults
 import { DropZone } from "@/features/file-explorer/components/DropZone";
 import { UploadTray } from "@/features/file-explorer/components/UploadTray";
 import { hasUnsupportedFolderDrop } from "@/features/file-explorer/services/dragAndDrop";
+import { createDownloadUrl } from "@/features/file-explorer/services/previewSource";
 import { DriveFileList } from "./DriveFileList";
 import type { SolidLeaf } from "@ldo/connected-solid";
 
@@ -169,7 +170,9 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
         showError(`Download failed: ${response.status} ${response.statusText}`);
         return;
       }
-      const blobUrl = URL.createObjectURL(await response.blob());
+      // Typed as plain binary, never as what the server sent, so the URL is
+      // saved and never shown as a page of the app.
+      const blobUrl = createDownloadUrl(await response.blob());
       const anchor = document.createElement("a");
       anchor.href = blobUrl;
       anchor.download = fileName;
