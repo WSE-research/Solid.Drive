@@ -12,7 +12,19 @@ const mockWebId: { current: string | undefined } = {
 const mockSolidFetch = vi.fn();
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: { webId: mockWebId.current }, fetch: mockSolidFetch }),
-  useSubject: () => null,
+}));
+
+const OWN_PROFILE_FACTS = {
+  webId: 'https://owner.example/profile/card#me',
+  documentUri: 'https://owner.example/profile/card',
+  knows: [],
+  storage: [],
+};
+const mockUseProfileFacts = vi.fn<(webId: string | undefined) => typeof OWN_PROFILE_FACTS | undefined>(
+  () => OWN_PROFILE_FACTS,
+);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 const showError = vi.fn();
@@ -25,10 +37,11 @@ vi.mock('@/features/file-explorer/services/downloadResource', () => ({
   downloadResource: (...args: unknown[]) => mockDownloadResource(...args),
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
-
+const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string>(
+  () => 'https://owner.example/my-solid-app/catalog.ttl',
+);
 vi.mock('@/infrastructure/solid/catalog', () => ({
-  resolveCatalogUri: () => 'https://owner.example/my-solid-app/catalog.ttl',
+  resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
 }));
 
 vi.mock('@/features/file-explorer/hooks/useDriveInitialization', () => ({
@@ -159,6 +172,12 @@ describe('RecentView', () => {
     mockWebId.current = 'https://owner.example/profile/card#me';
     showError.mockClear();
     mockDownloadResource.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    render(<RecentView />);
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://owner.example/profile/card#me');
+    expect(mockResolveCatalogUri).toHaveBeenCalledWith(OWN_PROFILE_FACTS, 'https://owner.example/');
   });
 
   it('shows a loading state instead of the table on the first, empty load', () => {

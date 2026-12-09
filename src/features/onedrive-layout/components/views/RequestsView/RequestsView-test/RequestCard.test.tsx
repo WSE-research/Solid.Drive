@@ -17,10 +17,9 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({ isLoading: () => false }),
-  useSubject: () => null,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
+vi.mock('@/shared/hooks/useProfileFacts', () => ({ useProfileFacts: () => undefined }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
   isLoadable: (value: unknown) =>

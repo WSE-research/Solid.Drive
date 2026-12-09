@@ -5,7 +5,10 @@ import { Header } from '../Header-file/Header';
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: vi.fn(),
   useResource: vi.fn(() => null),
-  useSubject: vi.fn(() => null),
+}));
+
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: vi.fn(() => undefined),
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -24,7 +27,9 @@ vi.mock('@/features/onedrive-layout/components/NotificationBell', () => ({
   NotificationBell: () => null,
 }));
 
-import { useSolidAuth, useResource, useSubject } from '@ldo/solid-react';
+import { useSolidAuth, useResource } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
+import type { ProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { isLoadable } from '@/infrastructure/solid/resourceGuards';
 import { EXTERNAL_LINKS, SOLID_PROVIDERS } from '@/config';
 
@@ -73,7 +78,15 @@ beforeEach(() => {
   vi.stubGlobal('fetch', fetchMock);
   vi.mocked(isLoadable).mockReturnValue(false);
   vi.mocked(useResource).mockReturnValue(null);
-  vi.mocked(useSubject).mockReturnValue(undefined);
+  vi.mocked(useProfileFacts).mockReturnValue(undefined);
+});
+
+const profileFacts = (overrides: Partial<ProfileFacts>): ProfileFacts => ({
+  webId: 'https://user.solidcommunity.net/profile/card#me',
+  documentUri: 'https://user.solidcommunity.net/profile/card',
+  knows: [],
+  storage: [],
+  ...overrides,
 });
 
 afterEach(() => {
@@ -279,14 +292,25 @@ describe('Header — logged in', () => {
     expect(screen.getByText('user')).toBeInTheDocument();
   });
 
+  it("takes the display name from the signed-in user's own profile facts", () => {
+    render(<Header />);
+    expect(useProfileFacts).toHaveBeenCalledWith('https://user.solidcommunity.net/profile/card#me');
+  });
+
+  it("loads the profile under its document's address, the name its facts are read from", () => {
+    render(<Header />);
+    expect(useResource).toHaveBeenCalledWith('https://user.solidcommunity.net/profile/card', undefined);
+    expect(useResource).not.toHaveBeenCalledWith('https://user.solidcommunity.net/profile/card#me', undefined);
+  });
+
   it('displays profile.fn as display name when available', () => {
-    vi.mocked(useSubject).mockReturnValue({ fn: 'Alice Doe' });
+    vi.mocked(useProfileFacts).mockReturnValue(profileFacts({ fn: 'Alice Doe' }));
     render(<Header />);
     expect(screen.getByText('Alice Doe')).toBeInTheDocument();
   });
 
   it('displays profile.name as display name when fn is absent', () => {
-    vi.mocked(useSubject).mockReturnValue({ name: 'Bob Smith' });
+    vi.mocked(useProfileFacts).mockReturnValue(profileFacts({ name: 'Bob Smith' }));
     render(<Header />);
     expect(screen.getByText('Bob Smith')).toBeInTheDocument();
   });

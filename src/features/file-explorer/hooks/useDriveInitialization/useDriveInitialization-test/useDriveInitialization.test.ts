@@ -3,9 +3,9 @@ import React, { type ReactNode } from 'react';
 import { renderHook, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-let mockProfileValue: Record<string, unknown> | null = {
-  storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
-  knows: { toArray: () => [{ '@id': 'https://alice.example/profile/card#me' }] },
+let mockProfileValue: { storage: string[]; knows: string[] } | undefined = {
+  storage: ['https://pod.example/'],
+  knows: ['https://alice.example/profile/card#me'],
 };
 let mockWebIdResource: Record<string, unknown> = { isLoading: () => false, reload: vi.fn().mockResolvedValue(undefined) };
 const mockGetResource = vi.fn();
@@ -13,7 +13,6 @@ const mockGetResource = vi.fn();
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: { webId: 'https://pod.example/profile/card#me' } }),
   useLdo: () => ({ getResource: mockGetResource }),
-  useSubject: () => mockProfileValue,
   useResource: () => mockWebIdResource,
 }));
 
@@ -21,8 +20,8 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => key],
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: 'SolidProfileShapeType',
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: () => mockProfileValue,
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -38,7 +37,8 @@ vi.mock('@/infrastructure/solid/storageDiscovery', () => ({
   discoverStorageRoot: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('@/config', () => ({
+vi.mock('@/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config')>()),
   STORAGE_RETRY_DELAY_MS: 10000,
 }));
 
@@ -59,8 +59,8 @@ describe('useDriveInitialization', () => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     mockProfileValue = {
-      storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
-      knows: { toArray: () => [{ '@id': 'https://alice.example/profile/card#me' }] },
+      storage: ['https://pod.example/'],
+      knows: ['https://alice.example/profile/card#me'],
     };
     mockWebIdResource = { isLoading: () => false, reload: vi.fn().mockResolvedValue(undefined) };
     mockGetResource.mockReturnValue({});
@@ -110,8 +110,8 @@ describe('useDriveInitialization', () => {
 
   it('sets noStorageDetected when profile has no storage and resource done loading', async () => {
     mockProfileValue = {
-      storage: { toArray: () => [] },
-      knows: { toArray: () => [] },
+      storage: [],
+      knows: [],
     };
     mockWebIdResource = { isLoading: () => false, reload: vi.fn().mockResolvedValue(undefined) };
     const { result } = renderHook(() => useDriveInitialization(), { wrapper: testWrapper() });
@@ -123,8 +123,8 @@ describe('useDriveInitialization', () => {
 
   it('does not set noStorageDetected when resource is still loading', () => {
     mockProfileValue = {
-      storage: { toArray: () => [] },
-      knows: { toArray: () => [] },
+      storage: [],
+      knows: [],
     };
     mockWebIdResource = { isLoading: () => true, reload: vi.fn().mockResolvedValue(undefined) };
     const { result } = renderHook(() => useDriveInitialization(), { wrapper: testWrapper() });
@@ -133,8 +133,8 @@ describe('useDriveInitialization', () => {
 
   it('retry timer calls handleRetryStorage after delay', async () => {
     mockProfileValue = {
-      storage: { toArray: () => [] },
-      knows: { toArray: () => [] },
+      storage: [],
+      knows: [],
     };
     mockWebIdResource = { isLoading: () => false, reload: vi.fn().mockResolvedValue(undefined) };
     const { result } = renderHook(() => useDriveInitialization(500), {
@@ -272,7 +272,7 @@ describe('useDriveInitialization', () => {
   });
 
   it('handleNavigate and handleBreadcrumbClick early-return when storageRootUri is undefined', () => {
-    mockProfileValue = null;
+    mockProfileValue = undefined;
     const { result } = renderHook(() => useDriveInitialization(), { wrapper: testWrapper() });
     expect(result.current.storageRootUri).toBeUndefined();
     act(() => {

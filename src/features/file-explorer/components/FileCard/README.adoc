@@ -1,7 +1,7 @@
 = FileCard
 
 Displays a single uploaded file and its metadata.
-Reads `index.ttl` from the file's container via LDO, resolves the binary resource, and renders a preview depending on MIME type.
+Loads `index.ttl` from the file's container via LDO and reads it with link:../../hooks/useFileMetadata/[useFileMetadata] (the file's own document only, so no other loaded document can relabel a card), resolves the binary resource, and renders a preview depending on MIME type.
 Also resolves the publisher's WebID to a display name.
 
 == Actions
@@ -56,3 +56,6 @@ link:../[file-explorer/components]
 * link:../../../../shared/contexts/NotificationContext/[NotificationContext]
 * link:../../../../shared/utils/[utils]
 * link:../../../../shared/utils/formatBytes/[formatBytes]
+* link:../../../../shared/hooks/useProfileFacts/[useProfileFacts]
+* link:../../hooks/useFileMetadata/[useFileMetadata]
+* link:../../../../infrastructure/solid/profileFacts/[profileFacts]

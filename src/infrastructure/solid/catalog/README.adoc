@@ -16,7 +16,7 @@ Every entry also carries a unique tag, minted automatically unless a caller supp
 |===
 | Name | Description
 
-| `resolveCatalogUri(profile, storageRoot)` | Returns `profile.catalog["@id"]` or falls back to `{storageRoot}catalog.ttl`
+| `resolveCatalogUri(profile, storageRoot)` | Returns the catalog the user's own profile document links (`profile.catalog`, from link:../profileFacts/[profileFacts]) when it lies inside `storageRoot`, otherwise `{storageRoot}catalog.ttl`
 | `appendToCatalog(params)` | Adds a file's dataset and distribution entry. Types it as `dcat:Dataset` and `sd:File`, writes `sd:hasParent` when `parentUri` is set, and assigns `sd:tag`. Returns `{ suppressed }`, true when a given `tag` was already tombstoned and nothing was written
 | `appendFolderToCatalog(params)` | Adds a folder's dataset entry (no distribution). Types it as `dcat:Dataset` and `sd:Folder`, writes `sd:hasParent` when `parentUri` is set (omitted for a folder with nothing above it, e.g. a trash item), and assigns `sd:tag`. Same `{ suppressed }` result as `appendToCatalog`
 | `ensureCatalogRootEntry(params)` | Registers the pod's storage root as its own parentless entry, the terminator every folder path walk reaches. Safe to call repeatedly; duplicate triples are no-ops
@@ -27,7 +27,7 @@ Every entry also carries a unique tag, minted automatically unless a caller supp
 | `removeFromCatalog(...)` | Removes a dataset entry and tombstones its `sd:tag`, if it had one; no-ops if the catalog isn't reachable (`HEAD` check first)
 | `parseCatalog(turtleText, baseUri?)` | Parses Turtle into `CatalogEntry[]`, including each entry's `parentUri` from `sd:hasParent`. Malformed Turtle comes back as `[]`, the same as a genuinely empty catalog
 | `parseCatalogRecovering(turtleText, baseUri)` | Same as `parseCatalog`, but salvages what it can from malformed Turtle and returns the parse error alongside the recovered entries, instead of discarding it. `useCatalog` uses this so a corrupt catalog still shows what could be read
-| `linkCatalogToProfile(catalogUri, webId, fetch)` | Adds a `dcat:catalog` triple to the user's profile document via SPARQL PATCH
+| `linkCatalogToProfile(catalogUri, webId, fetch)` | Adds `<WebID> dcat:catalog <catalog>` to the user's profile document via SPARQL PATCH, the statement `resolveCatalogUri` reads back. Earlier versions wrote the link about the profile document (`<card> dcat:catalog`) instead; that statement is not read and is left in place
 | `resourceFileName(uri)` | Decodes a URI's resource filename, falling back to the raw tail on malformed percent-escapes
 | `buildEmptyCatalogTurtle(catalogUri)` | Turtle template for a new, empty catalog with an explicit `@base`. Used directly by `useAccessRequests`, independent of `appendToCatalog`'s own 404 handling
 |===
@@ -53,4 +53,6 @@ link:../[infrastructure/solid]
 .Uses
 * link:../catalogTombstones/[catalogTombstones]
 * link:../entryTag/[entryTag]
+* link:../profileFacts/[profileFacts]
+* link:../storageScope/[storageScope]
 * link:../../../config/[config]

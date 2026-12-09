@@ -8,11 +8,10 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(_key: string, fallback?: string) => fallback ?? _key],
 }));
 
-vi.mock('@ldo/solid-react', () => ({
-  useSubject: vi.fn(() => null),
+const mockUseProfileFacts = vi.fn<(webId: string) => { name?: string } | undefined>(() => undefined);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string) => mockUseProfileFacts(webId),
 }));
-
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
 
 const mockSharedCatalog = vi.fn<
   (contactWebId: string, viewerWebId: string) => {
@@ -145,6 +144,21 @@ describe('SharedFilesTable:row rendering', () => {
       catalogAccessible: true,
       isProfileLoading: false,
     });
+  });
+
+  it("names the sharer from that contact's own profile facts", () => {
+    render(
+      <SharedFilesTable
+        contacts={['https://alice.example/profile/card#me']}
+        viewerWebId="https://owner.example/profile/card#me"
+        filters={passingFilters()}
+        chips={NO_CHIPS}
+        onObserve={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://alice.example/profile/card#me');
+    expect(mockUseProfileFacts).not.toHaveBeenCalledWith('https://owner.example/profile/card#me');
   });
 
   it('renders one row per shared entry (title + sharer)', () => {

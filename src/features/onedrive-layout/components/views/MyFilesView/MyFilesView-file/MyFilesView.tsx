@@ -23,8 +23,8 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigationHistory } from '@/features/onedrive-layout/hooks/useNavigationHistory';
-import { useResource, useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { useCatalogBreadcrumbs } from '@/features/file-explorer/hooks/useCatalogBreadcrumbs';
 import { useCatalogVersion } from '@/shared/hooks/useCatalogVersion';
@@ -83,7 +83,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
 
   const {
     storageRootUri,

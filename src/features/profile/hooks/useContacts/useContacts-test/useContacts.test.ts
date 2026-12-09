@@ -3,21 +3,28 @@ import { renderHook, act } from '@testing-library/react';
 
 const mockFetch = vi.fn();
 let mockWebIdResource: Record<string, unknown> = { isLoading: () => false, reload: vi.fn() };
-const mockProfile: Record<string, unknown> = {
-  knows: { toArray: () => [{ '@id': 'https://alice.example/profile/card#me' }] },
+const mockProfile: { knows: string[] } = {
+  knows: ['https://alice.example/profile/card#me'],
 };
+const mockUseProfileFacts = vi.fn((webId: string) => {
+  void webId;
+  return mockProfileOverride !== undefined ? mockProfileOverride ?? undefined : mockProfile;
+});
+const mockUseResource = vi.fn();
 const mockAddProfileContact = vi.fn();
 const mockRemoveProfileContact = vi.fn();
-let mockProfileOverride: Record<string, unknown> | null | undefined = undefined;
+let mockProfileOverride: { knows: string[] } | null | undefined = undefined;
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ fetch: mockFetch }),
-  useResource: () => mockWebIdResource,
-  useSubject: () => mockProfileOverride !== undefined ? mockProfileOverride : mockProfile,
+  useResource: (uri: string | undefined, options?: { subscribe?: boolean }) => {
+    mockUseResource(uri, options);
+    return mockWebIdResource;
+  },
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: 'SolidProfileShapeType',
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string) => mockUseProfileFacts(webId),
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -45,6 +52,24 @@ describe('useContacts', () => {
   it('returns an array of contact WebIDs extracted from the user profile', () => {
     const { result } = renderHook(() => useContacts(ownerWebId));
     expect(result.current.contacts).toEqual(['https://alice.example/profile/card#me']);
+  });
+
+  it("reads the contacts from the owner's own profile facts", () => {
+    renderHook(() => useContacts(ownerWebId));
+    expect(mockUseProfileFacts).toHaveBeenCalledWith(ownerWebId);
+  });
+
+  it("loads the profile under its document's address and keeps it subscribed", () => {
+    renderHook(() => useContacts(ownerWebId));
+    expect(mockUseResource).toHaveBeenCalledWith('https://pod.example/profile/card', { subscribe: true });
+    expect(mockUseResource).not.toHaveBeenCalledWith(ownerWebId, expect.anything());
+  });
+
+  it('follows the profile when its contacts change', () => {
+    const { result, rerender } = renderHook(() => useContacts(ownerWebId));
+    mockProfileOverride = { knows: ['https://carol.example/profile/card#me'] };
+    rerender();
+    expect(result.current.contacts).toEqual(['https://carol.example/profile/card#me']);
   });
 
   it('isAdding is initially false before any addContact call', () => {
@@ -119,14 +144,28 @@ describe('useContacts', () => {
     expect(mockWebIdResource.reload).toHaveBeenCalled();
   });
 
+  it('adds and removes a contact without a reload when the profile resource cannot be reloaded', async () => {
+    mockWebIdResource = { isLoading: () => false };
+    const { result } = renderHook(() => useContacts(ownerWebId));
+
+    await act(async () => {
+      await result.current.addContact('https://bob.example/profile/card#me');
+    });
+    await act(async () => {
+      await result.current.removeContact('https://alice.example/profile/card#me');
+    });
+
+    expect(result.current.contacts).toEqual(['https://bob.example/profile/card#me']);
+  });
+
   it('returns empty contacts when profile is null', () => {
     mockProfileOverride = null;
     const { result } = renderHook(() => useContacts(ownerWebId));
     expect(result.current.contacts).toEqual([]);
   });
 
-  it('returns empty contacts when profile.knows is undefined', () => {
-    mockProfileOverride = { knows: undefined };
+  it('returns empty contacts when the profile lists no contacts', () => {
+    mockProfileOverride = { knows: [] };
     const { result } = renderHook(() => useContacts(ownerWebId));
     expect(result.current.contacts).toEqual([]);
   });

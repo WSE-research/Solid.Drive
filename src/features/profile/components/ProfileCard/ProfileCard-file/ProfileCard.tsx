@@ -6,9 +6,9 @@
 
 import { useState, useRef } from "react";
 import type { FunctionComponent } from "react";
-import { useSubject, useSolidAuth } from "@ldo/solid-react";
+import { useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { useProfile } from "@/features/profile/hooks/useProfile";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { getInitial } from "@/shared/utils";
@@ -59,7 +59,7 @@ const ProfileInput: FunctionComponent<ProfileInputProps> = ({
 export const ProfileCard: FunctionComponent = () => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
   const { showError, showSuccess } = useNotifications();
   const [editing, setEditing] = useState(false);
   
@@ -78,7 +78,7 @@ export const ProfileCard: FunctionComponent = () => {
   const [saving, setSaving] = useState(false);
   const originalRef = useRef({ name: "", imgUrl: "" });
 
-  const avatarUrl = editing ? (imgUrl || profile?.img?.["@id"]) : profile?.img?.["@id"];
+  const avatarUrl = editing ? (imgUrl || profile?.img) : profile?.img;
   const currentDisplayName = editing ? name : displayName;
   const initial = getInitial(currentDisplayName);
   const nameDisplay = isLoading

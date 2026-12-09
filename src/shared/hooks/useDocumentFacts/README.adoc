@@ -1,0 +1,22 @@
+= useDocumentFacts
+
+Keeps a component up to date with what a resource's own document says about that resource in the LDO dataset. The shared machinery of link:../useProfileFacts/[useProfileFacts] and `useFileMetadata`; use those two in components, and this one to add a reader for another kind of resource.
+
+== Parameters
+
+`resourceUri`:: The resource to read about; nothing is read while it is missing
+`read`:: `(dataset, resourceUri) => Facts | undefined`. Must be built on link:../../../infrastructure/solid/ownStatements/[ownStatementsOf], return plain JSON data, and have a stable identity (a module-level function)
+
+== Returns
+
+What `read` returns, or `undefined`. The object keeps its identity until a fact changes, also across a reload that removes and re-adds the same statements, so it can be used as a dependency of `useMemo` and `useEffect`.
+
+The hook listens only to the graphs that can hold the resource's own document, so a change in any other document causes neither a read nor a render. All readers of one document share one dataset listener.
+
+== Navigation
+
+.Parent
+link:../[shared/hooks]
+
+.Uses
+* link:../../../infrastructure/solid/ownStatements/[ownStatements]

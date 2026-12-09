@@ -1,45 +1,55 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { renderHook } from '@testing-library/react';
 import { Store, DataFactory } from 'n3';
 import { RDF_NAMESPACES } from '@/config';
-import { readModifiedFromDataset } from '../useResourceModified-file/useResourceModified';
 
 const { namedNode, literal, quad } = DataFactory;
 
 const FOLDER_URI = 'https://pod.example/app/photos/';
+const OTHER_DOC = 'https://other.example/profile';
+const MODIFIED = namedNode(`${RDF_NAMESPACES.DCTERMS}modified`);
 
-function storeWith(predicate: string, value: string): Store {
-  const store = new Store();
-  store.addQuad(quad(namedNode(FOLDER_URI), namedNode(predicate), literal(value)));
-  return store;
-}
+let store: Store;
+const mockUseResource = vi.fn();
 
-describe('readModifiedFromDataset', () => {
-  it('reads dcterms:modified as an ISO timestamp', () => {
-    const store = storeWith(`${RDF_NAMESPACES.DCTERMS}modified`, '2026-05-01T12:00:00Z');
-    expect(readModifiedFromDataset(store, FOLDER_URI)).toBe('2026-05-01T12:00:00Z');
+vi.mock('@ldo/solid-react', () => ({
+  useResource: (uri: string | undefined) => mockUseResource(uri),
+  useLdo: () => ({ dataset: store }),
+}));
+
+import { useResourceModified } from '../useResourceModified-file/useResourceModified';
+
+describe('useResourceModified', () => {
+  beforeEach(() => {
+    store = new Store();
+    mockUseResource.mockReset();
   });
 
-  it('falls back to POSIX mtime (unix seconds) converted to ISO', () => {
-    const store = storeWith(`${RDF_NAMESPACES.POSIX}mtime`, '1700000000');
-    expect(readModifiedFromDataset(store, FOLDER_URI)).toBe(
-      new Date(1700000000 * 1000).toISOString(),
-    );
+  it('loads the resource and returns the date its own document states', () => {
+    store.addQuad(quad(namedNode(FOLDER_URI), MODIFIED, literal('2026-05-01T12:00:00Z'), namedNode(FOLDER_URI)));
+
+    const { result } = renderHook(() => useResourceModified(FOLDER_URI));
+
+    expect(mockUseResource).toHaveBeenCalledWith(FOLDER_URI);
+    expect(result.current).toBe('2026-05-01T12:00:00Z');
   });
 
-  it('prefers dcterms:modified over mtime when both are present', () => {
-    const store = storeWith(`${RDF_NAMESPACES.DCTERMS}modified`, '2026-05-01T12:00:00Z');
-    store.addQuad(
-      quad(namedNode(FOLDER_URI), namedNode(`${RDF_NAMESPACES.POSIX}mtime`), literal('1700000000')),
-    );
-    expect(readModifiedFromDataset(store, FOLDER_URI)).toBe('2026-05-01T12:00:00Z');
+  it('returns undefined while the resource has not been loaded', () => {
+    const { result } = renderHook(() => useResourceModified(FOLDER_URI));
+    expect(result.current).toBeUndefined();
   });
 
-  it('returns undefined when the resource has no modified metadata', () => {
-    expect(readModifiedFromDataset(new Store(), FOLDER_URI)).toBeUndefined();
+  it('does not use a date another loaded document states for the resource', () => {
+    store.addQuad(quad(namedNode(FOLDER_URI), MODIFIED, literal('1999-01-01T00:00:00Z'), namedNode(OTHER_DOC)));
+
+    const { result } = renderHook(() => useResourceModified(FOLDER_URI));
+
+    expect(result.current).toBeUndefined();
   });
 
-  it('returns undefined when mtime is not a number', () => {
-    const store = storeWith(`${RDF_NAMESPACES.POSIX}mtime`, 'not-a-number');
-    expect(readModifiedFromDataset(store, FOLDER_URI)).toBeUndefined();
+  it('returns undefined and loads nothing without a resource URI', () => {
+    const { result } = renderHook(() => useResourceModified(undefined));
+    expect(mockUseResource).toHaveBeenCalledWith(undefined);
+    expect(result.current).toBeUndefined();
   });
 });

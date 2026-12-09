@@ -8,8 +8,7 @@
 
 import { useEffect, type FunctionComponent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useSharedCatalog } from '@/features/file-explorer/hooks/useSharedCatalog';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
 import { useContactProfile } from '@/shared/hooks/useContactProfile';
@@ -127,7 +126,7 @@ const ContactSharedRows: FunctionComponent<{
   onSelect,
 }) => {
   const isWithYou = direction === 'with-you';
-  const profile = useSubject(SolidProfileShapeType, contactWebId);
+  const profile = useProfileFacts(contactWebId);
   const { displayName } = useContactProfile(contactWebId);
   const { sharedEntries, grantedEntries, catalogAccessible } = useSharedCatalog(
     isWithYou ? contactWebId : viewerWebId,
@@ -158,7 +157,7 @@ const ContactSharedRows: FunctionComponent<{
   if (!catalogAccessible) return null;
   if (!filters.matchesContact(displayName, contactWebId)) return null;
 
-  const personName = getProfileDisplayName(profile ?? undefined, contactWebId);
+  const personName = getProfileDisplayName(profile, contactWebId);
 
   return (
     <>
