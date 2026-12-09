@@ -63,8 +63,11 @@ let pod: ReturnType<typeof makePod>;
 
 vi.mock("@ldo/solid-react", () => ({
   useSolidAuth: () => ({ fetch: pod.fetch }),
-  useResource: () => undefined,
-  useSubject: () => undefined,
+}));
+
+// The sender's profile is not what this test is about; its card shows a name.
+vi.mock("@/features/profile/hooks/useRequesterProfile", () => ({
+  useRequesterProfile: () => ({ profile: undefined, profileLoading: false, displayName: "Requester", avatarUrl: undefined }),
 }));
 
 // No notification channel in this test; the provider loads the inbox once.
