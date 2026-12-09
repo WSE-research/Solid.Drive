@@ -209,6 +209,13 @@
     "requestsAccess": "möchte Zugriff auf Ihren Katalog",
     "requestsFileAccess": "möchte Zugriff auf {{resource}}",
     "requestsTypeAccess": "möchte Zugriff auf alle {{type}}-Dateien",
+    "requestTarget": "Ziel: {{target}}",
+    "invalidRequest": "Diese Anfrage kann nicht genehmigt werden.",
+    "invalidRequester": "Der Absender ist nicht durch eine gültige WebID ausgewiesen.",
+    "invalidTarget": "Sie benennt keine einzelne Datei in Ihrem Speicher.",
+    "invalidType": "Sie benennt keinen Dateityp.",
+    "invalidCatalog": "Der Katalog Ihrer Dateien liegt nicht in Ihrem eigenen Speicher.",
+    "unreadableRequest": "Diese Anfrage konnte nicht angezeigt werden.",
     "approve": "Genehmigen",
     "deny": "Ablehnen",
     "refresh": "Aktualisieren"
@@ -254,6 +261,9 @@
   },
   "requestNotifications": {
     "toast": "{{name}} {{description}}"
+  },
+  "errorBoundary": {
+    "message": "Etwas ist schiefgelaufen. Laden Sie die Seite neu, um es erneut zu versuchen."
   },
   "authCallback": {
     "title": "Anmeldung läuft…",

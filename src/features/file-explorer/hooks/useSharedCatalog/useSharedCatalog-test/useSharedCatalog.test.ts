@@ -25,8 +25,12 @@ vi.mock('@/shared/hooks/useProfileFacts', () => ({
 }));
 
 const mockParseCatalog = vi.fn();
+const FOLDER_CLASS = 'https://purl.org/solid-drive/catalog#Folder';
+const LEGACY_FOLDER_CLASS = 'http://www.w3.org/ns/ldp#Container';
 vi.mock('@/infrastructure/solid/catalog', () => ({
   parseCatalog: (...args: unknown[]) => mockParseCatalog(...args),
+  isFolderEntry: (entry: { conformsTo: string }) =>
+    entry.conformsTo === FOLDER_CLASS || entry.conformsTo === LEGACY_FOLDER_CLASS,
 }));
 
 const mockHasAccess = vi.fn();
@@ -316,6 +320,31 @@ describe('useSharedCatalog', () => {
     });
     const imageBucket = result.current.typeGroups.get('http://schema.org/ImageObject');
     expect(imageBucket?.map((entry) => entry.title)).toEqual(['Locked']);
+  });
+
+  it('does not offer a contact\'s folders for request, only files', async () => {
+    const mainEntries = [
+      { uri: 'https://contact.example/', title: '', conformsTo: FOLDER_CLASS },
+      { uri: 'https://contact.example/photos/', title: 'photos', conformsTo: FOLDER_CLASS },
+      { uri: 'https://contact.example/old/', title: 'old', conformsTo: LEGACY_FOLDER_CLASS },
+      { uri: 'https://contact.example/photos/locked/index.ttl', title: 'Locked', conformsTo: 'http://schema.org/ImageObject' },
+    ];
+    mockFetch.mockImplementation((url: string) => {
+      if (url === 'https://contact.example/catalog.ttl') {
+        return Promise.resolve({ ok: true, text: () => Promise.resolve('main') });
+      }
+      return Promise.resolve({ ok: false });
+    });
+    mockParseCatalog.mockReturnValue(mainEntries);
+    mockHasAccess.mockResolvedValue(false);
+
+    const { result } = renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    await waitFor(() => expect(result.current.typeGroups.size).toBe(1));
+    expect([...result.current.typeGroups.keys()]).toEqual(['http://schema.org/ImageObject']);
+    expect(result.current.typeGroups.get('http://schema.org/ImageObject')?.map((entry) => entry.title)).toEqual(['Locked']);
   });
 
   it('returns empty when no catalogs are accessible', async () => {

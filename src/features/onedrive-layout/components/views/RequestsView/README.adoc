@@ -9,7 +9,8 @@ The list reads its data from link:../../../../profile/contexts/RequestNotificati
 == Internal pieces
 
 * `RequestsList` reads `requests, loading, error, busyMessageUri, approve, deny, selectedRequestId` from the notifications context, marks visible requests as seen on mount, and scrolls the selected request into view when the user deep-links from the bell dropdown.
-* `RequestCard` renders one card per pending request with Approve and Deny actions.
+* `RequestCard` renders one card per pending request with Approve and Deny actions. It shows the complete address or class the request asks for. A request that carries `invalidReason` shows why it cannot be approved and offers Deny only.
+* `UnreadableRequestCard` stands in for a card that failed to render. `RequestsList` wraps every card in an link:../../../../../shared/components/ErrorBoundary/[ErrorBoundary], so one such request neither hides the others nor loses its Deny action.
 
 == Navigation
 

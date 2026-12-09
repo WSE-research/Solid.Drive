@@ -11,7 +11,7 @@
 import { Parser, DataFactory } from "n3";
 import type { Quad } from "n3";
 import type { FetchFn } from "@/types";
-import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
+import { assertSafeIri, serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import { RDF_NAMESPACES, CONTENT_TYPES } from "@/config";
 import { isAbsoluteUri } from "@/shared/utils";
 
@@ -40,10 +40,13 @@ const ACL_PREFIXES = { acl: RDF_NAMESPACES.ACL };
  * @param ownerWebId - WebID of the owner
  * @param includeDefault - Whether permissions apply to children of a container
  * @returns Array of ACL quads
+ * @throws Error if the resource URI or the WebID is not a safe IRI
  *
  * @internal
  */
 function ownerQuads(authId: string, resourceUri: string, ownerWebId: string, includeDefault: boolean): Quad[] {
+  assertSafeIri(resourceUri, "ACL resource URI");
+  assertSafeIri(ownerWebId, "ACL owner WebID");
   const auth = namedNode(authId);
   const resource = namedNode(resourceUri);
   const owner = namedNode(ownerWebId);
@@ -61,15 +64,24 @@ function ownerQuads(authId: string, resourceUri: string, ownerWebId: string, inc
 /**
  * Builds ACL quads granting a single agent Read-only access.
  *
+ * @remarks
+ * An agent WebID can come from another person's document (an inbox
+ * message, an ACL another client wrote). It is checked here, where every
+ * ACL document of this module is built, so no caller can write a value
+ * that would add statements of its own to the document.
+ *
  * @param authId - Fragment identifier for the authorization
  * @param resourceUri - URI of the resource being protected
  * @param agentWebId - WebID of the agent to grant access
  * @param includeDefault - Whether read access applies to children of a container
  * @returns Array of ACL quads
+ * @throws Error if the resource URI or the WebID is not a safe IRI
  *
  * @internal
  */
 function agentReadQuads(authId: string, resourceUri: string, agentWebId: string, includeDefault: boolean): Quad[] {
+  assertSafeIri(resourceUri, "ACL resource URI");
+  assertSafeIri(agentWebId, "ACL agent WebID");
   const auth = namedNode(authId);
   const resource = namedNode(resourceUri);
   const agent = namedNode(agentWebId);

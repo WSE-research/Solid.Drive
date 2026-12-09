@@ -20,6 +20,10 @@ All ACL documents are serialized using N3 via `rdfUtils.serializeTurtle`.
 | `ensureDiscoveryAccess(catalogUri, appContainerUri, owner, contact, fetch)` | Best-effort: gives a contact read on the catalog and list-only on the app container, so they can browse the owner's full file listing
 |===
 
+== Values written into an ACL
+
+Every ACL document of this module is built from three kinds of values: the resource, the owner's WebID, and the agents' WebIDs. Each is checked with `assertSafeIri` where the document is built, so `buildAclTurtle`, `buildResourceAclTurtle`, `buildListOnlyAclTurtle` and every function on top of them throw before anything is sent when a value is not an absolute `http(s)` IRI or contains whitespace or one of `<`, `>`, `"`, `{`, `}`, `|`, `^`, the backslash and the backtick. `ensureDiscoveryAccess` stays best-effort: it writes nothing for such a value and does not throw.
+
 == See also
 
 * link:../solid/rdfUtils/[rdfUtils] provides `serializeTurtle`, which this module uses to build every ACL document body.

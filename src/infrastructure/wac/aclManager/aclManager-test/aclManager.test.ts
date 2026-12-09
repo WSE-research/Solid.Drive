@@ -431,3 +431,97 @@ describe("ensureDiscoveryAccess", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("values that reach an ACL document", () => {
+  const OWNER = "https://owner.example/profile/card#me";
+  const ROOT = "https://owner.example/";
+  const CONTAINER = "https://owner.example/my-solid-app/photo/";
+  const CONTACT = "https://contact.example/profile/card#me";
+  const INTRUDER = "https://evil.example/profile#me";
+  // A value that ends its own IRI token and goes on with statements of its own.
+  const BREAKOUT_RESOURCE =
+    `${ROOT}#> ; <${ACL_NS}agent> <${INTRUDER}> ; <${ACL_NS}accessTo> <${ROOT}> ; ` +
+    `<${ACL_NS}default> <${ROOT}> ; <urn:x:label> <https://x.example/holiday.jpg`;
+  const BREAKOUT_AGENT =
+    `${INTRUDER}> ; <${ACL_NS}mode> <${ACL_NS}Write>, <${ACL_NS}Control> ; <${ACL_NS}default> <${CONTAINER}> ; <urn:x:pad> <urn:x:pad`;
+
+  const builders = [
+    ["buildAclTurtle", buildAclTurtle],
+    ["buildResourceAclTurtle", buildResourceAclTurtle],
+    ["buildListOnlyAclTurtle", buildListOnlyAclTurtle],
+  ] as const;
+
+  it.each(builders)("%s refuses an agent that is not a plain http(s) IRI", (_name, build) => {
+    expect(() => build(CONTAINER, OWNER, [CONTACT, BREAKOUT_AGENT])).toThrow("Invalid ACL agent WebID");
+    expect(() => build(CONTAINER, OWNER, ["https://contact.example/profile card#me"])).toThrow("Invalid ACL agent WebID");
+    expect(() => build(CONTAINER, OWNER, ["urn:example:contact"])).toThrow("Invalid ACL agent WebID");
+  });
+
+  it.each(builders)("%s refuses a resource that is not a plain http(s) IRI", (_name, build) => {
+    expect(() => build(BREAKOUT_RESOURCE, OWNER, [CONTACT])).toThrow("Invalid ACL resource URI");
+    expect(() => build(BREAKOUT_RESOURCE, OWNER, [])).toThrow("Invalid ACL resource URI");
+  });
+
+  it.each(builders)("%s refuses an owner that is not a plain http(s) IRI", (_name, build) => {
+    expect(() => build(CONTAINER, `${OWNER}> <urn:x`, [CONTACT])).toThrow("Invalid ACL owner WebID");
+  });
+
+  // A server like any other: the fragment of a request URL never reaches it.
+  function makePod() {
+    const puts = new Map<string, string>();
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      url.hash = "";
+      const method = init?.method ?? "GET";
+      if (method === "PUT") {
+        puts.set(url.href, String(init?.body));
+        return new Response(null, { status: 205 });
+      }
+      if (method === "HEAD") {
+        return new Response(null, { status: 200, headers: { Link: `<${url.href}.acl>; rel="acl"` } });
+      }
+      return new Response(null, { status: 404 });
+    });
+    return { fetch: fetch as unknown as typeof globalThis.fetch, puts };
+  }
+
+  it("grantContainerReadAccess writes no ACL for a resource value that carries statements of its own", async () => {
+    const pod = makePod();
+
+    await expect(grantContainerReadAccess(BREAKOUT_RESOURCE, OWNER, CONTACT, pod.fetch)).rejects.toThrow(
+      "Invalid ACL resource URI",
+    );
+    expect(pod.puts.size).toBe(0);
+  });
+
+  it("grantContainerReadAccess writes no ACL for an agent value that carries statements of its own", async () => {
+    const pod = makePod();
+
+    await expect(grantContainerReadAccess(CONTAINER, OWNER, BREAKOUT_AGENT, pod.fetch)).rejects.toThrow(
+      "Invalid ACL agent WebID",
+    );
+    expect(pod.puts.size).toBe(0);
+  });
+
+  it("ensureDiscoveryAccess writes neither ACL for an agent value that carries statements of its own", async () => {
+    const pod = makePod();
+
+    await ensureDiscoveryAccess(`${ROOT}catalog.ttl`, `${ROOT}my-solid-app/`, OWNER, BREAKOUT_AGENT, pod.fetch);
+
+    expect(pod.puts.size).toBe(0);
+  });
+
+  it("gives a contact exactly Read on the container and nothing on any other resource", async () => {
+    const pod = makePod();
+
+    await grantContainerReadAccess(CONTAINER, OWNER, CONTACT, pod.fetch);
+
+    expect([...pod.puts.keys()]).toEqual([`${CONTAINER}.acl`]);
+    const written = pod.puts.get(`${CONTAINER}.acl`)!;
+    expect(getModesForAgent(written, CONTACT, `${CONTAINER}.acl`)).toEqual([`${ACL_NS}Read`]);
+    const targets = parseAclTurtle(written, `${CONTAINER}.acl`)
+      .filter((quad) => [`${ACL_NS}accessTo`, `${ACL_NS}default`].includes(quad.predicate.value))
+      .map((quad) => quad.object.value);
+    expect(new Set(targets)).toEqual(new Set([CONTAINER]));
+  });
+});
