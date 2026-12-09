@@ -1,8 +1,33 @@
 = containerListing
 
-Reads a Solid container's `ldp:contains` triples and returns the absolute URIs of its immediate children. A non-2xx response is treated as an empty list rather than an error, so callers can still attempt to act on a parent that may itself already be gone.
+Reads a Solid container's `ldp:contains` triples and returns the absolute URIs of its immediate children.
 
-Extracted from link:../../../features/file-explorer/services/deleteResource/[deleteResource], which needs the same listing to walk a container's descendants before deleting them, and reused unmodified by link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] to locate a file's binary when its catalog entry doesn't carry one.
+A listing that could not be read is not an empty container. `listContainerChildren` throws for every answer except 2xx and for a 2xx answer that is not valid Turtle, because its callers copy a tree and then delete the source: if a failed listing counted as "empty", a folder would be copied without its content and then deleted with it.
+
+The option `missingAsEmpty` turns a 404 or 410 into an empty list. It is for a caller to which "nothing is there" and "nothing is in it" lead to the same harmless outcome. Every other failure still throws.
+
+== Callers
+
+[cols="2,1,4", options="header"]
+|===
+| Caller | Missing container | Why
+
+| `copyContainerTree` (link:../resourceCopy/[resourceCopy])
+| throws
+| The source is deleted after the copy, so a container that cannot be listed must fail the copy.
+
+| link:../../../features/file-explorer/services/deleteResource/[deleteResource]
+| empty (`missingAsEmpty`)
+| A delete may run twice (rollback, retry, a container the server already removed). A container that is gone has nothing left to lose. Every other failed listing fails the delete before it removes anything from that container.
+
+| link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile]
+| throws
+| It lists the file container only to find the binary. The delete stops with the listing's error.
+
+| `readTrashFolderContents` (link:../catalogSnapshot/[catalogSnapshot])
+| throws
+| The Recycle bin view catches the error for the whole payload walk and shows the snapshot's rows only. Nothing is deleted from what it reads.
+|===
 
 == Navigation
 

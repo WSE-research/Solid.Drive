@@ -1,6 +1,9 @@
 /**
  * Recursively hard-deletes Solid resources. Non-empty containers are
  * cleared by deleting their descendants first, then the container itself.
+ * A container whose listing cannot be read (any answer but 2xx or "not
+ * found", or a body that is not valid Turtle) is not deleted: the
+ * operation fails before it removes anything from that container.
  * When `catalogUri` is given, every descendant container's catalog entry
  * is cleaned up too, so deleting a folder doesn't leave its contents
  * orphaned in the catalog. Catalog cleanup is best-effort because not
@@ -13,6 +16,9 @@ import { removeFromCatalog } from '@/infrastructure/solid/catalog';
 import { listContainerChildren } from '@/infrastructure/solid/containerListing';
 import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import { INDEX_FILE } from '@/config';
+import { DELETE_PROTECTION_REASONS, findDeleteProtection } from '@/features/file-explorer/services/deleteProtection';
+import type { DeleteProtectionContext } from '@/features/file-explorer/services/deleteProtection';
+import { HOLDS_MORE_THAN_ONE_FILE, holdsAtMostOneFile } from '@/features/file-explorer/services/resourceBoundaries';
 import type { FetchFn } from '@/types/solid';
 
 /**
@@ -51,6 +57,29 @@ export interface DeleteResourceArgs {
    * `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`.
    */
   abortIfListed?: string;
+  /**
+   * What is known about the Pod and the signed-in user. When given, the
+   * delete is refused, before any request, for a resource the Pod or the
+   * app needs (see `deleteProtection`): the storage root, the Recycle Bin
+   * itself, and the WebID document, the catalog, and the app container,
+   * or a container that holds one of them. Callers that delete what a
+   * user picked pass it. The trash services do not: what they delete is
+   * named by a tombstone or a trash catalog row, which is data on the
+   * Pod, and is checked against narrower rules before it gets here (see
+   * `resourceBoundaries`): a trash entry is a container directly below
+   * `trash/`, and a restore target lies below the storage root, outside
+   * the Recycle Bin, and is not protected.
+   */
+  protect?: DeleteProtectionContext;
+  /**
+   * Set when the caller means to delete one file: a container that holds
+   * the file and its `index.ttl`, or a plain file. If the container's
+   * listing shows more than that (a second file or a nested container),
+   * it is a folder that only looks like a file, for example one that
+   * another Solid app wrote. Nothing is deleted then, and the result is
+   * `{ ok: false, reason: HOLDS_MORE_THAN_ONE_FILE }`.
+   */
+  singleFileOnly?: boolean;
 }
 
 /**
@@ -108,10 +137,24 @@ async function removeDescendantCatalogEntries(
 export async function deleteResource(
   args: DeleteResourceArgs,
 ): Promise<DeleteResourceResult> {
+  if (args.protect) {
+    const protection = findDeleteProtection(args.containerUri, args.protect);
+    if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
+  }
   try {
-    const children = await listContainerChildren(args.containerUri, args.fetch);
+    // Only a container has children. A missing container (404 or 410) has
+    // none either, and deleting it again is harmless. Any other failed
+    // listing stops the delete: taking it for "empty" would drop the
+    // container's ACL below and then fail on a container that still holds
+    // everything.
+    const children = args.containerUri.endsWith('/')
+      ? await listContainerChildren(args.containerUri, args.fetch, { missingAsEmpty: true })
+      : [];
     if (args.abortIfListed && children.includes(args.abortIfListed)) {
       return { ok: false, reason: RESOURCE_RECREATED_DURING_DELETE };
+    }
+    if (args.singleFileOnly && !holdsAtMostOneFile(args.containerUri, children)) {
+      return { ok: false, reason: HOLDS_MORE_THAN_ONE_FILE };
     }
     for (const childUri of children) {
       const isContainer = childUri.endsWith('/');

@@ -132,11 +132,32 @@ describe('restoreTrashedFile', () => {
 
   it('restores the ACL from the snapshot when the tombstone says one was captured', async () => {
     await restoreTrashedFile(restoreArgs());
-    expect(mockRestoreAclFromSnapshot).toHaveBeenCalledWith(
-      `${trashItemContainerUri}acl-snapshot.ttl`,
-      originalContainerUri,
-      expect.any(Function),
-    );
+    expect(mockRestoreAclFromSnapshot).toHaveBeenCalledWith({
+      snapshotUri: `${trashItemContainerUri}acl-snapshot.ttl`,
+      originalResourceUri: originalContainerUri,
+      targetResourceUri: originalContainerUri,
+      ownerWebId,
+      fetch: expect.any(Function),
+    });
+  });
+
+  it('keepBoth: restores the ACL to the new location and names the original one, so the rule can be rewritten', async () => {
+    const fetchFn = makeFetch({ [`HEAD ${originalContainerUri}photo.jpg`]: okResponse('', 'image/jpeg') });
+    await restoreTrashedFile(restoreArgs({ fetch: fetchFn, resolution: 'keepBoth' }));
+    expect(mockRestoreAclFromSnapshot).toHaveBeenCalledWith({
+      snapshotUri: `${trashItemContainerUri}acl-snapshot.ttl`,
+      originalResourceUri: originalContainerUri,
+      targetResourceUri: 'https://pod.example/my-solid-app/photo-2024%20(restored)/',
+      ownerWebId,
+      fetch: expect.any(Function),
+    });
+  });
+
+  it('reports aclRestored: false, and still restores the file, when the saved rule was skipped', async () => {
+    mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
+    const result = await restoreTrashedFile(restoreArgs());
+    expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
+    expect(mockAppendToCatalog).toHaveBeenCalledTimes(1);
   });
 
   it('skips ACL restore and reports aclRestored: false when the tombstone says none was captured', async () => {
@@ -259,6 +280,51 @@ describe('restoreTrashedFile', () => {
     expect(result).toMatchObject({ reason: 'occupied' });
     expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
     expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['index.ttl', 401, 'Unauthorized'],
+    ['index.ttl', 403, 'Forbidden'],
+    ['index.ttl', 503, 'Service Unavailable'],
+    ['photo.jpg', 403, 'Forbidden'],
+    ['photo.jpg', 500, 'Internal Server Error'],
+  ])('fails before it writes anything when the check of %s answers %i, since only "not found" means free', async (name, status, statusText) => {
+    const fetchFn = makeFetch({ [`HEAD ${originalContainerUri}${name}`]: errorResponse(status, statusText) });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'failed',
+      detail: `Could not check whether ${originalContainerUri}${name} is free: ${status} ${statusText}`,
+    });
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+    expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    // Neither a rollback over the unchecked location nor a cleanup of the trash copy.
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it('treats a location that answers 410 Gone as free', async () => {
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}index.ttl`]: errorResponse(410, 'Gone'),
+      [`HEAD ${originalContainerUri}photo.jpg`]: errorResponse(410, 'Gone'),
+    });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+    expect(result).toMatchObject({ ok: true, restoredContainerUri: originalContainerUri });
+  });
+
+  it('keepBoth: fails before it writes anything when a candidate location cannot be checked', async () => {
+    const candidate = 'https://pod.example/my-solid-app/photo-2024%20(restored)/';
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}photo.jpg`]: okResponse('', 'image/jpeg'),
+      [`HEAD ${candidate}index.ttl`]: errorResponse(503, 'Service Unavailable'),
+    });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn, resolution: 'keepBoth' }));
+
+    expect(result).toEqual({
+      ok: false, reason: 'failed', detail: `Could not check whether ${candidate}index.ttl is free: 503 Service Unavailable`,
+    });
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
@@ -439,7 +505,12 @@ describe('restoreTrashedFile', () => {
     const occupancyChecks = fetchFn.mock.calls.filter(
       ([, init]) => (init as RequestInit | undefined)?.method === 'HEAD',
     );
-    expect(occupancyChecks).toHaveLength(2);
+    // index.ttl, the binary, and the container itself.
+    expect(occupancyChecks.map(([url]) => String(url)).sort()).toEqual([
+      originalContainerUri,
+      `${originalContainerUri}index.ttl`,
+      `${originalContainerUri}photo.jpg`,
+    ]);
     for (const [, init] of occupancyChecks) {
       expect((init as RequestInit).cache).toBe('no-store');
     }
@@ -454,29 +525,66 @@ describe('restoreTrashedFile', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
-  it('rolls back the partial restore and leaves the trash copy intact when the binary copy fails', async () => {
+  const deletesOf = (fetchFn: ReturnType<typeof makeFetch>): string[] =>
+    fetchFn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE').map(([url]) => String(url));
+
+  it('rolls back only what it wrote, and leaves the trash copy intact, when the binary copy fails', async () => {
     const fetchFn = makeFetch({ [`GET ${trashPayloadUri}`]: errorResponse(500, 'Server Error') });
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: expect.stringContaining('500') });
-    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
-    expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: originalContainerUri, fetch: fetchFn });
+    // The binary it was about to write, then the container it had created; nothing recursive.
+    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}photo.jpg`, originalContainerUri]);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
-  it('rolls back the partial restore when saving the catalog entry fails', async () => {
+  it('rolls back the binary, index.ttl, the access rule it wrote, and the container it created when saving the catalog entry fails', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
-    const fetchFn = makeFetch();
+    const aclUri = `${originalContainerUri}.acl`;
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}`]: errorResponse(404, 'Not Found'),
+    });
+    // The container answers once it has been created, and names its access rule.
+    let created = false;
+    const stateful = vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'PUT' && url === originalContainerUri) created = true;
+      if (method === 'HEAD' && url === originalContainerUri && created) {
+        return new Response('', { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } });
+      }
+      return fetchFn(input, init);
+    });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: stateful }));
+
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+    const deletes = stateful.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
+    expect(deletes).toEqual([aclUri, `${originalContainerUri}index.ttl`, `${originalContainerUri}photo.jpg`, originalContainerUri]);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it('leaves a container that existed before in place when it rolls back', async () => {
+    mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+    mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
+    // An empty container that the server left behind: free to restore into, but not this restore's to delete.
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}`]: okResponse(''),
+      [`GET ${originalContainerUri}`]: okResponse('', 'text/turtle'),
+    });
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
-    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
-    expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: originalContainerUri, fetch: fetchFn });
+    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}index.ttl`, `${originalContainerUri}photo.jpg`]);
   });
 
   it('ignores a failing rollback delete so the failure result still surfaces', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
-    mockDeleteResource.mockRejectedValueOnce(new Error('rollback network down'));
-    const result = await restoreTrashedFile(restoreArgs());
+    const base = makeFetch();
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'DELETE') throw new Error('rollback network down');
+      return base(input, init);
+    });
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
     expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
   });
 

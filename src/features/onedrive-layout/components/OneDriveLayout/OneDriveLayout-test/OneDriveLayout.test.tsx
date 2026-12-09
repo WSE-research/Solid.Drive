@@ -589,6 +589,38 @@ describe('OneDriveLayout — selection actions', () => {
   });
 });
 
+describe('OneDriveLayout — folders the Pod or the app needs', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/?view=my-files');
+  });
+
+  it.each([
+    ['the app\'s own folder', 'https://pod/my-solid-app/', 'https://owner/me'],
+    ['the folder of the WebID document', 'https://pod/profile/', 'https://pod/profile/card#me'],
+    ['the Recycle bin', 'https://pod/trash/', 'https://owner/me'],
+  ])('offers no "Move to bin" when %s is selected, but keeps it selectable for the other actions', (_label, uri, webId) => {
+    mockSelected.current = { kind: 'folder', uri, name: 'system folder' };
+    mockSession.current = { webId, isActive: true };
+    try {
+      render(<OneDriveLayout />);
+      expect(screen.queryByRole('button', { name: 'Move to bin' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    } finally {
+      mockSession.current = { webId: 'https://owner/me', isActive: true };
+    }
+  });
+
+  it.each([
+    ['a folder the user created at the storage root', 'https://pod/holidays/'],
+    ['a folder inside the app\'s own folder', 'https://pod/my-solid-app/photos/'],
+  ])('still offers "Move to bin" for %s', (_label, uri) => {
+    mockSelected.current = { kind: 'folder', uri, name: 'my folder' };
+    render(<OneDriveLayout />);
+    expect(screen.getByRole('button', { name: 'Move to bin' })).toBeInTheDocument();
+  });
+});
+
 describe('OneDriveLayout — handler outcomes', () => {
   beforeEach(() => {
     mockSelected.current = {

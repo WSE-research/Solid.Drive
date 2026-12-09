@@ -139,7 +139,7 @@ beforeEach(() => {
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-function renderCard(props: { readOnly?: boolean } = {}) {
+function renderCard(props: { readOnly?: boolean; containerUri?: string } = {}) {
   return render(
     <FileCard
       containerUri={CONTAINER_URI}
@@ -371,6 +371,22 @@ describe('FileCard — delete button', () => {
     expect(screen.getByRole('button', { name: 'fileCard.delete' })).toBeInTheDocument();
   });
 
+  it.each([
+    ['the app container', `${OWNER_STORAGE_ROOT}my-solid-app/`],
+    ['the Recycle Bin', `${OWNER_STORAGE_ROOT}trash/`],
+    ['the storage root, which holds the WebID document and the catalog', OWNER_STORAGE_ROOT],
+  ])('offers neither delete action for %s, but keeps the other actions', (_label, containerUri) => {
+    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
+      if (uri === `${containerUri}index.ttl`) return { ...baseFileMeta };
+      if (uri === OWNER_WEB_ID) return ownerProfileMock;
+      return undefined;
+    });
+    renderCard({ containerUri });
+    expect(screen.queryByRole('button', { name: 'fileCard.delete' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'fileCard.deletePermanently' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'fileCard.share' })).toBeInTheDocument();
+  });
+
   it('hides the delete button when readOnly', () => {
     renderCard({ readOnly: true });
     expect(screen.queryByRole('button', { name: 'fileCard.delete' })).not.toBeInTheDocument();
@@ -430,6 +446,8 @@ describe('FileCard — delete action', () => {
         metadataUri: METADATA_URI,
         catalogUri: CATALOG_URI,
         fetch: expect.any(Function),
+        protect: { storageRootUri: undefined, webId: OWNER_WEB_ID, catalogUri: CATALOG_URI },
+        singleFileOnly: true,
       }),
     );
     expect(softDeleteFile).not.toHaveBeenCalled();
@@ -525,6 +543,9 @@ describe('FileCard — delete permanently action', () => {
         metadataUri: METADATA_URI,
         catalogUri: CATALOG_URI,
         fetch: expect.any(Function),
+        protect: { storageRootUri: OWNER_STORAGE_ROOT, webId: OWNER_WEB_ID, catalogUri: CATALOG_URI },
+        // A card stands for one file: a folder that only looks like one is not deleted for good.
+        singleFileOnly: true,
       }),
     );
     expect(softDeleteFile).not.toHaveBeenCalled();

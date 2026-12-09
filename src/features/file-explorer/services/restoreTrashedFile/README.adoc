@@ -4,19 +4,25 @@ Reverses a soft delete: reads the tombstone, copies the payload, `index.ttl`, an
 
 == Sequence
 
-Reads the tombstone first. If it's missing, nothing is written and the result is `{ ok: false, reason: 'missing-tombstone' }`. Then checks the original location isn't already occupied, via a `HEAD` on `index.ttl` rather than the container (pods keep empty containers around, so a container `HEAD` would false-positive).
+Refuses anything that is not a trash entry (a container directly below `trash/`), then reads the tombstone. If it's missing, nothing is written and the result is `{ ok: false, reason: 'missing-tombstone' }`.
+
+The tombstone is data on the Pod that another client can write, so what it names is checked before it is used (link:../resourceBoundaries/[resourceBoundaries]). An original location outside the storage root or inside the Recycle bin, and a binary name that does not lie directly in the file's container (for example `../../profile/card`), end the restore before any request goes there. A container the Pod or the app needs (link:../deleteProtection/[deleteProtection]) is refused as the place to write to; "keep both" may still restore next to it.
+
+Then checks the original location isn't already occupied, via a `HEAD` on `index.ttl`, on the binary, and on the container. An empty container is still free, because pods keep empty containers around after a delete. A container that holds anything else is occupied: it is someone's folder, and restoring into it would mix the file with that content and could put the saved access rule onto the folder. Only "not found" (404 or 410) means free. Any other failed answer (401, 403, 5xx) leaves the state unknown, and the restore fails before it writes anything, because it would otherwise write over a file that is there and its rollback would delete it. The same holds for every candidate location of "keep both".
 
 If it's occupied and no resolution was given, nothing is written; the result names both versions being compared (whichever is currently there, and the one in the Recycle Bin) so a caller can ask the person which to keep. Given a resolution instead: moving the current one to the Recycle Bin first and then restoring into the now-free spot, or restoring alongside it under the same naming Dropbox uses for a kept duplicate: "(restored)", then "(restored 2)", "(restored 3)", and so on until a free spot turns up.
 
 Once the location is settled, it ensures the target container exists, copies the payload back under its original filename (from the tombstone) and a fresh `index.ttl`, and restores the ACL snapshot if the tombstone says one was captured. ACL restore is best-effort: a failure there still returns success, just with `aclRestored: false`.
 
+The saved rule is written unchanged when the file returns to its original location. After "keep both" the file has a new URL, so `restoreAclFromSnapshot` rewrites `acl:accessTo` and `acl:default` from the original container to the new one; written unchanged, nothing in the rule would apply to the restored copy and nobody, the owner included, could reach it. In both cases the rule is only written if it gives the signed-in user `acl:Control` over the target container. A rule that does not (for example a snapshot that another client took from the file instead of its container) is skipped: the file is restored under the access it inherits, the result carries `aclRestored: false`, and the Recycle bin tells the user that sharing was not restored.
+
 The catalog row is appended using the catalog and instance URIs stored on the tombstone, never recomputed, so it lands exactly where it was removed from. The trash copy is then removed via the same `deleteResource` used elsewhere; that's also best-effort, since a stale trash row is harmless once the restore itself has succeeded. Finally, `useCatalogVersion` and `useAclVersion` are notified for the original location.
 
-Any failure while writing to the original location rolls back what was written and returns `{ ok: false, reason: 'failed', detail }`, leaving the trash copy untouched so the user can retry. If that failure comes after a "replace" already moved the file that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the file is safe in the Recycle Bin but not where the person last saw it.
+Any failure while writing to the original location rolls back what was written and returns `{ ok: false, reason: 'failed', detail }`, leaving the trash copy untouched so the user can retry. The rollback removes exactly what this restore wrote: the access rule if it wrote one, the binary, `index.ttl`, and then the container with one non-recursive `DELETE`, and only if the restore created it. A container that existed before, and anything another client put into the container meanwhile, stays. If that failure comes after a "replace" already moved the file that was in the way, that move isn't undone; the result carries `occupantMovedToTrash: true` so a caller can say so, since the file is safe in the Recycle Bin but not where the person last saw it.
 
 == Reuse
 
-No new delete, catalog, or ACL-restore logic here: `appendToCatalog`, `deleteResource`, and `restoreAclFromSnapshot` are all reused unmodified. Replacing a conflicting file reuses `softDeleteFile` too, so it ends up in the Recycle Bin exactly the way any other delete would.
+No new delete, catalog, or ACL-restore logic here: `appendToCatalog`, `deleteResource`, and `restoreAclFromSnapshot` (link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]) are all reused. Replacing a conflicting file reuses `softDeleteFile` too, so it ends up in the Recycle Bin exactly the way any other delete would.
 
 Permanent delete from trash isn't a service of its own, on purpose: `useTrashEntries` and `TrashView` just call `deleteResource({ containerUri: trashItemContainerUri, catalogUri: trashCatalogUri, metadataUri, fetch })` directly.
 
@@ -34,5 +40,6 @@ link:../[file-explorer/services]
 * link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]
 * link:../deleteResource/[deleteResource]
 * link:../keepBothLocation/[keepBothLocation]
+* link:../resourceBoundaries/[resourceBoundaries]
 * link:../softDeleteFile/[softDeleteFile]
 * link:../../../../types/[types]

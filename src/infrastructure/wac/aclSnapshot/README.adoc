@@ -4,12 +4,24 @@ Copies a resource's ACL document verbatim to a snapshot URI (`snapshotAcl`), and
 
 Deliberately does not go through `readAclAgents` + `buildAclTurtle`: that pair filters to read-only agents by design and would silently drop `acl:Write`/`acl:Control` grants, `acl:agentClass foaf:Agent` public grants, `acl:agentGroup`, and `acl:origin`. Storing the raw bytes and restoring them to the exact same ACL URI also keeps any relative IRIs inside the document resolving the way they did before deletion.
 
-Both functions return `false` (rather than throwing) when there is simply nothing to copy: no ACL on the resource, or no snapshot at the given URI. A thrown error means something the caller asked for could not be done.
+== Restoring a rule
+
+`restoreAclFromSnapshot({ snapshotUri, originalResourceUri, targetResourceUri, ownerWebId, fetch })` writes the snapshot to the ACL of `targetResourceUri`.
+
+Same resource:: When the target is the resource the snapshot was taken from, the document is written back byte for byte.
+Another resource:: After a "keep both" restore the target has a new URL. The saved authorizations still name the original one, and under WAC a resource whose own ACL holds no authorization that applies to it is closed to everyone, the owner included. So the snapshot is parsed with the original ACL URL as base (which makes relative IRIs such as `<./>` mean the original resource), every `acl:accessTo` and `acl:default` that names the original resource is rewritten to the target, IRIs inside the original ACL document (such as `<#owner>`) are moved into the target's, and the result is written as new Turtle. All other statements are kept. The original ACL URL is derived from the target's: the part of the target's ACL URL after the target's own URL (usually `.acl`) is appended to the original URL. If the target's ACL URL does not begin with the target's URL, the rule is skipped.
+Owner keeps control:: In both cases the rule is written only if it gives the signed-in user `acl:Control` over the target itself. The check is narrow on purpose, so that a "yes" holds on every WAC server: an authorization typed `acl:Authorization` that names the target in `acl:accessTo` with exactly its IRI, lists `acl:Control`, and names the user by `acl:agent`, everyone by `acl:agentClass foaf:Agent`, or every signed-in agent by `acl:agentClass acl:AuthenticatedAgent`. Otherwise nothing is written and the target keeps the access it inherits. This catches a snapshot that names another resource, for example one that another client took from a plain file and that names the file instead of its container.
+
+Known limits: control that comes only through an `acl:agentGroup` is not recognized (the group document is not read), so such a rule is skipped; `acl:origin` restrictions are carried over but not evaluated.
+
+== Return values
+
+`snapshotAcl` returns `false` when the resource has no ACL of its own. `restoreAclFromSnapshot` returns `false` when there is no snapshot at the given URI or when the rule was skipped as described above; callers report that as "sharing was not restored". A thrown error means something the caller asked for could not be done: a failed read, a snapshot that is not valid Turtle, or a refused write.
 
 == See also
 
 * link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] snapshots the ACL as part of moving a file to trash. It's best-effort, so a snapshot failure does not block the delete.
-* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] restores it, also best-effort. A restore failure brings the file back without its sharing grants rather than failing the whole restore.
+* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] and link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder] restore it, also best-effort. A failed or skipped restore of the rule brings the item back without its sharing grants rather than failing the whole restore.
 
 == Navigation
 
