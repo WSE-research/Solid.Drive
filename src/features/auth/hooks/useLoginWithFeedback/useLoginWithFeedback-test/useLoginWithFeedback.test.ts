@@ -18,6 +18,7 @@ vi.mock("@/shared/contexts/NotificationContext", () => ({
 
 import { useSolidAuth } from "@ldo/solid-react";
 import { ProviderRefusedError } from "@/features/auth/utils/checkIdentityProvider";
+import { SIGN_IN_TIME_LIMIT_MS } from "@/features/auth/utils/loginWithCheckedProvider/loginWithCheckedProvider-file/loginWithCheckedProvider";
 import { describeLoginError, useLoginWithFeedback } from "../useLoginWithFeedback-file/useLoginWithFeedback";
 
 /** Echoes the key and its interpolations, so tests assert on mapping, not wording. */
@@ -190,6 +191,52 @@ describe("useLoginWithFeedback", () => {
     expect(keyOf(message)).toBe("auth.loginError.unsafeEndpoint");
     expect(message).toContain(ISSUER);
     expect(message).toContain("authorization_endpoint");
+  });
+
+  it("does not call login and tells the user when the provider announces no registration endpoint", async () => {
+    answerDiscoveryWith({ registration_endpoint: undefined });
+    const { result } = renderHook(() => useLoginWithFeedback());
+
+    await expect(result.current(ISSUER)).resolves.toBe(false);
+
+    expect(loginMock).not.toHaveBeenCalled();
+    // The discovery document is all that was asked for; no registration was sent anywhere.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(showErrorMock).toHaveBeenCalledTimes(1);
+    const message = showErrorMock.mock.calls[0][0] as string;
+    expect(keyOf(message)).toBe("auth.loginError.invalidConfiguration");
+    expect(message).toContain(ISSUER);
+  });
+
+  it("tells the user the provider did not answer in time, and puts the original fetch back, when the sign-in never gets under way", async () => {
+    vi.useFakeTimers();
+    try {
+      answerDiscoveryWith();
+      // The provider passed the check, but the sign-in library never gets an
+      // answer to its registration request.
+      loginMock.mockImplementation(() => new Promise<void>(() => {}));
+      const { result } = renderHook(() => useLoginWithFeedback());
+
+      let outcome: boolean | undefined;
+      void result.current(ISSUER).then((started) => {
+        outcome = started;
+      });
+
+      await vi.advanceTimersByTimeAsync(SIGN_IN_TIME_LIMIT_MS - 1);
+      expect(loginMock).toHaveBeenCalledTimes(1);
+      expect(outcome).toBeUndefined();
+      expect(globalThis.fetch).not.toBe(fetchMock);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(outcome).toBe(false);
+      expect(globalThis.fetch).toBe(fetchMock);
+      expect(showErrorMock).toHaveBeenCalledTimes(1);
+      const message = showErrorMock.mock.calls[0][0] as string;
+      expect(keyOf(message)).toBe("auth.loginError.timeout");
+      expect(message).toContain(ISSUER);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not call login and tells the user when the provider cannot be reached", async () => {
