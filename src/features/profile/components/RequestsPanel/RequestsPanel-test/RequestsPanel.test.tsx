@@ -44,19 +44,17 @@ vi.mock('react-i18next', () => ({
 }));
 
 let mockResourceLoading = false;
-let mockSubjectValue: Record<string, unknown> | null = {
+let mockProfileFacts: { name?: string; fn?: string; img?: string } | undefined = {
   name: 'Requester',
-  fn: null,
-  img: { '@id': 'https://req.example/avatar.png' },
+  img: 'https://req.example/avatar.png',
 };
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({ isLoading: () => mockResourceLoading }),
-  useSubject: () => mockSubjectValue,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: () => mockProfileFacts,
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -99,10 +97,9 @@ describe('RequestsPanel', () => {
     mockDeny.mockResolvedValue(undefined);
     mockIsSeen.mockReturnValue(false);
     mockResourceLoading = false;
-    mockSubjectValue = {
+    mockProfileFacts = {
       name: 'Requester',
-      fn: null,
-      img: { '@id': 'https://req.example/avatar.png' },
+      img: 'https://req.example/avatar.png',
     };
     hookReturnValue = buildNotifications();
   });
@@ -314,7 +311,7 @@ describe('RequestsPanel', () => {
 
   it('truncates long display names in RequesterRow', () => {
     // MAX_DISPLAY_NAME_LENGTH is mocked as 30, so a 40-char name should truncate
-    mockSubjectValue = { name: 'A'.repeat(40), fn: null, img: null };
+    mockProfileFacts = { name: 'A'.repeat(40) };
     hookReturnValue = {
       ...hookReturnValue,
       requests: [

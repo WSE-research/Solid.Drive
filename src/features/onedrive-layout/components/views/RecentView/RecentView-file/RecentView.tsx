@@ -12,8 +12,8 @@
 import { useCallback, useState } from 'react';
 import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { useCatalog } from '@/features/file-explorer/hooks/useCatalog';
@@ -40,7 +40,7 @@ export const RecentView: FunctionComponent = () => {
   const [translate] = useTranslation();
   const { session, fetch: solidFetch } = useSolidAuth();
   const { storageRootUri } = useDriveInitialization();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
   const { entries: catalogEntries, loading } = useCatalog(catalogUri);
   const { showError } = useNotifications();

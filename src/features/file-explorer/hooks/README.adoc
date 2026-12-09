@@ -9,6 +9,7 @@ link:useCatalog/[useCatalog]:: Fetches and parses the user's DCAT catalog once; 
 link:useContacts/[useContacts]:: Returns the WebID list from the signed-in user's `foaf:knows`
 link:useCreateFolder/[useCreateFolder]:: Validates folder names and creates new LDP BasicContainers on a Solid pod
 link:useDriveInitialization/[useDriveInitialization]:: Discovers Pod storage, creates app container, sets up navigation state
+link:useFileMetadata/[useFileMetadata]:: Reads a file's metadata from its own `index.ttl` only; the one way to read file metadata from the LDO dataset
 link:useFilePreview/[useFilePreview]:: Creates a blob URL for previewing a binary resource; revokes on cleanup
 link:useFileSearch/[useFileSearch]:: Debounced, case-insensitive substring filter over catalog entries (matches `title` or `mediaType`, AND across whitespace-separated terms)
 link:useFileSharing/[useFileSharing]:: Checks if a resource has been shared (has non-owner ACL agents)

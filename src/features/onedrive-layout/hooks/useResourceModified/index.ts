@@ -1,4 +1,1 @@
-export {
-  useResourceModified,
-  readModifiedFromDataset,
-} from './useResourceModified-file/useResourceModified';
+export { useResourceModified } from './useResourceModified-file/useResourceModified';

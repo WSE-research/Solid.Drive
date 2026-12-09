@@ -70,8 +70,26 @@ const useCatalogBreadcrumbsDefaults = () => ({
   }>,
 });
 const mockUseCatalogBreadcrumbs = vi.fn(useCatalogBreadcrumbsDefaults);
+let lastCatalogBreadcrumbsParams: Record<string, unknown> | undefined;
 vi.mock('@/features/file-explorer/hooks/useCatalogBreadcrumbs', () => ({
-  useCatalogBreadcrumbs: () => mockUseCatalogBreadcrumbs(),
+  useCatalogBreadcrumbs: (params: Record<string, unknown>) => {
+    lastCatalogBreadcrumbsParams = params;
+    return mockUseCatalogBreadcrumbs();
+  },
+}));
+
+const OWN_PROFILE_FACTS = {
+  webId: 'https://owner/me',
+  documentUri: 'https://owner/me',
+  knows: [],
+  storage: [],
+  catalog: 'https://pod/catalog',
+};
+const mockUseProfileFacts = vi.fn<(webId: string | undefined) => typeof OWN_PROFILE_FACTS | undefined>(
+  () => OWN_PROFILE_FACTS,
+);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 vi.mock('@/shared/hooks/useCatalogVersion', () => ({
@@ -108,7 +126,6 @@ vi.mock('@ldo/solid-react', () => ({
     session: { isActive: true, webId: 'https://owner/me' },
     fetch: vi.fn(),
   }),
-  useSubject: () => ({ catalog: { '@id': 'https://pod/catalog' } }),
   useLdo: () => ({ dataset: { match: () => [] } }),
 }));
 
@@ -223,6 +240,15 @@ describe('MyFilesView — skeleton', () => {
     // The view title now lives in OneDriveLayout's page header, so the
     // view itself just exposes the data-view-id anchor used by the shell.
     expect(container.querySelector('[data-view-id="my-files"]')).toBeInTheDocument();
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    render(<MyFilesView {...renderProps} />);
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://owner/me');
+    expect(lastCatalogBreadcrumbsParams).toMatchObject({
+      profile: OWN_PROFILE_FACTS,
+      storageRootUri: 'https://pod/',
+    });
   });
 
   it('does not render breadcrumb when at root (depth 1)', () => {
