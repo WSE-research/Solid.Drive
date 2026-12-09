@@ -1,11 +1,12 @@
 = features/auth/utils
 
-Pure utilities for the auth feature. No React, no Solid client — input in, value out,
-so each one is trivially unit-testable.
+Utilities for the auth feature. No React, no Solid client, so each one is unit-testable on its own. `isValidIssuerUrl` is pure; the other two send the one request that reads a provider's OpenID configuration.
 
 == Contents
 
 link:./isValidIssuerUrl[isValidIssuerUrl]:: Validate an OIDC issuer URL pasted into the custom-issuer field.
+link:./checkIdentityProvider[checkIdentityProvider]:: Read a provider's OpenID configuration and refuse the provider unless its issuer matches and its endpoints are secure web addresses.
+link:./loginWithCheckedProvider[loginWithCheckedProvider]:: Start a sign-in only with a provider that passed the check, and hand the sign-in library the checked document.
 
 == Navigation
 

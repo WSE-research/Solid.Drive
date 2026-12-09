@@ -8,13 +8,14 @@ The site header. Manages Solid authentication UI for both login and logout state
 |===
 | State | Renders
 
-| Logged out | Provider dropdown (`SOLID_PROVIDERS`), optional custom URL input, login button (disabled until a provider is selected), link to get a Pod, `InstallAppButton`
+| Logged out | Provider dropdown (`SOLID_PROVIDERS`), optional custom URL input, login button (disabled until a provider is selected, and while a typed custom URL is not a valid issuer URL, which also shows an inline error), link to get a Pod, `InstallAppButton`
 | Logged in | Display name (resolved via `vcard:fn` or `foaf:name`), logout button, language switcher, `InstallAppButton`
 |===
 
 == See also
 
-* link:../../hooks/useAuth/[useAuth] is the hook this component uses to read authentication state and trigger login and logout.
+* link:../../hooks/useLoginWithFeedback/[useLoginWithFeedback] is the hook this component signs in with: it checks the provider's OpenID configuration first and shows a refused or failed sign-in as a toast.
+* link:../../utils/isValidIssuerUrl/[isValidIssuerUrl] is the rule for the custom URL input.
 
 == Navigation
 

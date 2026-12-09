@@ -1,0 +1,40 @@
+= checkIdentityProvider
+
+`checkIdentityProvider(issuerUrl, timeoutMs?): Promise<CheckedIdentityProvider>` reads the OpenID configuration of an identity provider and refuses the provider unless the document is safe to sign in with.
+
+The sign-in library navigates the browser to `authorization_endpoint` and sends requests to `token_endpoint`, `jwks_uri` and `registration_endpoint` exactly as the document names them. A provider is any address a user types, so the document is untrusted input and is checked before the library sees it.
+
+== What is checked
+
+. The requested address passes link:../isValidIssuerUrl/[isValidIssuerUrl]; otherwise no request is sent.
+. The document is read from `<origin>/.well-known/openid-configuration` (the address the sign-in library uses, see `docs/SOLID_OIDC_PATH_PREFIX.adoc`) with one request, without credentials, and within `PROVIDER_CHECK_TIMEOUT_MS` (10 s, body included).
+. The answer is a JSON object.
+. `issuer` equals the requested address, apart from one trailing slash (the comparison the sign-in library makes, RFC 9207).
+. `authorization_endpoint`, `token_endpoint`, `jwks_uri` and `registration_endpoint` are present, and they and, if present, `end_session_endpoint` are `https:` URLs. `registration_endpoint` is required because the app registers itself with each provider at sign-in (it has no client identifier of its own); the sign-in library would otherwise send that registration to the relative address `undefined` on the app's own host. `http:` is accepted only on `localhost`, `127.0.0.1` and `[::1]`, for local development and the end-to-end tests. An endpoint must be written out in full (it starts with `https://` or `http://`), because the sign-in library hands the raw string to the browser.
+
+== Refusals
+
+Every failure rejects with a `ProviderRefusedError` whose `reason` says why.
+
+[cols="1,3", options="header"]
+|===
+| `reason` | Meaning
+
+| `invalidIssuer` | The requested address is not an `https:` URL (or `http:` on a local host).
+| `timeout` | No complete answer within the time limit.
+| `unreachable` | The request failed: DNS, refused connection, or CORS.
+| `httpStatus` | The provider answered with an error status. The message has the wording of the sign-in library (`HTTP error! Status: 404`).
+| `invalidConfiguration` | The answer is not a JSON object, or `issuer` or a required endpoint is missing. `detail` names the field.
+| `issuerMismatch` | The document names another issuer. `detail` holds both values.
+| `unsafeEndpoint` | An endpoint is not a secure web address. `detail` names the field.
+|===
+
+The messages a user sees for these reasons are chosen in link:../../hooks/useLoginWithFeedback/[useLoginWithFeedback].
+
+== Navigation
+
+.Parent
+link:../[features/auth/utils]
+
+.Uses
+* link:../isValidIssuerUrl/[isValidIssuerUrl]

@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { FunctionComponent } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
 import { useLoginWithFeedback } from "@/features/auth/hooks/useLoginWithFeedback";
+import { isValidIssuerUrl } from "@/features/auth/utils/isValidIssuerUrl";
 import { useTranslation } from "react-i18next";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
@@ -18,6 +19,7 @@ import { getProfileDisplayName } from "@/shared/utils/getProfileDisplayName";
 import { APP_NAME, SOLID_PROVIDERS, CUSTOM_PROVIDER_VALUE, EXTERNAL_LINKS } from "@/config";
 
 const PROVIDER_SELECT_ID = "header-provider-select";
+const CUSTOM_PROVIDER_ERROR_ID = "header-custom-provider-error";
 
 /**
  * Renders the site header and handles Solid authentication state.
@@ -39,12 +41,17 @@ export const Header: FunctionComponent = () => {
     ? translate("header.loading", "Loading…")
     : getProfileDisplayName(profile, session.webId ?? "");
 
-  const issuerUrl = selectedProvider === CUSTOM_PROVIDER_VALUE ? customIssuerUrl : selectedProvider;
+  const isCustomProvider = selectedProvider === CUSTOM_PROVIDER_VALUE;
+  const trimmedCustomIssuerUrl = customIssuerUrl.trim();
+  const issuerUrl = isCustomProvider ? trimmedCustomIssuerUrl : selectedProvider;
   const registerUrl = SOLID_PROVIDERS.find((provider) => provider.value === selectedProvider)?.registerUrl;
 
-  const isCustomProvider = selectedProvider === CUSTOM_PROVIDER_VALUE;
+  // Same rule as the landing page: a typed provider must be an https URL
+  // (http only on a local development host) before Login is offered.
+  const isCustomIssuerInvalid =
+    isCustomProvider && trimmedCustomIssuerUrl.length > 0 && !isValidIssuerUrl(trimmedCustomIssuerUrl);
   const podRegistrationUrl = registerUrl ?? EXTERNAL_LINKS.defaultGetPod;
-  const isLoginDisabled = !issuerUrl;
+  const isLoginDisabled = !issuerUrl || isCustomIssuerInvalid;
 
   const handleLogin = () => void login(issuerUrl);
   const handleProviderChange = (event: React.ChangeEvent<HTMLSelectElement>) =>
@@ -100,9 +107,16 @@ export const Header: FunctionComponent = () => {
                     value={customIssuerUrl}
                     onChange={handleCustomUrlChange}
                     placeholder={translate("header.customProviderPlaceholder")}
+                    aria-invalid={isCustomIssuerInvalid}
+                    aria-describedby={isCustomIssuerInvalid ? CUSTOM_PROVIDER_ERROR_ID : undefined}
                   />
                 )}
               </auth-provider-row>
+              {isCustomIssuerInvalid && (
+                <p id={CUSTOM_PROVIDER_ERROR_ID} className="auth-field-error" role="alert">
+                  {translate("header.customProviderInvalid")}
+                </p>
+              )}
             </auth-field>
             <LanguageSwitcher />
             <button
