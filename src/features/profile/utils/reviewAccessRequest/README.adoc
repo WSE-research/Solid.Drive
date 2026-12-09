@@ -18,7 +18,7 @@ Addresses are compared as parsed, normalised URLs. A target or storage root that
 == Public surface
 
 `reviewAccessRequest(request, entries, storageRoot)`:: Returns `{ approvable: true, entries }` with the file rows the approval opens, or `{ approvable: false, reason }` with `reason` one of `requester`, `target`, `type`. The caller passes the rows of the owner's own catalog only.
-`isCatalogInStorage(catalogUri, storageRoot)`:: True when the catalog's address is a document strictly below the storage root (same origin, a path below the root's path, compared on the parsed, normalised URLs, no query or fragment). The rows of a document anywhere else say nothing about the owner's files, so the caller approves no request on them (`invalidReason` `catalog`) and does not read them.
+`isCatalogInStorage(catalogUri, storageRoot)`:: True when the catalog's address is a document strictly below the storage root (same origin, a path below the root's path, compared on the parsed, normalised URLs, no query or fragment). The rows of a document anywhere else say nothing about the owner's files, so the caller approves no request on them (`invalidReason` `catalog`) and does not read them. Lying below the root is necessary for the owner's catalog, not sufficient: others can write documents there too (the inbox, a folder shared for writing), so the caller has to take the address from the owner's own profile document.
 
 == Navigation
 

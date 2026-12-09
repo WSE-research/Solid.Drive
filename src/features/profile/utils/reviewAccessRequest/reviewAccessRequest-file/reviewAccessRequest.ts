@@ -88,7 +88,10 @@ const isBelowStorageRoot = (containerUri: string, storageRoot: string): boolean 
  * A review trusts the catalog's rows to say what is one file of the
  * owner. The rows of a document anywhere else say nothing about the
  * owner's storage, so no request may be approved on them, and such a
- * document is not read at all.
+ * document is not read at all. The check is necessary, not sufficient:
+ * others can write documents below the root too (the inbox, a folder
+ * shared for writing), so the caller has to take the address from the
+ * owner's own profile document.
  *
  * @param catalogUri - URI of the catalog a review would read
  * @param storageRoot - Root of the recipient's storage
