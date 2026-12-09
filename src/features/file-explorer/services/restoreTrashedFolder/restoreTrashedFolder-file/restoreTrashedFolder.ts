@@ -8,6 +8,12 @@
  * describes both instead of guessing. A caller can then ask again with a
  * resolution: move the current folder to the Recycle Bin and take its
  * place, or keep both under a new name.
+ *
+ * The tombstone and the trash catalog row are data on the Pod, so what
+ * they name is checked before it is used (see `resourceBoundaries`): the
+ * entry must be a container directly below `trash/`, and the target must
+ * lie below the storage root, outside the Recycle Bin, and must not be a
+ * container the Pod or the app needs.
  */
 
 import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
@@ -20,6 +26,12 @@ import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
 import { deleteResource, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
 import { resolveKeepBothLocation } from "@/features/file-explorer/services/keepBothLocation";
+import {
+  NOT_A_TRASH_ENTRY,
+  RESTORE_TARGET_PROBLEMS,
+  findRestoreTargetProblem,
+  isTrashEntryContainer,
+} from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type { RestoreConflict, RestoreConflictVersion, RestoreResolution } from "@/features/file-explorer/services/restoreTrashedFile";
 import type { FetchFn } from "@/types/solid";
@@ -34,7 +46,7 @@ export interface RestoreTrashedFolderArgs {
   trashItemContainerUri: string;
   // Pod storage root containing the trash catalog.
   storageRootUri: string;
-  // WebID of the current user, needed only to move a conflicting folder to the Recycle Bin when resolution is "replace".
+  // WebID of the current user. Needed to move a conflicting folder to the Recycle Bin when resolution is "replace", and to restore the saved ACL, which is only written if it leaves this user in control of the folder.
   ownerWebId?: string;
   /** Authenticated Solid fetch. */
   fetch: FetchFn;
@@ -85,11 +97,18 @@ function rollbackRestoredCopy(originalContainerUri: string, catalogUri: string, 
  * folder's container is fully gone once {@link deleteResource} hard-deletes
  * it, so HEAD-ing it directly works here.
  *
+ * Only "not found" (404 or 410) means the location is free. After any
+ * other failure (401, 403, 5xx) it is unknown: the restore would otherwise
+ * write into a folder that is there, and its rollback would then delete it.
+ *
+ * @throws Error when the `HEAD` neither succeeds nor answers "not found".
  * @internal
  */
 async function isContainerOccupied(containerUri: string, fetch: FetchFn): Promise<boolean> {
   const response = await fetch(containerUri, { method: "HEAD", cache: "no-store" });
-  return response.ok;
+  if (response.ok) return true;
+  if (response.status === 404 || response.status === 410) return false;
+  throw new Error(`Could not check whether ${containerUri} is free: ${response.status} ${response.statusText}`);
 }
 
 /**
@@ -152,6 +171,10 @@ function rebase(uri: string, oldPrefix: string, newPrefix: string): string {
  */
 export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Promise<RestoreTrashedFolderResult> {
   const { trashItemContainerUri, storageRootUri, ownerWebId, fetch, resolution, trashedModified } = args;
+  const refused = (detail: string): RestoreTrashedFolderResult => ({ ok: false, reason: "failed", detail });
+
+  // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
+  if (!isTrashEntryContainer(trashItemContainerUri, storageRootUri)) return refused(NOT_A_TRASH_ENTRY);
 
   let tombstone: Tombstone;
   try {
@@ -162,24 +185,45 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     return { ok: false, reason: "failed", detail: error instanceof Error ? error.message : "Unknown error" };
   }
 
+  // The tombstone is data on the Pod, so where it sends the restore is
+  // checked before any request goes there. A location outside the storage
+  // or inside the Recycle Bin is refused at once. A container the Pod or
+  // the app needs is refused as a target below, after "keep both" had its
+  // chance to pick a location next to it; that keeps a folder restorable
+  // that was moved to the Recycle Bin before such folders were protected.
+  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri: tombstone.originalCatalogUri };
+  const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
+  if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
+
   let targetContainerUri = tombstone.originalContainerUri;
   let occupantMovedToTrash = false;
 
   try {
-    if (await isContainerOccupied(tombstone.originalContainerUri, fetch)) {
-      if (resolution === "keepBoth") {
-        targetContainerUri = await resolveKeepBothLocation(
-          tombstone.originalContainerUri,
-          (candidate) => isContainerOccupied(candidate, fetch),
-        );
-      } else if (resolution === "replace") {
-        if (!ownerWebId) return { ok: false, reason: "failed", detail: "Not logged in" };
-        await replaceOccupant(tombstone, storageRootUri, ownerWebId, fetch);
-        occupantMovedToTrash = true;
-      } else {
-        const current = await describeOccupant(tombstone.originalCatalogUri, tombstone.originalContainerUri, fetch);
-        return { ok: false, reason: "occupied", conflict: { current, trashed: { modified: trashedModified || undefined } } };
-      }
+    const isOccupied = await isContainerOccupied(tombstone.originalContainerUri, fetch);
+    if (isOccupied && resolution === "keepBoth") {
+      targetContainerUri = await resolveKeepBothLocation(
+        tombstone.originalContainerUri,
+        (candidate) => {
+          // A copy next to the original can itself lie outside the storage; no request goes there.
+          const candidateProblem = findRestoreTargetProblem(candidate, targetContext);
+          if (candidateProblem) throw new Error(RESTORE_TARGET_PROBLEMS[candidateProblem]);
+          return isContainerOccupied(candidate, fetch);
+        },
+      );
+    }
+    if (isOccupied && !resolution) {
+      const current = await describeOccupant(tombstone.originalCatalogUri, tombstone.originalContainerUri, fetch);
+      return { ok: false, reason: "occupied", conflict: { current, trashed: { modified: trashedModified || undefined } } };
+    }
+
+    // Before the first write: the place the restore is about to write to.
+    const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
+    if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
+
+    if (isOccupied && resolution === "replace") {
+      if (!ownerWebId) return refused("Not logged in");
+      await replaceOccupant(tombstone, storageRootUri, ownerWebId, fetch);
+      occupantMovedToTrash = true;
     }
   } catch (error) {
     return { ok: false, reason: "failed", detail: error instanceof Error ? error.message : "Unknown error" };
@@ -192,7 +236,16 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     if (tombstone.hasAclSnapshot) {
       try {
-        aclRestored = await restoreAclFromSnapshot(getAclSnapshotUri(trashItemContainerUri), targetContainerUri, fetch);
+        // False when the rule was skipped because it would leave the
+        // owner without control over the target; the folder then keeps
+        // the access it inherits.
+        aclRestored = await restoreAclFromSnapshot({
+          snapshotUri: getAclSnapshotUri(trashItemContainerUri),
+          originalResourceUri: originalContainerUri,
+          targetResourceUri: targetContainerUri,
+          ownerWebId,
+          fetch,
+        });
       } catch {
         // Best-effort: the folder is back even if its sharing grants are not.
         aclRestored = false;

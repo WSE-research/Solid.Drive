@@ -5,10 +5,12 @@ No React hooks, no shared state.
 
 == Contents
 
+link:deleteProtection/[deleteProtection]:: Tells whether a URI is, or holds, something the Pod or the app needs (the WebID document, the catalog, the app container, the Recycle bin, the storage root), so that deletes refuse it and the UI does not offer them.
 link:deleteResource/[deleteResource]:: Recursively deletes a Solid resource and removes its catalog entry. Returns a result envelope rather than throwing.
 link:downloadResource/[downloadResource]:: Fetches a Solid resource through the session bound fetch and triggers a browser download.
 link:dragAndDrop/[dragAndDrop]:: Helpers around the HTML5 drag and drop API, including folder drop detection.
 link:driveUrl/[driveUrl]:: Encode and decode the `?folder=` URL search param used for deep links and breadcrumbs.
+link:resourceBoundaries/[resourceBoundaries]:: Checks what a tombstone, a trash catalog row, or a catalog row names before it decides where something is written or deleted: a trash entry is a container directly below `trash/`, a restore writes only below the storage root, outside the Recycle bin, and not into a protected container, and a file's binary lies directly in the file's container.
 link:fileFilter/[fileFilter]:: `isVisibleLeaf(entry)`. Filters out system files and per contact shared catalogs.
 link:previewSource/[previewSource]:: Decides how a file may be shown inside the app and builds the object URL for it, with a media type the app chooses.
 

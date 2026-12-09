@@ -1,6 +1,7 @@
 /**
  * Page-header action strip for the active selection: Share, Copy link,
- * Delete, Download, Move to (stub, #36), Rename (stub, #36).
+ * Delete, Download, Move to (stub, #36), Rename (stub, #36). Delete is
+ * left out for a selection that must not be deleted (`canDelete`).
  *
  * A {@link ResizeObserver} drives progressive overflow: actions that
  * don't fit inline spill into a kebab dropdown so the strip never
@@ -32,6 +33,9 @@ interface SelectionActionsProps {
   // when soft-delete's prerequisites (storage root, catalog, owner) aren't
   // resolved yet — see useOneDriveActions.
   onDelete: () => void;
+  // False for a selection the Pod or the app needs (the profile folder, the
+  // app's own folder, ...): the strip then offers no delete action at all.
+  canDelete?: boolean;
   onDownload: () => void;
   onMoveTo: () => void;
   onRename: () => void;
@@ -69,6 +73,7 @@ export const SelectionActions: FunctionComponent<SelectionActionsProps> = ({
   onShare,
   onCopyLink,
   onDelete,
+  canDelete = true,
   onDownload,
   onMoveTo,
   onRename,
@@ -99,12 +104,12 @@ export const SelectionActions: FunctionComponent<SelectionActionsProps> = ({
     () => [
       { Icon: ShareIcon,    label: translate('oneDriveLayout.action.share',    'Share'),     onClick: onShare },
       { Icon: LinkIcon,     label: translate('oneDriveLayout.action.link',     'Copy link'), onClick: onCopyLink },
-      { Icon: TrashIcon,    label: deleteLabel,                                              onClick: onDelete },
+      ...(canDelete ? [{ Icon: TrashIcon, label: deleteLabel, onClick: onDelete }] : []),
       { Icon: DownloadIcon, label: translate('oneDriveLayout.action.download', 'Download'),  onClick: onDownload },
       { Icon: MoveToIcon,   label: translate('oneDriveLayout.action.moveTo',   'Move to'),   onClick: onMoveTo,   stub: true },
       { Icon: RenameIcon,   label: translate('oneDriveLayout.action.rename',   'Rename'),    onClick: onRename,   stub: true },
     ],
-    [translate, onShare, onCopyLink, deleteLabel, onDelete, onDownload, onMoveTo, onRename],
+    [translate, onShare, onCopyLink, deleteLabel, onDelete, canDelete, onDownload, onMoveTo, onRename],
   );
 
   // Reserve KEBAB_WIDTH only when overflow is actually needed, so the
