@@ -7,11 +7,17 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 // Parts of the "read from the resource's own document" guard near the end of
 // this file, which two blocks share.
-const mergedSubjectReads = {
-  name: '@ldo/solid-react',
-  importNames: ['useSubject', 'useMatchSubject', 'useMatchObject', 'useLinkQuery'],
+// LDO's hooks that hand out a subject read across every loaded document: the
+// read-only ones and the useChange* ones, whose first value is the same merged
+// subject. @ldo/solid-react re-exports them from @ldo/react.
+const mergedSubjectReads = ['@ldo/solid-react', '@ldo/react'].map((name) => ({
+  name,
+  importNames: [
+    'useSubject', 'useMatchSubject', 'useMatchObject', 'useLinkQuery',
+    'useChangeSubject', 'useChangeMatchSubject', 'useChangeMatchObject',
+  ],
   message: 'These LDO hooks read a subject across every loaded document. Read a profile with useProfileFacts (@/shared/hooks/useProfileFacts) and file metadata with useFileMetadata (@/features/file-explorer/hooks/useFileMetadata); build any other reader on ownStatementsOf (@/infrastructure/solid/ownStatements).',
-}
+}))
 const profileShape = {
   regex: 'solidProfile\\.shapeTypes',
   message: 'Do not read Solid profiles through the LDO profile shape: it merges every loaded document. Use useProfileFacts (@/shared/hooks/useProfileFacts) or readProfileFacts (@/infrastructure/solid/profileFacts), which read only the WebID\'s own profile document.',
@@ -229,7 +235,7 @@ export default defineConfig([
     files: ['src/**/*.{ts,tsx}', 'tests/**/*.{ts,tsx}'],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', {
-        paths: [mergedSubjectReads],
+        paths: mergedSubjectReads,
         patterns: [profileShape, catalogEntryShape],
       }],
     },
@@ -243,7 +249,7 @@ export default defineConfig([
     ],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', {
-        paths: [mergedSubjectReads],
+        paths: mergedSubjectReads,
         patterns: [profileShape],
       }],
     },

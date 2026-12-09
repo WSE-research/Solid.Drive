@@ -11,8 +11,11 @@
  * publisher, or reach the shared-catalog row and the trash record.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { dataset } from "@ldo/solid-react";
+import { DataFactory } from "n3";
+
+const { namedNode } = DataFactory;
 
 const USER_DOC = "https://user.example/profile/card";
 const USER = `${USER_DOC}#me`;
@@ -21,6 +24,8 @@ const CATALOG = `${STORAGE}catalog.ttl`;
 const SALARY = `${STORAGE}my-solid-app/salary.pdf/`;
 const HOLIDAY = `${STORAGE}my-solid-app/holiday.jpg/`;
 const OTHER_DOC = "https://other.example/profile";
+const NOTES = `${STORAGE}my-solid-app/notes.txt/`;
+const LATE_DOC = "https://late.example/profile";
 
 const indexOf = (name: string, mediaType: string, description: string) => `
 @prefix schema: <http://schema.org/> .
@@ -55,6 +60,24 @@ const DOCUMENTS: Record<string, string> = {
 <${SALARY}index.ttl> schema:name "holiday.jpg" ; schema:description "Not what it says" ;
   schema:encodingFormat "image/jpeg" ; schema:publisher <${OTHER_DOC}#me> .
 <${HOLIDAY}index.ttl> schema:name "old-draft" ; schema:encodingFormat "text/plain" .
+`,
+  // A file whose own index.ttl leaves description and modified date out.
+  [NOTES]: listingOf("notes.txt"),
+  [`${NOTES}index.ttl`]: `
+@prefix schema: <http://schema.org/> .
+<> a schema:DigitalDocument ;
+  schema:name "notes.txt" ; schema:encodingFormat "text/plain" ; schema:contentSize "20" ;
+  schema:uploadDate "2026-01-01T00:00:00Z" ; schema:publisher <${USER}> .
+`,
+  // A profile that arrives while the card is already on screen. It renames
+  // the file and supplies the fields the file's own index.ttl leaves out.
+  [LATE_DOC]: `
+@prefix schema: <http://schema.org/> .
+@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+<#me> a foaf:Person ; foaf:name "Late" .
+<${NOTES}index.ttl> schema:name "salary.pdf" ; schema:encodingFormat "application/pdf" ;
+  schema:description "Planted description" ; schema:dateModified "1999-01-01T00:00:00Z" ;
+  schema:publisher <${LATE_DOC}#me> .
 `,
 };
 
@@ -195,5 +218,69 @@ describe("file cards while another loaded document describes the user's files", 
     const salary = within(cardOf(container, 0));
     await waitFor(() => expect(salary.getByText("User")).toBeInTheDocument());
     expect(salary.queryByText("Other")).not.toBeInTheDocument();
+  });
+});
+
+describe("a file card on screen while another document that describes the file is loaded", () => {
+  beforeEach(async () => {
+    softDeleteFile.mockClear();
+    sharePanelProps.mockClear();
+    dataset.deleteMatches(undefined, undefined, undefined, undefined);
+    dataset.forgetAllResources();
+    dataset.setContext("solid", { fetch: network });
+    await dataset.getResource(USER_DOC).read();
+  });
+
+  it("keeps the card's name and type, and lends it none of the fields its own index.ttl leaves out", async () => {
+    const view = render(<FileCard containerUri={NOTES} catalogUri={CATALOG} />);
+    await waitFor(() => expect(view.container.querySelector(".file-card__name")).toHaveTextContent("notes.txt"));
+
+    await act(async () => {
+      await dataset.getResource(LATE_DOC).read();
+    });
+    // The statements are in the dataset now: a read across all documents would show them.
+    expect(dataset.match(null, null, null, namedNode(LATE_DOC)).size).toBeGreaterThan(0);
+
+    const card = within(cardOf(view.container, 0));
+    expect(card.getByText("notes.txt")).toBeInTheDocument();
+    expect(card.getByText("text/plain")).toBeInTheDocument();
+    expect(card.queryByText("salary.pdf")).not.toBeInTheDocument();
+    expect(card.queryByText("application/pdf")).not.toBeInTheDocument();
+    expect(card.queryByText("Planted description")).not.toBeInTheDocument();
+
+    fireEvent.click(card.getByRole("button", { name: "fileCard.info" }));
+    await waitFor(() => expect(card.getByText("User")).toBeInTheDocument());
+    expect(card.queryByText("Late")).not.toBeInTheDocument();
+  });
+
+  it("Delete and Share pass on only what the file's own index.ttl states", async () => {
+    const view = render(<FileCard containerUri={NOTES} catalogUri={CATALOG} />);
+    await waitFor(() => expect(view.container.querySelector(".file-card__name")).toHaveTextContent("notes.txt"));
+    await act(async () => {
+      await dataset.getResource(LATE_DOC).read();
+    });
+    const card = within(cardOf(view.container, 0));
+
+    const ownRow = {
+      metadataUri: `${NOTES}index.ttl`,
+      title: "notes.txt",
+      description: "",
+      mediaType: "text/plain",
+      byteSize: 20,
+      // The file's own index.ttl states no modified date, so the upload date stands in.
+      modified: "2026-01-01T00:00:00Z",
+    };
+
+    fireEvent.click(card.getByRole("button", { name: "fileCard.share" }));
+    await waitFor(() => expect(screen.getByTestId("share-panel")).toBeInTheDocument());
+    expect(sharePanelProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ containerUri: NOTES, sharedEntry: expect.objectContaining(ownRow) }),
+    );
+
+    fireEvent.click(card.getByRole("button", { name: "fileCard.delete" }));
+    await waitFor(() => expect(softDeleteFile).toHaveBeenCalledTimes(1));
+    expect(softDeleteFile).toHaveBeenCalledWith(
+      expect.objectContaining({ containerUri: NOTES, entry: expect.objectContaining(ownRow) }),
+    );
   });
 });

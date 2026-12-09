@@ -58,9 +58,9 @@ const importOf = (module: string): RegExp =>
 const PROFILE_SHAPE_IMPORT = importOf("solidProfile\\.shapeTypes");
 const CATALOG_ENTRY_SHAPE_IMPORT = importOf("catalogEntry\\.shapeTypes");
 
-/** LDO's ways to read a subject across all graphs. */
+/** LDO's ways to read a subject across all graphs, including the useChange* hooks, whose first value is such a subject. */
 const MERGED_SUBJECT_READ =
-  /\b(?:useSubject|useMatchSubject|useMatchObject|useLinkQuery|getSubject|usingType|fromSubject|matchSubject|matchObject)\b/;
+  /\b(?:useSubject|useMatchSubject|useMatchObject|useLinkQuery|useChangeSubject|useChangeMatchSubject|useChangeMatchObject|getSubject|usingType|fromSubject|matchSubject|matchObject)\b/;
 
 /** A match on the dataset itself, which reads whatever graphs the caller names, or all of them. */
 const DATASET_MATCH = /\bdataset\s*\.\s*match\s*\(/;
@@ -71,6 +71,30 @@ const PROFILE_LOADED_DIRECTLY = /\b(?:useResource|getResource)\s*\(\s*[^;\n]*?(?
 /** Source text without comments, so prose about `useSubject` or `useResource(webId)` is not a finding. */
 const withoutComments = (text: string): string =>
   text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+
+/**
+ * The places where code reads the data it created with the catalog-entry
+ * shape. `createData` hands out a subject of a transaction over the whole
+ * dataset, so reading a field of it returns what any loaded document says
+ * about the file. The writers may only assign fields and commit the data.
+ */
+function readsOfCreatedMetadata(source: string): string[] {
+  // The words of messages are not code: drop string text, keep what a template literal interpolates.
+  const text = source
+    .replace(/`(?:[^`\\]|\\.)*`/g, (literal) => (literal.match(/\$\{[^}]*\}/g) ?? []).join(" "))
+    .replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, '""');
+  const names = [...text.matchAll(/\b(?:const|let|var)\s+(\w+)\s*=\s*createData\s*\(\s*CatalogEntryShShapeType\b/g)].map(
+    (match) => match[1],
+  );
+  return names.flatMap((name) => {
+    const rest = text
+      .replace(new RegExp(`\\b(?:const|let|var)\\s+${name}\\s*=\\s*createData\\b`, "g"), "")
+      // An assignment to one of its fields: `name.field = value`, not `==` and not `+=`.
+      .replace(new RegExp(`\\b${name}\\s*\\.\\s*\\w+\\s*=(?!=)`, "g"), "")
+      .replace(new RegExp(`\\bcommitData\\s*\\(\\s*${name}\\s*\\)`, "g"), "");
+    return [...rest.matchAll(new RegExp(`.{0,30}\\b${name}\\b.{0,30}`, "g"))].map((match) => match[0].trim());
+  });
+}
 
 const isTestFile = (file: string): boolean =>
   /\.test\.tsx?$/.test(file) || file.split(/[\\/]/).some((part) => part.endsWith("-test") || part === "tests");
@@ -113,6 +137,14 @@ describe("reading profiles and file metadata from the LDO dataset", () => {
       const creations = text.match(/\bcreateData\s*\(\s*CatalogEntryShShapeType\b/g) ?? [];
       expect(uses.length, writer).toBeGreaterThan(0);
       expect(creations.length, writer).toBe(uses.length);
+    }
+  });
+
+  it("the two writers only assign fields of the data they create with the catalog-entry shape and commit it, never read it", () => {
+    for (const writer of METADATA_WRITERS) {
+      const text = code(writer);
+      expect(text, writer).toMatch(/\bcreateData\s*\(\s*CatalogEntryShShapeType\b/);
+      expect(readsOfCreatedMetadata(text), writer).toEqual([]);
     }
   });
 
@@ -159,6 +191,9 @@ describe("reading profiles and file metadata from the LDO dataset", () => {
       `const { getSubject } = useLdo();`,
       `const meta = dataset.usingType(CatalogEntryShShapeType).fromSubject(uri);`,
       `builder.matchObject(subject, predicate, graph);`,
+      `const [meta, setMeta, commit] = useChangeSubject(CatalogEntryShShapeType, metadataUri);`,
+      `const [entries] = useChangeMatchSubject(CatalogEntryShShapeType, RDF_TYPE, DATASET);`,
+      `const [names] = useChangeMatchObject(Shape, subject, predicate);`,
     ];
     for (const statement of merged) expect(statement).toMatch(MERGED_SUBJECT_READ);
     expect(`for (const quad of dataset.match(subject, predicate, null, null)) {`).toMatch(DATASET_MATCH);
@@ -174,6 +209,31 @@ describe("reading profiles and file metadata from the LDO dataset", () => {
       expect(statement).not.toMatch(DATASET_MATCH);
     }
     expect(withoutComments("// instead of `useSubject(SolidProfileShapeType, webId)`")).not.toMatch(MERGED_SUBJECT_READ);
+  });
+
+  it("recognises a read of the data a writer creates with the catalog-entry shape", () => {
+    const writes = [
+      `const metadata = createData(CatalogEntryShShapeType, indexResource.uri, indexResource);`,
+      `metadata.name = title.trim() || file.name;`,
+      `metadata.publisher = { "@id": session.webId };`,
+      `if (description.trim()) metadata.description = description.trim();`,
+      `draft.description = trimmed === '' ? undefined : trimmed;`,
+      `const commitResult = await commitData(metadata);`,
+      `throw new Error("Could not create metadata resource.");`,
+      "throw new Error(`File metadata is invalid: ${commitResult.message}`);",
+    ].join("\n");
+    expect(readsOfCreatedMetadata(writes)).toEqual([]);
+
+    for (const read of [
+      `const previous = metadata.name;`,
+      `if (metadata.description === description) return;`,
+      `metadata.contentSize += 1;`,
+      `setLabel(metadata);`,
+      `const { name } = metadata;`,
+      "showError(`Saved ${metadata.name}`);",
+    ]) {
+      expect(readsOfCreatedMetadata(`${writes}\n${read}`), read).not.toEqual([]);
+    }
   });
 
   it("recognises the ways a profile could be loaded directly", () => {

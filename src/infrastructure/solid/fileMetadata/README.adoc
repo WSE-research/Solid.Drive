@@ -4,7 +4,7 @@ Reads a file's or folder's metadata from the LDO dataset: what the resource's ow
 
 A file's name, type, size, dates and publisher decide what a file card shows, and the same values are written into a shared-catalog row and a trash record. LDO's subject objects (`useSubject(CatalogEntryShShapeType, …)`) merge every loaded document, so a document from another Pod could give one of the user's files a different label, and the card's Share and Delete would then act on a file other than the one the label names. The functions here read through link:../ownStatements/[ownStatements]: a file's metadata from its own `index.ttl`, a container's modified date from the container's own listing.
 
-The LDO catalog-entry shape stays in use for writing metadata (`createData` in `useFileUpload` and `EditableDescription`). Importing it anywhere else, or importing LDO's subject-reading hooks at all, is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and by `tests/integration/merged-read-guard.test.ts`.
+The LDO catalog-entry shape stays in use for writing metadata (`createData` in `useFileUpload` and `EditableDescription`). Importing it anywhere else, or importing LDO's subject-reading hooks at all (`useSubject`, `useMatchSubject`, `useMatchObject`, `useLinkQuery` and the `useChange*` hooks, from `@ldo/solid-react` or `@ldo/react`), is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and by `tests/integration/merged-read-guard.test.ts`. The data `createData` returns is a subject read across every loaded document as well, so the two writers only assign its fields and commit it; the guard test fails when one of them reads a field of it.
 
 == Exports
 
