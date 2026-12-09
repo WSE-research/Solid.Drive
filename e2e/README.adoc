@@ -141,6 +141,9 @@ requester side.
 | `e2e/tests/full-journey.spec.ts`
 | Full UI journey: add contact through type-level approve.
 
+| `e2e/tests/invalid-request.spec.ts`
+| A file request that names the storage root instead of a file: the owner sees the complete target and a notice that it cannot be approved, gets no Approve button, and can deny it; no access rule changes.
+
 2+| **Tests, OneDrive layout**
 
 | `e2e/tests/onedrive-layout.spec.ts`

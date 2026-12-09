@@ -601,3 +601,42 @@ export async function postCatalogAccessRequest(
     );
   }
 }
+
+/**
+ * Posts a file-level access request to a contact's inbox, naming any
+ * resource as its target. Like {@link postCatalogAccessRequest}, this
+ * writes the message directly, so a test can send a request the app's own
+ * "Request" button would never produce.
+ *
+ * @param requesterFetch - DPoP-bound fetch authenticated as the requester
+ * @param targetInboxUri - the inbox container URI to POST into
+ * @param requesterWebId - the requester's WebID, written as `acl:agent`
+ * @param resourceUri - the resource the request asks for, written as `acl:accessTo`
+ */
+export async function postFileAccessRequest(
+  requesterFetch: typeof fetch,
+  targetInboxUri: string,
+  requesterWebId: string,
+  resourceUri: string,
+): Promise<void> {
+  const body = `@prefix acl: <http://www.w3.org/ns/auth/acl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix solid: <http://www.w3.org/ns/solid/access#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<> a solid:FileAccessRequest ;
+   acl:agent <${requesterWebId}> ;
+   acl:accessTo <${resourceUri}> ;
+   dcterms:created "${new Date().toISOString()}"^^xsd:dateTime .
+`;
+  const response = await requesterFetch(targetInboxUri, {
+    method: "POST",
+    headers: { "Content-Type": TURTLE },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(
+      `POST ${targetInboxUri} returned ${response.status} ${response.statusText}`,
+    );
+  }
+}

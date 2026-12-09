@@ -210,6 +210,13 @@
     "requestsAccess": "wants access to your catalog",
     "requestsFileAccess": "wants access to {{resource}}",
     "requestsTypeAccess": "wants access to all {{type}} files",
+    "requestTarget": "Target: {{target}}",
+    "invalidRequest": "This request cannot be approved.",
+    "invalidRequester": "The sender is not identified by a valid WebID.",
+    "invalidTarget": "It does not name a single file in your storage.",
+    "invalidType": "It does not name a file type.",
+    "invalidCatalog": "The catalog of your files is not in your own storage.",
+    "unreadableRequest": "This request could not be displayed.",
     "approve": "Approve",
     "deny": "Deny",
     "refresh": "Refresh"
@@ -255,6 +262,9 @@
   },
   "requestNotifications": {
     "toast": "{{name}} {{description}}"
+  },
+  "errorBoundary": {
+    "message": "Something went wrong. Reload the page to try again."
   },
   "authCallback": {
     "title": "Signing you in…",

@@ -17,6 +17,7 @@ vi.mock('@ldo/solid-react', () => ({
 vi.mock('@/shared/hooks/useProfileFacts', () => ({
   useProfileFacts: (webId: string | undefined) => {
     if (!webId) return undefined;
+    if (webId.includes('broken')) throw new Error('row cannot be rendered');
     if (webId.includes('alice')) return { name: 'Alice Doe' };
     if (webId.includes('bob')) return { name: 'Bob Builder' };
     return undefined;
@@ -242,5 +243,35 @@ describe('NotificationBell — dropdown', () => {
     render(<NotificationBell />);
     await user.click(screen.getByTestId('notification-bell'));
     expect(await screen.findByText('Loading…')).toBeInTheDocument();
+  });
+});
+
+describe('NotificationBell — a request that cannot be shown', () => {
+  it('lists a file request whose target is not valid percent-encoding', async () => {
+    const user = userEvent.setup();
+    setContext({
+      requests: [makeRequest({ requestType: 'file', accessTo: 'https://pod.example/my-solid-app/100%/' })],
+      unseenCount: 1,
+    });
+    render(<NotificationBell />);
+    await user.click(screen.getByTestId('notification-bell'));
+
+    expect(await screen.findByText('wants access to 100%')).toBeInTheDocument();
+  });
+
+  it('leaves out a row that fails to render and keeps the rest of the dropdown', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const user = userEvent.setup();
+    const broken = makeRequest({ messageUri: 'urn:msg:broken', requesterWebId: 'https://broken.example/profile/card#me' });
+    const fine = makeRequest({ messageUri: 'urn:msg:fine' });
+    setContext({ requests: [broken, fine], unseenCount: 2 });
+    render(<NotificationBell onNavigateToRequests={mockNavigate} />);
+    await user.click(screen.getByTestId('notification-bell'));
+
+    expect(await screen.findByText('Alice Doe')).toBeInTheDocument();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2);
+    await user.click(screen.getByText('View all requests'));
+    expect(mockNavigate).toHaveBeenCalledWith(null);
+    consoleError.mockRestore();
   });
 });

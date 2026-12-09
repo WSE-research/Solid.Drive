@@ -17,7 +17,13 @@ import type { AccessApproval, AccessRejection, AccessRequest } from "../../inbox
 import type { FetchFn } from "@/types";
 import { CONTENT_TYPES } from "@/config";
 
-export type { AccessApproval, AccessRejection, AccessRequest, AccessRequestType } from "../../inboxMessages";
+export type {
+  AccessApproval,
+  AccessRejection,
+  AccessRequest,
+  AccessRequestInvalidReason,
+  AccessRequestType,
+} from "../../inboxMessages";
 
 /**
  * Fetches a profile and returns its ldp:inbox URI.
