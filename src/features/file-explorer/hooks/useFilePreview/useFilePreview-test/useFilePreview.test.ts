@@ -63,9 +63,9 @@ describe('useFilePreview', () => {
   });
 
   it.each([
-    ['text/plain', 'text', 'text/plain'],
+    ['text/plain', 'text', 'text/plain;charset=utf-8'],
     ['application/pdf', 'pdf', 'application/pdf'],
-    ['text/html', 'text', 'text/plain'],
+    ['text/html', 'text', 'text/plain;charset=utf-8'],
     [undefined, 'none', 'application/octet-stream'],
   ] as const)(
     'types the bytes by the declared type %j and never by the type the server sent',

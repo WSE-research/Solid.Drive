@@ -48,7 +48,13 @@ export type PreviewSource = {
   kind: PreviewKind;
 };
 
-const PLAIN_TEXT = "text/plain";
+/**
+ * Text is shown in a sandboxed frame. That frame has an origin of its own
+ * and takes no encoding from the app's page, so without a charset the
+ * browser falls back to windows-1252 and shows UTF-8 text with non-ASCII
+ * characters as mojibake ("GrÃ¼ÃŸe" for "Grüße").
+ */
+const PLAIN_TEXT = "text/plain;charset=utf-8";
 const SVG = "image/svg+xml";
 
 /**
@@ -97,7 +103,8 @@ function baseMediaType(mediaType: string | null | undefined): string {
  * - PDF: a frame with the browser's PDF viewer; the blob is exactly
  *   `application/pdf`.
  * - Any `text/…` type, HTML and XML included: a frame that shows the bytes
- *   as plain text; the blob is `text/plain`, whatever the subtype.
+ *   as plain text; the blob is `text/plain;charset=utf-8`, whatever the
+ *   subtype and the declared charset.
  * - Image, video, audio: the matching element; the blob keeps the declared
  *   type when it is on the list and is plain binary otherwise (the element
  *   recognises the common formats from the bytes). SVG is a document that

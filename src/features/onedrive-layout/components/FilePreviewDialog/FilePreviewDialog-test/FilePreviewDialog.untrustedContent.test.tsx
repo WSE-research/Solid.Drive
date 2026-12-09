@@ -61,7 +61,7 @@ describe('FilePreviewDialog with content the app does not control', () => {
     await whenLoaded();
 
     const frame = document.querySelector('iframe');
-    expect(handedOver[0].type).toBe('text/plain');
+    expect(handedOver[0].type).toBe('text/plain;charset=utf-8');
     expect(frame?.getAttribute('src')).toBe('blob:https://app.example/1234');
     expect(frame?.getAttribute('sandbox')).toBe('');
   });
@@ -72,7 +72,7 @@ describe('FilePreviewDialog with content the app does not control', () => {
       openDialog(declared, serverSending('text/html'));
       await whenLoaded();
 
-      expect(handedOver[0].type).toBe('text/plain');
+      expect(handedOver[0].type).toBe('text/plain;charset=utf-8');
       expect(document.querySelector('iframe')?.getAttribute('sandbox')).toBe('');
     },
   );

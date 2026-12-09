@@ -13,11 +13,13 @@ The decision is made from the media type that the catalog row or the file's meta
 | Declared type | Shown in | Type of the object URL
 
 | `application/pdf` | Frame with the browser's PDF viewer | exactly `application/pdf`
-| any `text/…`, including `text/html` and `text/xml` | Frame without script and without access to the app (`sandbox=""`), as plain text | `text/plain`
+| any `text/…`, including `text/html` and `text/xml` | Frame without script and without access to the app (`sandbox=""`), as plain text | `text/plain;charset=utf-8`
 | `image/…`, `video/…`, `audio/…` | `<img>`, `<video>`, `<audio>` | the declared type when it is one of the listed image, video and audio types, otherwise `application/octet-stream`
 | `image/svg+xml` | no preview | `application/octet-stream`
 | everything else, or nothing | no preview | `application/octet-stream`
 |===
+
+The text type names its charset because the sandboxed frame has an origin of its own and inherits no encoding from the app's page; without `charset=utf-8` a browser falls back to windows-1252 and shows UTF-8 text with non-ASCII characters garbled. UTF-8 is the encoding the app has always shown text in, whatever charset a file's metadata declares.
 
 The PDF frame has no `sandbox` attribute because the PDF viewer built into Chromium does not load in a sandboxed frame at all, whatever the sandbox allows. What keeps that frame safe is its source: only a `pdf` preview is put into it, and its bytes are typed `application/pdf` and nothing else.
 

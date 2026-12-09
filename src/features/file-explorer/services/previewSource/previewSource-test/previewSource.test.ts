@@ -8,7 +8,7 @@ import { createPreviewSource, planPreview } from "../previewSource-file/previewS
  */
 const SAFE_BLOB_TYPES = new Set([
   "application/pdf",
-  "text/plain",
+  "text/plain;charset=utf-8",
   "application/octet-stream",
   "image/png",
   "image/jpeg",
@@ -62,14 +62,22 @@ describe("planPreview", () => {
   it.each(["text/plain", "text/markdown", "text/csv", "text/turtle", "text/css", "text/plain; charset=iso-8859-1"])(
     "shows %s as plain text",
     (declared) => {
-      expect(planPreview(declared)).toEqual({ kind: "text", blobType: "text/plain" });
+      expect(planPreview(declared)).toEqual({ kind: "text", blobType: "text/plain;charset=utf-8" });
     },
   );
+
+  it("names UTF-8 as the charset of text, since the sandboxed text frame has an origin of its own and inherits no encoding from the app", () => {
+    // Without a charset the browser falls back to windows-1252 in that
+    // frame and shows "Grüße" as "GrÃ¼ÃŸe".
+    for (const declared of ["text/plain", "text/markdown", "text/csv", "text/html", "text/plain; charset=iso-8859-1"]) {
+      expect(planPreview(declared).blobType).toBe("text/plain;charset=utf-8");
+    }
+  });
 
   it.each(["text/html", "text/xml", "text/xsl", "text/javascript", "Text/HTML; charset=utf-8"])(
     "shows %s as plain text too, never as a document",
     (declared) => {
-      expect(planPreview(declared)).toEqual({ kind: "text", blobType: "text/plain" });
+      expect(planPreview(declared)).toEqual({ kind: "text", blobType: "text/plain;charset=utf-8" });
     },
   );
 
@@ -171,10 +179,10 @@ describe("createPreviewSource", () => {
   });
 
   it.each([
-    ["text/plain", "text", "text/plain"],
+    ["text/plain", "text", "text/plain;charset=utf-8"],
     ["application/pdf", "pdf", "application/pdf"],
     ["image/png", "image", "image/png"],
-    ["text/html", "text", "text/plain"],
+    ["text/html", "text", "text/plain;charset=utf-8"],
     ["application/zip", "none", "application/octet-stream"],
     [undefined, "none", "application/octet-stream"],
   ] as const)(
@@ -196,6 +204,16 @@ describe("createPreviewSource", () => {
       expect(handedOver[0].type).toBe("application/octet-stream");
     },
   );
+
+  it("hands UTF-8 text with non-ASCII characters over unchanged, typed as UTF-8", async () => {
+    const text = "Grüße – 日本語 – naïve";
+    const content = new Blob([text], { type: "text/html" });
+
+    createPreviewSource(content, "text/plain");
+
+    expect(handedOver[0].type).toBe("text/plain;charset=utf-8");
+    expect([...new Uint8Array(await handedOver[0].arrayBuffer())]).toEqual([...new TextEncoder().encode(text)]);
+  });
 
   it("keeps the bytes as they are", async () => {
     const content = served("text/html", "exactly these bytes");
