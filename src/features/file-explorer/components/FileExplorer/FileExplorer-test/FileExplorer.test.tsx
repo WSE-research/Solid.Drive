@@ -15,7 +15,17 @@ vi.mock('react-i18next', () => ({
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession, fetch: mockFetch }),
   useResource: vi.fn(),
-  useSubject: vi.fn(),
+}));
+
+const OWN_PROFILE_FACTS = {
+  webId: 'https://pod.example/profile/card#me',
+  documentUri: 'https://pod.example/profile/card',
+  knows: [],
+  storage: [],
+  catalog: 'https://pod.example/catalog.ttl',
+};
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: vi.fn(),
 }));
 
 const mockUseDriveInit = {
@@ -57,16 +67,16 @@ const useCatalogBreadcrumbsDefaults = () => ({
   breadcrumbs: [{ label: 'My Drive', uri: 'https://pod.example/my-solid-app/' as SolidContainerUri }] as Array<{ label: string; uri: SolidContainerUri }>,
 });
 const mockUseCatalogBreadcrumbs = vi.fn(useCatalogBreadcrumbsDefaults);
+let lastCatalogBreadcrumbsParams: Record<string, unknown> | undefined;
 vi.mock('@/features/file-explorer/hooks/useCatalogBreadcrumbs', () => ({
-  useCatalogBreadcrumbs: () => mockUseCatalogBreadcrumbs(),
+  useCatalogBreadcrumbs: (params: Record<string, unknown>) => {
+    lastCatalogBreadcrumbsParams = params;
+    return mockUseCatalogBreadcrumbs();
+  },
 }));
 
 vi.mock('@/features/file-explorer/hooks/useContacts', () => ({
   useContacts: () => ['https://alice.example/profile/card#me'],
-}));
-
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -167,7 +177,8 @@ vi.mock('@/features/file-explorer/components/NewFolderInput', () => ({
   },
 }));
 
-import { useResource, useSubject } from '@ldo/solid-react';
+import { useResource } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 
 // Helper to create a mock container resource
 const makeContainer = (childList: unknown[] = []) => ({
@@ -189,13 +200,22 @@ describe('FileExplorer', () => {
     mockUseDriveInit.appContainerUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults);
     vi.mocked(useResource).mockReturnValue(makeContainer() as unknown as ReturnType<typeof useResource>);
-    vi.mocked(useSubject).mockReturnValue({ catalog: { '@id': 'https://pod.example/catalog.ttl' } } as unknown as ReturnType<typeof useSubject>);
+    vi.mocked(useProfileFacts).mockReturnValue(OWN_PROFILE_FACTS);
   });
 
   it('renders login prompt when not logged in', () => {
     mockSession.isActive = false;
     render(<FileExplorer />);
     expect(screen.getByText('fileExplorer.loginPrompt')).toBeInTheDocument();
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    render(<FileExplorer />);
+    expect(useProfileFacts).toHaveBeenCalledWith('https://pod.example/profile/card#me');
+    expect(lastCatalogBreadcrumbsParams).toMatchObject({
+      profile: OWN_PROFILE_FACTS,
+      storageRootUri: 'https://pod.example/',
+    });
   });
 
   it('renders no-storage error with retry button', () => {
@@ -612,7 +632,7 @@ describe('FileExplorer search toggle', () => {
       ],
     }));
     vi.mocked(useResource).mockReturnValue(makeContainer() as unknown as ReturnType<typeof useResource>);
-    vi.mocked(useSubject).mockReturnValue({ catalog: { '@id': 'https://pod.example/catalog.ttl' } } as unknown as ReturnType<typeof useSubject>);
+    vi.mocked(useProfileFacts).mockReturnValue(OWN_PROFILE_FACTS);
   });
 
   it('swaps the folder UI for SearchResults once the debounce elapses', () => {
@@ -678,7 +698,7 @@ describe('FileExplorer drag-and-drop', () => {
     mockUseDriveInit.appContainerUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults);
     vi.mocked(useResource).mockReturnValue(makeContainer() as unknown as ReturnType<typeof useResource>);
-    vi.mocked(useSubject).mockReturnValue({ catalog: { '@id': 'https://pod.example/catalog.ttl' } } as unknown as ReturnType<typeof useSubject>);
+    vi.mocked(useProfileFacts).mockReturnValue(OWN_PROFILE_FACTS);
   });
 
   it('shows DropZone when files are dragged over the panel', () => {

@@ -10,7 +10,6 @@ const mockSolidFetch = vi.fn();
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: () => ({ isLoading: () => false }),
-  useSubject: () => undefined,
   useSolidAuth: () => ({ fetch: mockSolidFetch }),
 }));
 
@@ -25,8 +24,8 @@ vi.mock('@/infrastructure/inbox/inboxSubscription', () => ({
   subscribeToInbox: (...args: unknown[]) => mockSubscribeToInbox(...args),
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: () => undefined,
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({

@@ -11,13 +11,13 @@ import { useCatalog } from "@/features/file-explorer/hooks/useCatalog";
 import { useCatalogRootEntry } from "@/features/file-explorer/hooks/useCatalogRootEntry";
 import { useFolderBreadcrumbs } from "@/features/file-explorer/hooks/useFolderBreadcrumbs";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
-import type { SolidProfile } from "@/.ldo/solidProfile.typings";
+import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import type { Breadcrumb } from "@/features/file-explorer/hooks/useNavigation";
 import type { CatalogEntry } from "@/types";
 
 interface UseCatalogBreadcrumbsParams {
-  /** The user's Solid profile, used to resolve the catalog address. */
-  profile: SolidProfile | undefined | null;
+  /** Facts from the user's own profile document (`useProfileFacts`), used to resolve the catalog address. */
+  profile: ProfileFacts | undefined | null;
   /** The pod's storage root, where every breadcrumb trail ends. */
   storageRootUri: string | undefined;
   /** Container the breadcrumb trail is built for. */
@@ -63,7 +63,7 @@ export function useCatalogBreadcrumbs({
   const { showError } = useNotifications();
 
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
-  const profileHasCatalog = !!profile?.catalog?.["@id"];
+  const profileHasCatalog = !!profile?.catalog;
 
   const { entries, containerUris, folderTitles, folderIndex, loading } = useCatalog(catalogUri);
 

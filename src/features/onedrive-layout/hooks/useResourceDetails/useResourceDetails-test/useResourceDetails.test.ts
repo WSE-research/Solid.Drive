@@ -10,7 +10,8 @@ vi.mock('@ldo/solid-react', () => ({
     children: () => [{ uri: 'a' }, { uri: 'b' }],
   }),
   useLdo: () => ({
-    dataset: { match: () => [{ object: { value: '2026-05-01T00:00:00Z' } }] },
+    // The date the folder's own listing states; the reader accepts only literals.
+    dataset: { match: () => [{ object: { termType: 'Literal', value: '2026-05-01T00:00:00Z' } }] },
   }),
 }));
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({

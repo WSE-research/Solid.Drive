@@ -10,8 +10,7 @@ vi.mock('react-i18next', () => ({
   }],
 }));
 
-vi.mock('@ldo/solid-react', () => ({ useSubject: vi.fn() }));
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
+vi.mock('@/shared/hooks/useProfileFacts', () => ({ useProfileFacts: vi.fn() }));
 
 vi.mock('@/infrastructure/solid/sharedCatalog', () => ({
   toContainerUri: (uri: string) =>
@@ -46,7 +45,7 @@ vi.mock('@/features/file-explorer/components/ContactCatalogBrowser', () => ({
   },
 }));
 
-import { useSubject } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useSharedCatalog } from '@/features/file-explorer/hooks/useSharedCatalog';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
 
@@ -78,7 +77,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockFileCardProps.length = 0;
   mockBrowserProps = null;
-  vi.mocked(useSubject).mockReturnValue(undefined);
+  vi.mocked(useProfileFacts).mockReturnValue(undefined);
   vi.mocked(getProfileDisplayName).mockReturnValue('Alice');
   vi.mocked(useSharedCatalog).mockReturnValue(makeSharedCatalogResult());
 });
@@ -97,6 +96,20 @@ describe('ContactSharedFiles', () => {
     it('renders the contact label using getProfileDisplayName', () => {
       renderRow();
       expect(screen.getByText('sharedWithMe.from:Alice')).toBeInTheDocument();
+    });
+
+    it("names the contact from the contact's own profile facts", () => {
+      const contactFacts = {
+        webId: ALICE_WEB_ID,
+        documentUri: 'https://alice.example/profile/card',
+        name: 'Alice',
+        knows: [],
+        storage: [],
+      };
+      vi.mocked(useProfileFacts).mockReturnValue(contactFacts);
+      renderRow();
+      expect(useProfileFacts).toHaveBeenCalledWith(ALICE_WEB_ID);
+      expect(getProfileDisplayName).toHaveBeenCalledWith(contactFacts, ALICE_WEB_ID);
     });
 
     it('hides the from-heading when hideFromHeading is true', () => {

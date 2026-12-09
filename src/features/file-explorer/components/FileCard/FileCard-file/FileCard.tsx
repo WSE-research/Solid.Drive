@@ -6,10 +6,12 @@
 
 import { useMemo, useCallback, useState } from "react";
 import type { FunctionComponent } from "react";
-import { useResource, useSubject, useSolidAuth } from "@ldo/solid-react";
+import { useResource, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
-import { CatalogEntryShShapeType } from "@/.ldo/catalogEntry.shapeTypes";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useFileMetadata } from "@/features/file-explorer/hooks/useFileMetadata";
+import type { FileMetadata } from "@/features/file-explorer/hooks/useFileMetadata";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isLoadable, isReadable, isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { formatBytes } from "@/shared/utils/formatBytes";
 import type { SolidLeaf } from "@ldo/connected-solid";
@@ -24,7 +26,6 @@ import { useFilePreview } from "@/features/file-explorer/hooks/useFilePreview";
 import { useGuardedSoftDelete } from "@/features/file-explorer/hooks/useGuardedSoftDelete";
 import { DEFAULT_LOCALE, DATE_FORMAT_OPTIONS, DEFAULT_FILE_TYPE_URI, CONTENT_TYPES } from "@/config";
 import type { SharedEntry } from "@/types";
-import type { CatalogEntrySh } from "@/.ldo/catalogEntry.typings";
 import { FileMediaPreview } from "./FileMediaPreview";
 import { FileCardInfoPanel } from "./FileCardInfoPanel";
 
@@ -43,7 +44,7 @@ function buildCatalogRow(
   metadataUri: string,
   binaryUri: string | undefined,
   classUri: string,
-  fileMeta: CatalogEntrySh,
+  fileMeta: FileMetadata,
 ): SharedEntry {
   return {
     metadataUri,
@@ -83,20 +84,24 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
 
   const metadataResource = useResource(metadataUri);
   const containerResource = useResource(containerUri);
-  const fileMeta = useSubject(CatalogEntryShShapeType, metadataUri);
-  const publisherWebId = fileMeta?.publisher?.["@id"];
-  const publisherProfile = useSubject(SolidProfileShapeType, publisherWebId);
+  // Name, type, size, dates and publisher come from the file's own
+  // index.ttl only. The card's label is how the user picks the file that
+  // Share and Delete act on, and the same values go into the shared-catalog
+  // row and the trash record, so no other loaded document may supply them.
+  const fileMeta = useFileMetadata(metadataUri);
+  const publisherWebId = fileMeta?.publisher;
+  const publisherProfile = useProfileFacts(publisherWebId);
   const publisherName = publisherProfile?.fn ?? publisherProfile?.name ?? publisherWebId;
   const { session, fetch: solidFetch } = useSolidAuth();
   const [showInfo, setShowInfo] = useState(false);
   const [showShare, setShowShare] = useState(false);
 
-  const ownerProfile = useSubject(SolidProfileShapeType, session.webId);
-  const contacts = useMemo(
-    () => ownerProfile?.knows?.toArray().map((c: { "@id": string }) => c["@id"]) ?? [],
-    [ownerProfile]
-  );
-  const ownerStorageRoot = ownerProfile?.storage?.toArray()?.[0]?.["@id"];
+  // Contacts and storage root come from the owner's own profile document
+  // only; no other loaded document can add a contact or redirect the
+  // Recycle Bin to another server.
+  const ownerProfile = useProfileFacts(session.webId);
+  const contacts = useMemo(() => [...(ownerProfile?.knows ?? [])], [ownerProfile]);
+  const ownerStorageRoot = profileStorageRoot(ownerProfile);
   const appContainerUri = ownerStorageRoot ? getAppContainerUri(ownerStorageRoot) : null;
 
   const isShared = useFileSharing(containerUri, solidFetch);
@@ -110,7 +115,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
     }
 
     /**
-     * CatalogEntrySh does not expose the binary resource URL, so it cannot
+     * The metadata does not name the binary resource URL, so it cannot
      * be resolved until containerResource is recognized as a SolidContainer.
      */
     return undefined;
@@ -311,7 +316,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
           description={fileMeta.description}
           encodingFormat={fileMeta.encodingFormat}
           contentSize={fileMeta.contentSize}
-          isPartOf={fileMeta.isPartOf}
+          isPartOf={fileMeta.isPartOf ? { "@id": fileMeta.isPartOf } : undefined}
           uploadedAt={uploadedAt}
           dateModified={dateModified}
           fileType={fileType}

@@ -26,9 +26,9 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => key],
 }));
 
-let mockSubjectValue: Record<string, unknown> | null = {
-  img: { '@id': 'https://pod.example/avatar.png' },
-  storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
+let mockProfileFacts: { img?: string; storage: string[] } | undefined = {
+  img: 'https://pod.example/avatar.png',
+  storage: ['https://pod.example/'],
 };
 
 let mockSessionWebId: string | undefined = 'https://pod.example/profile/card#me';
@@ -37,11 +37,11 @@ vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({
     session: { webId: mockSessionWebId },
   }),
-  useSubject: () => mockSubjectValue,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
+const mockUseProfileFacts = vi.fn((webId: string | undefined) => (webId ? mockProfileFacts : undefined));
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 vi.mock('@/features/profile/hooks/useProfile', () => ({
@@ -73,9 +73,9 @@ describe('ProfileCard', () => {
     mockSave.mockResolvedValue(undefined);
     mockUploadAvatar.mockResolvedValue(undefined);
     mockSessionWebId = 'https://pod.example/profile/card#me';
-    mockSubjectValue = {
-      img: { '@id': 'https://pod.example/avatar.png' },
-      storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
+    mockProfileFacts = {
+      img: 'https://pod.example/avatar.png',
+      storage: ['https://pod.example/'],
     };
     profileReturnValue = {
       name: 'Bob',
@@ -248,7 +248,7 @@ describe('ProfileCard', () => {
     };
     render(<ProfileCard />);
     fireEvent.click(screen.getByText('profileSidebar.editProfile'));
-    // In edit mode, avatarUrl = imgUrl || profile?.img?.["@id"]
+    // In edit mode, avatarUrl = imgUrl || profile?.img
     // imgUrl is 'https://pod.example/new-avatar.png' so that's used
     const avatar = screen.getByTestId('avatar');
     expect(avatar).toBeInTheDocument();
@@ -267,13 +267,13 @@ describe('ProfileCard', () => {
       ...profileReturnValue,
       imgUrl: '',
     };
-    mockSubjectValue = {
-      img: { '@id': 'https://pod.example/profile-avatar.png' },
-      storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
+    mockProfileFacts = {
+      img: 'https://pod.example/profile-avatar.png',
+      storage: ['https://pod.example/'],
     };
     render(<ProfileCard />);
     fireEvent.click(screen.getByText('profileSidebar.editProfile'));
-    // In edit mode with empty imgUrl: avatarUrl = '' || profile?.img?.["@id"] = 'https://pod.example/profile-avatar.png'
+    // In edit mode with empty imgUrl: avatarUrl = '' || profile?.img = 'https://pod.example/profile-avatar.png'
     const avatar = screen.getByTestId('avatar');
     expect(avatar).toBeInTheDocument();
   });

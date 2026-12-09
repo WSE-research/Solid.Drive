@@ -6,8 +6,8 @@ To change a shape, edit the `.shex` file in `.shapes/` and rerun the generator.
 
 == Contents
 
-`solidProfile`:: Solid WebID profile (name, knows, storage, inbox, etc.)
-`catalogEntry`:: DCAT catalog entry metadata (title, publisher, format, size, etc.)
+`solidProfile`:: Solid WebID profile (name, knows, storage, inbox, etc.). Generated, but not used for reading: an LDO subject merges every loaded document, so profiles are read with link:../shared/hooks/useProfileFacts/[useProfileFacts] from the WebID's own document only, and lint rejects an import of `solidProfile.shapeTypes`
+`catalogEntry`:: DCAT catalog entry metadata (title, publisher, format, size, etc.). Used for writing a file's `index.ttl` (`createData`) only; for the same reason as above it is read with `useFileMetadata` from the file's own document, and lint rejects an import of `catalogEntry.shapeTypes` outside the two modules that write
 
 == Regenerating
 

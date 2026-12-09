@@ -2,21 +2,31 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { StrictMode } from 'react';
 
-let mockProfileValue: Record<string, unknown> | null = {
-  storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
+const SESSION_WEB_ID = 'https://pod.example/profile/card#me';
+
+let mockProfileValue: { storage: string[] } | undefined = {
+  storage: ['https://pod.example/'],
 };
+const mockUseProfileFacts = vi.fn((webId: string | undefined) => (webId ? mockProfileValue : undefined));
+const loadedResourceUris: (string | undefined)[] = [];
 let mockWebIdResource: Record<string, unknown> = { isLoading: () => false };
 const mockGetResource = vi.fn(() => ({}));
 const mockSolidFetch = vi.fn();
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({
-    session: { webId: 'https://pod.example/profile/card#me' },
+    session: { webId: SESSION_WEB_ID },
     fetch: mockSolidFetch,
   }),
   useLdo: () => ({ getResource: mockGetResource }),
-  useSubject: () => mockProfileValue,
-  useResource: () => mockWebIdResource,
+  useResource: (uri: string | undefined) => {
+    loadedResourceUris.push(uri);
+    return mockWebIdResource;
+  },
+}));
+
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 const mockDiscoverStorageRoot = vi.fn();
@@ -26,10 +36,6 @@ vi.mock('@/infrastructure/solid/storageDiscovery', () => ({
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => key],
-}));
-
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: 'SolidProfileShapeType',
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -48,7 +54,7 @@ describe('usePodDiscovery', () => {
     vi.clearAllMocks();
     vi.useFakeTimers();
     mockProfileValue = {
-      storage: { toArray: () => [{ '@id': 'https://pod.example/' }] },
+      storage: ['https://pod.example/'],
     };
     mockWebIdResource = { isLoading: () => false };
     mockGetResource.mockReturnValue({});
@@ -69,8 +75,16 @@ describe('usePodDiscovery', () => {
     expect(result.current).toHaveProperty('initialBreadcrumbLabel');
   });
 
+  it("loads the profile under its document's address, the name its facts are read from", () => {
+    loadedResourceUris.length = 0;
+    renderHook(() => usePodDiscovery(10000));
+    expect(loadedResourceUris).toContain('https://pod.example/profile/card');
+    expect(loadedResourceUris).not.toContain(SESSION_WEB_ID);
+  });
+
   it('discovers storage from profile', () => {
     const { result } = renderHook(() => usePodDiscovery(10000));
+    expect(mockUseProfileFacts).toHaveBeenCalledWith(SESSION_WEB_ID);
     expect(result.current.storageRootUri).toBe('https://pod.example/');
     expect(result.current.appContainerUri).toBe('https://pod.example/my-solid-app/');
     expect(result.current.initialCurrentUri).toBe('https://pod.example/');
@@ -94,7 +108,7 @@ describe('usePodDiscovery', () => {
   });
 
   it('falls back to storage-root walk when profile has no pim:storage', async () => {
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => false };
     mockDiscoverStorageRoot.mockResolvedValue('https://css.example/wse_pod/');
     const { result } = renderHook(() => usePodDiscovery(10000));
@@ -111,7 +125,7 @@ describe('usePodDiscovery', () => {
   });
 
   it('applies the discovered storage even when the hook re-renders mid-walk', async () => {
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => false };
     let resolveWalk: (uri: string) => void = () => {};
     mockDiscoverStorageRoot.mockReturnValue(
@@ -122,7 +136,7 @@ describe('usePodDiscovery', () => {
 
     const { result, rerender } = renderHook(() => usePodDiscovery(10000));
 
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     rerender();
 
     await act(async () => {
@@ -136,7 +150,7 @@ describe('usePodDiscovery', () => {
   });
 
   it('applies the discovered storage under StrictMode double-invocation', async () => {
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => false };
     let resolveWalk: (uri: string) => void = () => {};
     mockDiscoverStorageRoot.mockReturnValue(
@@ -160,7 +174,7 @@ describe('usePodDiscovery', () => {
   });
 
   it('ignores a walk that resolves after the hook unmounts', async () => {
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => false };
     let resolveWalk: (uri: string) => void = () => {};
     mockDiscoverStorageRoot.mockReturnValue(
@@ -181,7 +195,7 @@ describe('usePodDiscovery', () => {
   });
 
   it('sets noStorageDetected when profile has no storage and the walk finds none', async () => {
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => false };
     mockDiscoverStorageRoot.mockResolvedValue(undefined);
     const { result } = renderHook(() => usePodDiscovery(10000));
@@ -192,7 +206,7 @@ describe('usePodDiscovery', () => {
   });
 
   it('does not set noStorageDetected during pod discovery when resource is still loading', () => {
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => true };
     const { result } = renderHook(() => usePodDiscovery(10000));
     expect(result.current.noStorageDetected).toBe(false);
@@ -200,7 +214,7 @@ describe('usePodDiscovery', () => {
 
   it('retry timer calls handleRetryStorage after delay', async () => {
     const mockReload = vi.fn().mockResolvedValue(undefined);
-    mockProfileValue = { storage: { toArray: () => [] } };
+    mockProfileValue = { storage: [] };
     mockWebIdResource = { isLoading: () => false, reload: mockReload };
     mockDiscoverStorageRoot.mockResolvedValue(undefined);
     renderHook(() => usePodDiscovery(5000));

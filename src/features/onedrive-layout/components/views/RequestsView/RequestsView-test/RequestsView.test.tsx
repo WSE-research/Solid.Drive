@@ -10,10 +10,18 @@ const mockSession: { current: { webId?: string } } = {
 };
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession.current }),
-  useSubject: () => null,
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
+const OWNER_FACTS = {
+  webId: 'https://owner.example/profile/card#me',
+  documentUri: 'https://owner.example/profile/card',
+  knows: [],
+  storage: [],
+};
+const mockUseProfileFacts = vi.fn<(webId: string | undefined) => typeof OWNER_FACTS | undefined>();
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
+}));
 
 const mockDriveState: { current: { storageRootUri: string | undefined } } = {
   current: { storageRootUri: 'https://owner.example/' },
@@ -22,9 +30,9 @@ vi.mock('@/features/file-explorer/hooks/useDriveInitialization', () => ({
   useDriveInitialization: () => mockDriveState.current,
 }));
 
-const mockResolveCatalogUri = vi.fn<() => string | null>();
+const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string | null>();
 vi.mock('@/infrastructure/solid/catalog', () => ({
-  resolveCatalogUri: () => mockResolveCatalogUri(),
+  resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
 }));
 
 vi.mock('../RequestsView-file/RequestsList', () => ({
@@ -37,6 +45,8 @@ describe('RequestsView', () => {
   beforeEach(() => {
     mockSession.current = { webId: 'https://owner.example/profile/card#me' };
     mockDriveState.current = { storageRootUri: 'https://owner.example/' };
+    mockUseProfileFacts.mockReset();
+    mockUseProfileFacts.mockReturnValue(OWNER_FACTS);
     mockResolveCatalogUri.mockReset();
     mockResolveCatalogUri.mockReturnValue(
       'https://owner.example/my-solid-app/catalog.ttl',
@@ -46,6 +56,12 @@ describe('RequestsView', () => {
   it('renders the RequestsList once storage and catalog are resolved', () => {
     render(<RequestsView />);
     expect(screen.getByTestId('requests-list')).toBeInTheDocument();
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    render(<RequestsView />);
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://owner.example/profile/card#me');
+    expect(mockResolveCatalogUri).toHaveBeenCalledWith(OWNER_FACTS, 'https://owner.example/');
   });
 
   it('shows the connecting placeholder while storage root is unknown', () => {

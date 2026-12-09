@@ -2,7 +2,7 @@
 
 Reduces the current selection plus the catalog lookup map into the data shape the DetailPanel needs.
 
-Centralises the catalog lookup, the container item count, and the metadata URI derivation so the panel itself stays declarative.
+Centralises the catalog lookup, the container item count, and the metadata URI derivation so the panel itself stays declarative. A folder's modified date is the one the folder's own listing states (`readResourceModified`).
 
 `useResource` is called unconditionally with `undefined` when no folder is selected.
 That is the documented disabled state for `@ldo/solid-react`, and it keeps the hook order stable across renders.
@@ -30,5 +30,6 @@ link:../[onedrive-layout/hooks]
 .Uses
 * link:../useSelectedResource/[useSelectedResource]
 * link:../../../../infrastructure/solid/resourceGuards/[resourceGuards]
+* link:../../../../infrastructure/solid/fileMetadata/[fileMetadata]
 * link:../../../../config/[config]
 * link:../../../../types/[types]

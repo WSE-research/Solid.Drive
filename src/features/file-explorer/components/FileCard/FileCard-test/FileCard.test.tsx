@@ -6,12 +6,14 @@ import { FileCard } from '../FileCard-file/FileCard';
 
 vi.mock('@ldo/solid-react', () => ({
   useResource: vi.fn(),
-  useSubject: vi.fn(),
   useSolidAuth: vi.fn(),
 }));
 
-vi.mock('@/.ldo/catalogEntry.shapeTypes', () => ({ CatalogEntryShShapeType: {} }));
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
+// The file's metadata is read through useFileMetadata, keyed by the
+// metadata document; profiles (publisher, owner) through useProfileFacts,
+// keyed by WebID.
+vi.mock('@/features/file-explorer/hooks/useFileMetadata', () => ({ useFileMetadata: vi.fn() }));
+vi.mock('@/shared/hooks/useProfileFacts', () => ({ useProfileFacts: vi.fn() }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
   isLoadable: vi.fn(() => false),
@@ -36,8 +38,12 @@ vi.mock('@/infrastructure/validation/fileTypeRegistry', () => ({
   resolveClass: vi.fn(() => 'https://schema.org/DigitalDocument'),
 }));
 
+const sharePanelProps = vi.fn();
 vi.mock('@/features/file-explorer/components/SharePanel/SharePanel-file/SharePanel', () => ({
-  SharePanel: () => <div data-testid="share-panel" />,
+  SharePanel: (props: Record<string, unknown>) => {
+    sharePanelProps(props);
+    return <div data-testid="share-panel" />;
+  },
 }));
 
 vi.mock('@/features/file-explorer/hooks/useFileSharing', () => ({
@@ -58,8 +64,12 @@ vi.mock('../FileCard-file/FileMediaPreview', () => ({
   ),
 }));
 
+const infoPanelProps = vi.fn();
 vi.mock('../FileCard-file/FileCardInfoPanel', () => ({
-  FileCardInfoPanel: () => <div data-testid="file-card-info-panel" />,
+  FileCardInfoPanel: (props: Record<string, unknown>) => {
+    infoPanelProps(props);
+    return <div data-testid="file-card-info-panel" />;
+  },
 }));
 
 vi.mock('react-i18next', () => ({
@@ -68,7 +78,11 @@ vi.mock('react-i18next', () => ({
 
 // ── imports after mocks ───────────────────────────────────────────────────────
 
-import { useResource, useSubject, useSolidAuth } from '@ldo/solid-react';
+import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useFileMetadata } from '@/features/file-explorer/hooks/useFileMetadata';
+import type { FileMetadata } from '@/features/file-explorer/hooks/useFileMetadata';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
+import type { ProfileFacts } from '@/shared/hooks/useProfileFacts';
 import {
   isLoadable, isReadable, isSolidContainer,
 } from '@/infrastructure/solid/resourceGuards';
@@ -97,14 +111,15 @@ const makeResource = (opts: {
   isReading: () => opts.isReading ?? false,
 });
 
-const baseFileMeta = {
+const baseFileMeta: FileMetadata = {
+  metadataUri: METADATA_URI,
   name: 'report.pdf',
   description: 'A sample report',
   uploadDate: '2024-01-15',
   dateModified: '2024-02-01',
   encodingFormat: 'application/pdf',
   contentSize: '12345',
-  publisher: { '@id': 'https://publisher.example/card#me' },
+  publisher: 'https://publisher.example/card#me',
   isPartOf: undefined,
 };
 
@@ -121,7 +136,8 @@ beforeEach(() => {
     fetch: vi.fn(),
   } as unknown as ReturnType<typeof useSolidAuth>);
   vi.mocked(useResource).mockReturnValue(makeResource());
-  vi.mocked(useSubject).mockReturnValue(undefined);
+  vi.mocked(useFileMetadata).mockReturnValue(undefined);
+  vi.mocked(useProfileFacts).mockReturnValue(undefined);
 
   vi.mocked(isLoadable).mockReturnValue(false);
   vi.mocked(isReadable).mockReturnValue(false);
@@ -153,16 +169,30 @@ function renderCard(props: { readOnly?: boolean; containerUri?: string } = {}) {
 
 const OWNER_WEB_ID = 'https://me.example/card#me';
 const OWNER_STORAGE_ROOT = 'https://me.example/';
-const ownerProfileMock = {
-  storage: { toArray: () => [{ '@id': OWNER_STORAGE_ROOT }] },
-};
+const PUBLISHER_WEB_ID = 'https://publisher.example/card#me';
 
-function withFileMeta(overrides: Partial<typeof baseFileMeta> = {}) {
-  vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-    if (uri === METADATA_URI) return { ...baseFileMeta, ...overrides };
-    if (uri === OWNER_WEB_ID) return ownerProfileMock;
-    return undefined;
-  });
+const profileFacts = (webId: string, overrides: Partial<ProfileFacts> = {}): ProfileFacts => ({
+  webId,
+  documentUri: webId.split('#')[0],
+  knows: [],
+  storage: [],
+  ...overrides,
+});
+
+const ownerProfileMock = profileFacts(OWNER_WEB_ID, { storage: [OWNER_STORAGE_ROOT] });
+
+/** Serves each WebID its own facts, as the real hook does; unknown WebIDs have none. */
+function withProfiles(...profiles: ProfileFacts[]) {
+  vi.mocked(useProfileFacts).mockImplementation(
+    (webId) => profiles.find((profile) => profile.webId === webId),
+  );
+}
+
+function withFileMeta(overrides: Partial<FileMetadata> = {}) {
+  vi.mocked(useFileMetadata).mockImplementation((uri) =>
+    uri === METADATA_URI ? { ...baseFileMeta, ...overrides } : undefined,
+  );
+  withProfiles(ownerProfileMock);
 }
 
 // ── tests ─────────────────────────────────────────────────────────────────────
@@ -378,11 +408,10 @@ describe('FileCard — delete button', () => {
     ['the Recycle Bin', `${OWNER_STORAGE_ROOT}trash/`],
     ['the storage root, which holds the WebID document and the catalog', OWNER_STORAGE_ROOT],
   ])('offers neither delete action for %s, but keeps the other actions', (_label, containerUri) => {
-    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-      if (uri === `${containerUri}index.ttl`) return { ...baseFileMeta };
-      if (uri === OWNER_WEB_ID) return ownerProfileMock;
-      return undefined;
-    });
+    vi.mocked(useFileMetadata).mockImplementation((uri) =>
+      uri === `${containerUri}index.ttl` ? { ...baseFileMeta, metadataUri: uri } : undefined,
+    );
+    withProfiles(ownerProfileMock);
     renderCard({ containerUri });
     expect(screen.queryByRole('button', { name: 'fileCard.delete' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'fileCard.deletePermanently' })).not.toBeInTheDocument();
@@ -434,11 +463,8 @@ describe('FileCard — delete action', () => {
   });
 
   it('falls back to deleteResource when no storage root can be resolved', async () => {
-    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-      if (uri === METADATA_URI) return { ...baseFileMeta };
-      if (uri === OWNER_WEB_ID) return { storage: { toArray: () => [] } };
-      return undefined;
-    });
+    withFileMeta();
+    withProfiles(profileFacts(OWNER_WEB_ID, { storage: [] }));
     mockConfirm.mockResolvedValue(true);
     renderCard();
     fireEvent.click(screen.getByRole('button', { name: 'fileCard.delete' }));
@@ -456,11 +482,8 @@ describe('FileCard — delete action', () => {
   });
 
   it('shows the permanent-delete confirm copy when falling back to hard delete', async () => {
-    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-      if (uri === METADATA_URI) return { ...baseFileMeta };
-      if (uri === OWNER_WEB_ID) return { storage: { toArray: () => [] } };
-      return undefined;
-    });
+    withFileMeta();
+    withProfiles(profileFacts(OWNER_WEB_ID, { storage: [] }));
     renderCard();
     fireEvent.click(screen.getByRole('button', { name: 'fileCard.delete' }));
     await waitFor(() => expect(mockConfirm).toHaveBeenCalledWith('fileCard.deleteConfirmPermanent'));
@@ -717,43 +740,92 @@ describe('FileCard — date branch coverage', () => {
 });
 
 describe('FileCard — publisher name branch coverage', () => {
+  const publisherNameShown = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.info' }));
+    return infoPanelProps.mock.lastCall?.[0].publisherName;
+  };
+
   it('uses publisherProfile.fn as publisher name when fn is set', () => {
     withFileMeta();
-    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-      if (uri === METADATA_URI) return { ...baseFileMeta };
-      if (uri === 'https://publisher.example/card#me') return { fn: 'Alice FN', name: null };
-      return undefined;
-    });
+    withProfiles(ownerProfileMock, profileFacts(PUBLISHER_WEB_ID, { fn: 'Alice FN' }));
     renderCard();
-    expect(document.querySelector('file-card')).toBeInTheDocument();
+    expect(publisherNameShown()).toBe('Alice FN');
   });
 
   it('uses publisherProfile.name when fn is null', () => {
     withFileMeta();
-    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-      if (uri === METADATA_URI) return { ...baseFileMeta };
-      if (uri === 'https://publisher.example/card#me') return { fn: null, name: 'Alice Name' };
-      return undefined;
-    });
+    withProfiles(ownerProfileMock, profileFacts(PUBLISHER_WEB_ID, { name: 'Alice Name' }));
     renderCard();
-    expect(document.querySelector('file-card')).toBeInTheDocument();
+    expect(publisherNameShown()).toBe('Alice Name');
   });
 
-  it('populates contacts from ownerProfile.knows entries', () => {
+  it("shows the publisher's WebID when the publisher's own profile gives no name", () => {
     withFileMeta();
-    vi.mocked(useSubject).mockImplementation((_shapeType: unknown, uri?: unknown) => {
-      if (uri === METADATA_URI) return { ...baseFileMeta };
-      if (uri === 'https://me.example/card#me') {
-        return {
-          knows: {
-            toArray: () => [{ '@id': 'https://alice.example/card#me' }, { '@id': 'https://bob.example/card#me' }],
-          },
-        };
-      }
-      return undefined;
-    });
     renderCard();
-    expect(document.querySelector('file-card')).toBeInTheDocument();
+    expect(useProfileFacts).toHaveBeenCalledWith(PUBLISHER_WEB_ID);
+    expect(publisherNameShown()).toBe(PUBLISHER_WEB_ID);
+  });
+});
+
+describe("FileCard — the file's own metadata", () => {
+  it("reads the metadata from the file's own index.ttl", () => {
+    withFileMeta();
+    renderCard();
+    expect(useFileMetadata).toHaveBeenCalledWith(METADATA_URI);
+  });
+
+  it('hands the collection a file belongs to on to the info panel', () => {
+    withFileMeta({ isPartOf: 'https://user.example/files/' });
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.info' }));
+    expect(infoPanelProps.mock.lastCall?.[0].isPartOf).toEqual({ '@id': 'https://user.example/files/' });
+  });
+
+  it('hands no collection on when the metadata names none', () => {
+    withFileMeta();
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.info' }));
+    expect(infoPanelProps.mock.lastCall?.[0].isPartOf).toBeUndefined();
+  });
+});
+
+describe("FileCard — the owner's contacts and storage root", () => {
+  it("offers the contacts and the app container of the owner's own profile facts for sharing", () => {
+    withFileMeta();
+    withProfiles(
+      profileFacts(OWNER_WEB_ID, {
+        storage: [OWNER_STORAGE_ROOT],
+        knows: ['https://alice.example/card#me', 'https://bob.example/card#me'],
+      }),
+    );
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.share' }));
+
+    expect(useProfileFacts).toHaveBeenCalledWith(OWNER_WEB_ID);
+    expect(sharePanelProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        contacts: ['https://alice.example/card#me', 'https://bob.example/card#me'],
+        appContainerUri: `${OWNER_STORAGE_ROOT}my-solid-app/`,
+      }),
+    );
+  });
+
+  it("offers no sharing while the owner's own profile names no storage", () => {
+    withFileMeta();
+    withProfiles(profileFacts(OWNER_WEB_ID, { knows: ['https://alice.example/card#me'] }));
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.share' }));
+    expect(screen.queryByTestId('share-panel')).not.toBeInTheDocument();
+  });
+
+  it('skips a declared storage that is not an http(s) URL', async () => {
+    withFileMeta();
+    withProfiles(profileFacts(OWNER_WEB_ID, { storage: ['urn:storage:1'] }));
+    mockConfirm.mockResolvedValue(true);
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.delete' }));
+    await waitFor(() => expect(deleteResource).toHaveBeenCalled());
+    expect(softDeleteFile).not.toHaveBeenCalled();
   });
 });
 

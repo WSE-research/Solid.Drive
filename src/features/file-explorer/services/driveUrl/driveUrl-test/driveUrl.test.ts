@@ -37,6 +37,37 @@ describe("isContainerUnderStorage", () => {
       isContainerUnderStorage("https://other.example/foo/", "https://pod.example/")
     ).toBe(false);
   });
+
+  it("allows the storage root and a descendant given without a trailing slash", () => {
+    expect(isContainerUnderStorage("https://pod.example/alice", "https://pod.example/alice/")).toBe(true);
+    expect(isContainerUnderStorage("https://pod.example/alice/photos", "https://pod.example/alice")).toBe(true);
+  });
+
+  it("rejects a path that leaves the storage through dot segments", () => {
+    expect(
+      isContainerUnderStorage("https://pod.example/alice/../bob/", "https://pod.example/alice/")
+    ).toBe(false);
+    expect(
+      isContainerUnderStorage("https://pod.example/alice/%2E%2E/bob/", "https://pod.example/alice/")
+    ).toBe(false);
+  });
+
+  it("rejects a sibling Pod whose name starts with the storage's name", () => {
+    expect(
+      isContainerUnderStorage("https://pod.example/alice-archive/", "https://pod.example/alice")
+    ).toBe(false);
+  });
+
+  it("rejects a host that only starts with the storage's host", () => {
+    expect(
+      isContainerUnderStorage("https://pod.example.evil.example/", "https://pod.example")
+    ).toBe(false);
+  });
+
+  it("rejects anything that is not an http(s) URL", () => {
+    expect(isContainerUnderStorage("javascript:alert(1)//", "https://pod.example/")).toBe(false);
+    expect(isContainerUnderStorage("files/", "files/")).toBe(false);
+  });
 });
 
 describe("decodeDriveFolderSearchParam / encodeDriveFolderSearchValue", () => {
