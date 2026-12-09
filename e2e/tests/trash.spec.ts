@@ -71,12 +71,15 @@ async function findTrashItemContainerUri(
  * disappears from its original folder.
  *
  * @param alreadyInFolder Whether the page is already inside `my-solid-app`.
- * 
+ * @param settleTimeout How long the move may take after the confirmation.
+ *   A file takes a few requests; a container that is moved as a whole
+ *   folder takes many more, so its callers pass a longer limit.
  */
 async function moveToBinViaUi(
   page: import("@playwright/test").Page,
   title: string,
   alreadyInFolder = false,
+  settleTimeout: number = UI_TIMEOUTS.medium,
 ): Promise<void> {
   if (!alreadyInFolder) {
     await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
@@ -86,12 +89,12 @@ async function moveToBinViaUi(
   await fileRow.click();
   await page.locator("selection-actions").getByRole("button", { name: "Move to bin", exact: true }).click();
   await page.locator("confirm-dialog").getByRole("button", { name: "Confirm" }).click();
-  await expect(fileRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+  await expect(fileRow).toHaveCount(0, { timeout: settleTimeout });
   // The row can disappear from a live container listing before the soft
   // delete's own catalog/tombstone writes have landed; the success toast
   // only fires once that full write has settled, so callers that close
   // the page or navigate away right after this must wait for it too.
-  await expect(page.locator(".toast").last()).toContainText("moved to the Recycle bin", { timeout: UI_TIMEOUTS.medium });
+  await expect(page.locator(".toast").last()).toContainText("moved to the Recycle bin", { timeout: settleTimeout });
   await shot(page, `${title} moved to recycle bin`);
 }
 
@@ -189,7 +192,10 @@ test("Move to bin on a folder of another app that is shown as a file keeps every
 
   const { page, close } = await freshLogin(browser, peach);
   await openMyFiles(page);
-  await moveToBinViaUi(page, name);
+  // The address book goes to the Recycle Bin as a whole folder (copy of
+  // every resource, catalog snapshot, tombstone), which on a busy CI runner
+  // takes longer than a single file.
+  await moveToBinViaUi(page, name, false, UI_TIMEOUTS.long * 2);
 
   // Nothing is left in place, and every resource is in the trash entry: none exists nowhere.
   expect((await peach.authedFetch(book)).status).toBe(404);
