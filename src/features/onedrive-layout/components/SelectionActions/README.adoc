@@ -16,6 +16,7 @@ A `ResizeObserver` watches the strip's width, and actions that no longer fit inl
 | `onShare` | Opens the ShareDialog
 | `onCopyLink` | Copies the resource URI to the clipboard
 | `onDelete` | Moves the selection to the Recycle bin (or hard-deletes it, if soft delete isn't available), after a confirm prompt
+| `canDelete` | Optional, default `true`. When `false`, the strip offers no delete action, inline or in the overflow menu. `OneDriveLayout` passes `false` for a selection the Pod or the app needs, such as the folder of the WebID document or the app's own folder (see link:../../../file-explorer/services/deleteProtection/[deleteProtection])
 | `onDownload` | Downloads the binary
 | `onMoveTo` | Stub, reserved for follow up work
 | `onRename` | Stub, reserved for follow up work

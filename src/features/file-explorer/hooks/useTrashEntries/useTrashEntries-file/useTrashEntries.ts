@@ -16,6 +16,7 @@ import { readTrashFolderContents, type TrashFolderContents } from "@/infrastruct
 import { isExpired, readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, type DeleteResourceResult } from "@/features/file-explorer/services/deleteResource";
+import { NOT_A_TRASH_ENTRY, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
 import { restoreTrashedFile, type RestoreResolution, type RestoreTrashedFileResult } from "@/features/file-explorer/services/restoreTrashedFile";
 import { restoreTrashedFolder, type RestoreTrashedFolderResult } from "@/features/file-explorer/services/restoreTrashedFolder";
 import type { CatalogEntry } from "@/types/catalog";
@@ -123,7 +124,13 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
         const resolved = await Promise.all(
           rows.map(async (row) => {
             const containerUri = toContainerUri(row.uri);
-            const tombstone = await readTombstone(getTombstoneUri(containerUri), solidFetch).catch(() => null);
+            // A row is data on the Pod. One that names anything but a
+            // container directly below trash/ is not an entry: nothing is
+            // read from the place it names, and nothing is purged there.
+            const isEntry = !!storageRootUri && isTrashEntryContainer(containerUri, storageRootUri);
+            const tombstone = isEntry
+              ? await readTombstone(getTombstoneUri(containerUri), solidFetch).catch(() => null)
+              : null;
             const kind = tombstone?.kind ?? (isFolderEntry(row) ? "folder" : "file");
             // Folder contents need the tombstone's original URI.
             // Without it, `contents` stays `null`.
@@ -172,7 +179,7 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
     return () => {
       cancelled = true;
     };
-  }, [rows, trashCatalogUri, solidFetch]);
+  }, [rows, trashCatalogUri, storageRootUri, solidFetch]);
 
   const restore = useCallback(
     async (item: TrashEntry, resolution?: RestoreResolution): Promise<RestoreTrashedFileResult | RestoreTrashedFolderResult> => {
@@ -201,14 +208,21 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
   );
 
   const purge = useCallback(
-    (item: TrashEntry): Promise<DeleteResourceResult> =>
-      deleteResource({
+    (item: TrashEntry): Promise<DeleteResourceResult> => {
+      // The container comes from a row of the trash catalog, which is data
+      // on the Pod. A purge deletes only an entry of the Recycle Bin, a
+      // container directly below trash/, whatever the row names.
+      if (!storageRootUri || !isTrashEntryContainer(item.containerUri, storageRootUri)) {
+        return Promise.resolve({ ok: false, reason: NOT_A_TRASH_ENTRY });
+      }
+      return deleteResource({
         containerUri: item.containerUri,
         fetch: solidFetch,
         catalogUri: trashCatalogUri,
         metadataUri: item.entry.metadataUri,
-      }),
-    [solidFetch, trashCatalogUri],
+      });
+    },
+    [solidFetch, trashCatalogUri, storageRootUri],
   );
 
   // Derived rather than reset via effect: avoids a synchronous setState

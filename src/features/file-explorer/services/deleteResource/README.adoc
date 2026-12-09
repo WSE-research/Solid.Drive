@@ -3,6 +3,8 @@
 Recursively deletes a Solid resource, container or leaf.
 Most Solid pods reject `DELETE` on a non-empty container, so the service walks `ldp:contains`, deletes every descendant, then deletes the container itself.
 
+A container whose listing cannot be read is not treated as empty. If the listing answers anything but 2xx or "not found" (404 or 410), or is not valid Turtle, the delete fails with that error before it removes anything from that container, its access-control document included. Only "not found" counts as "no children", so that deleting something that is already gone still succeeds. A resource that is not a container (its URI has no trailing slash) is deleted without a listing.
+
 When `catalogUri` and `metadataUri` are both provided, the service removes the matching DCAT entry after the container delete succeeds.
 
 The same cleanup runs for descendant containers during recursion. Because a container may be cataloged either as a folder, keyed by its own URI, or as a file, keyed by its `index.ttl`, the service tries both forms. Cleanup only happens after that specific container has been deleted successfully. If a nested delete fails, anything still left on the pod keeps its catalog entry too.
@@ -10,7 +12,11 @@ Catalog cleanup is non-blocking: a stale or already removed entry does not fail 
 
 Returns a `{ ok: true } | { ok: false; reason }` envelope rather than throwing, so callers can show the server message in a toast.
 
-`abortIfListed` names a direct child the caller already deleted on purpose, for example with a precondition. If the container listing shows it again, another client re-created it, so nothing is deleted and the result is `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`. `softDeleteFile` passes the binary it has just deleted with `If-Match`.
+`abortIfListed` names a direct child the caller already deleted on purpose, for example with a precondition. If the container listing shows it again, another client re-created it, so nothing is deleted and the result is `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`. `softDeleteFile` used it until it stopped removing a file's container recursively; it now deletes the two resources it copied itself.
+
+`singleFileOnly` is for a caller that means to delete one file for good: `FileCard` and the file branch of `useOneDriveActions`. Both layouts show every folder that holds an `index.ttl` as a file, so the container may be a folder that another app wrote. If its listing shows more than one file next to `index.ttl`, or a nested container (`holdsAtMostOneFile` in link:../resourceBoundaries/[resourceBoundaries]), nothing is deleted and the result is `{ ok: false, reason: HOLDS_MORE_THAN_ONE_FILE }`, which `useGuardedSoftDelete` shows translated. Moving such an item to the Recycle bin still works, because `softDeleteFile` hands it to `softDeleteFolder`.
+
+`protect` carries what the caller knows about the Pod and the signed-in user (storage root, WebID, catalog). When it is given, the delete is refused, before any request, for a resource the Pod or the app needs: the storage root, the Recycle bin itself, and the WebID document, the catalog, and the app container, or a container that holds one of them (see link:../deleteProtection/[deleteProtection]). The result is `{ ok: false, reason }` with the matching entry of `DELETE_PROTECTION_REASONS`. Every caller that deletes what a user picked passes it: `FileCard`, `FolderEntry`, and `useOneDriveActions`. The trash side does not: `useTrashEntries` and the restore services check what a tombstone or a trash catalog row names against the narrower rules of link:../resourceBoundaries/[resourceBoundaries] before they call this service (a trash entry is a container directly below `trash/`).
 
 `deleteResourceQuietly` wraps `deleteResource` for rollback paths. It swallows both a rejected promise and an `{ ok: false }` result, since the caller is already reporting a different failure and leaving a stray resource behind is an acceptable, non-blocking side effect. `softDeleteFile` and `restoreTrashedFile` both use it in their own rollback helpers.
 
@@ -26,4 +32,6 @@ link:../[file-explorer/services]
 
 .Uses
 * link:../../../../infrastructure/solid/catalog/[catalog]
+* link:../deleteProtection/[deleteProtection]
+* link:../resourceBoundaries/[resourceBoundaries]
 * link:../../../../types/[types]

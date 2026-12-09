@@ -331,15 +331,79 @@ describe('deleteResource', () => {
     expect(result).toEqual({ ok: false, reason: 'offline' });
   });
 
-  it('treats a non-2xx GET on the container as empty children and still deletes the parent', async () => {
+  it.each([
+    [401, 'Unauthorized'],
+    [403, 'Forbidden'],
+    [429, 'Too Many Requests'],
+    [503, 'Service Unavailable'],
+  ])('fails and deletes nothing, not even the ACL, when the container cannot be listed (%i)', async (status, statusText) => {
     const containerUri = 'https://pod/app/file/';
     const fetchFn = vi.fn<FetchFn>(async (_input, init) => {
       if (init?.method === 'DELETE') return okResponse();
-      return errorResponse(403, 'Forbidden');
+      return errorResponse(status, statusText);
+    });
+
+    const result = await deleteResource({
+      containerUri, metadataUri: `${containerUri}index.ttl`, catalogUri: 'https://pod/catalog', fetch: fetchFn,
+    });
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${containerUri}: ${status} ${statusText}` });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([]);
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+  });
+
+  it('fails and deletes nothing when the container listing is not valid Turtle', async () => {
+    const containerUri = 'https://pod/app/file/';
+    const fetchFn = vi.fn<FetchFn>(async (_input, init) => {
+      if (init?.method === 'DELETE') return okResponse();
+      return okResponse('<html>Bad gateway</html>');
     });
 
     const result = await deleteResource({ containerUri, fetch: fetchFn });
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${containerUri}: the listing is not valid Turtle` });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([]);
+  });
+
+  it('keeps a parent and its other children when a nested container cannot be listed', async () => {
+    const root = 'https://pod/app/folder/';
+    const sub = 'https://pod/app/folder/sub/';
+    const later = 'https://pod/app/folder/zz-later.txt';
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'DELETE') return okResponse();
+      if (url === root) return okResponse(turtleWithChildren(root, [sub, later]));
+      return errorResponse(503, 'Service Unavailable');
+    });
+
+    const result = await deleteResource({ containerUri: root, metadataUri: root, catalogUri: 'https://pod/catalog', fetch: fetchFn });
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${sub}: 503 Service Unavailable` });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([]);
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+  });
+
+  it('treats a container that is already gone (404 on its listing) as having no children', async () => {
+    const containerUri = 'https://pod/app/file/';
+    const fetchFn = vi.fn<FetchFn>(async () => errorResponse(404, 'Not Found'));
+
+    const result = await deleteResource({ containerUri, fetch: fetchFn });
+
     expect(result).toEqual({ ok: true });
+  });
+
+  it('deletes a plain file without asking it for a listing', async () => {
+    const fileUri = 'https://pod/notes/todo.txt';
+    const calls: string[] = [];
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${String(input)}`);
+      return okResponse('plain text, not Turtle @@@ <<<');
+    });
+
+    const result = await deleteResource({ containerUri: fileUri, fetch: fetchFn });
+
+    expect(result).toEqual({ ok: true });
+    expect(calls).toEqual([`DELETE ${fileUri}.acl`, `DELETE ${fileUri}`]);
   });
 
   it('propagates a nested child container failure up to the top caller', async () => {
@@ -399,6 +463,108 @@ describe('deleteResource', () => {
       fetch: fetchFn,
     });
     expect(result).toEqual({ ok: false, reason: 'Unknown error' });
+  });
+});
+
+describe('deleteResource with a protection context', () => {
+  const storageRootUri = 'https://pod.example/alice/';
+  const protect = { storageRootUri, webId: `${storageRootUri}profile/card#me`, catalogUri: `${storageRootUri}catalog.ttl` };
+
+  beforeEach(() => {
+    mockRemoveFromCatalog.mockClear();
+    mockRemoveFromCatalog.mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ['the folder of the WebID document', `${storageRootUri}profile/`, 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+    ['the WebID document itself', `${storageRootUri}profile/card`, 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+    ['the catalog', `${storageRootUri}catalog.ttl`, 'This holds the catalog of your files. It cannot be deleted.'],
+    ['the app\'s own folder', `${storageRootUri}my-solid-app/`, 'Solid.drive keeps its own data here. It cannot be deleted.'],
+    ['the Recycle Bin itself', `${storageRootUri}trash/`, 'This is the Recycle bin itself. It cannot be deleted.'],
+    ['the storage root', storageRootUri, 'This is the root of your Pod storage. It cannot be deleted.'],
+    ['a container above the storage root', 'https://pod.example/', 'This is the root of your Pod storage. It cannot be deleted.'],
+  ])('refuses %s without sending a request or touching the catalog', async (_label, containerUri, reason) => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    const result = await deleteResource({
+      containerUri, metadataUri: containerUri, catalogUri: protect.catalogUri, fetch: fetchFn, protect,
+    });
+
+    expect(result).toEqual({ ok: false, reason });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an entry inside the Recycle Bin, as a purge deletes it', `${storageRootUri}trash/3f2a/`],
+    ['a folder the user created at the storage root', `${storageRootUri}holidays/`],
+    ['a file container inside the app\'s own folder', `${storageRootUri}my-solid-app/photo.jpg/`],
+  ])('still deletes %s', async (_label, containerUri) => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    const result = await deleteResource({ containerUri, fetch: fetchFn, protect });
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchFn).toHaveBeenCalledWith(containerUri, { method: 'DELETE' });
+  });
+
+  it('does not let the quiet variant delete a protected container either', async () => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    await deleteResourceQuietly({ containerUri: `${storageRootUri}profile/`, fetch: fetchFn, protect });
+
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('deleteResource for a single file', () => {
+  const containerUri = 'https://pod/contacts/';
+  const reason = 'This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.';
+
+  it.each([
+    ['two data files next to index.ttl', [`${containerUri}index.ttl`, `${containerUri}people.ttl`, `${containerUri}groups.ttl`]],
+    ['a subfolder next to index.ttl', [`${containerUri}index.ttl`, `${containerUri}Person/`]],
+    ['a file, index.ttl, and one more file', [`${containerUri}photo.jpg`, `${containerUri}index.ttl`, `${containerUri}notes.txt`]],
+  ])('deletes nothing when the container holds %s', async (_label, children) => {
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'DELETE') return okResponse();
+      if (String(input) === containerUri) return okResponse(turtleWithChildren(containerUri, children));
+      return errorResponse(404, 'Not Found');
+    });
+
+    const result = await deleteResource({
+      containerUri, metadataUri: `${containerUri}index.ttl`, catalogUri: 'https://pod/catalog', fetch: fetchFn, singleFileOnly: true,
+    });
+
+    expect(result).toEqual({ ok: false, reason });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([]);
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+  });
+
+  it('deletes an ordinary file container: the binary, index.ttl, and the container', async () => {
+    const children = [`${containerUri}photo.jpg`, `${containerUri}index.ttl`];
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'DELETE') return okResponse();
+      if (String(input) === containerUri) return okResponse(turtleWithChildren(containerUri, children));
+      return errorResponse(404, 'Not Found');
+    });
+
+    const result = await deleteResource({ containerUri, fetch: fetchFn, singleFileOnly: true });
+
+    expect(result).toEqual({ ok: true });
+    const deleted = fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
+    expect(deleted.filter((url) => !url.endsWith('.acl'))).toEqual([...children, containerUri]);
+  });
+
+  it('still deletes a folder with everything in it when the caller did not ask for a single file', async () => {
+    const children = [`${containerUri}index.ttl`, `${containerUri}people.ttl`, `${containerUri}groups.ttl`];
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'DELETE') return okResponse();
+      if (String(input) === containerUri) return okResponse(turtleWithChildren(containerUri, children));
+      return errorResponse(404, 'Not Found');
+    });
+
+    expect(await deleteResource({ containerUri, fetch: fetchFn })).toEqual({ ok: true });
   });
 });
 

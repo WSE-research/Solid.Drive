@@ -17,6 +17,7 @@ import { formatBytes } from "@/shared/utils/formatBytes";
 import type { SolidLeaf } from "@ldo/connected-solid";
 import { deleteResource } from "@/features/file-explorer/services/deleteResource";
 import { softDeleteFile } from "@/features/file-explorer/services/softDeleteFile";
+import { isDeleteProtected } from "@/features/file-explorer/services/deleteProtection";
 import { getFileTypeInfo, resolveClass } from "@/infrastructure/validation/fileTypeRegistry";
 import { SharePanel } from "@/features/file-explorer/components/SharePanel";
 import { getAppContainerUri } from "@/infrastructure/solid/sharedCatalog";
@@ -123,6 +124,13 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
   const { previewUrl } = useFilePreview(binaryUri);
 
   const { runGuardedDelete } = useGuardedSoftDelete();
+  // What the Pod or the app needs is never deleted; the services refuse it
+  // too, and the card does not offer the action for it.
+  const protectionContext = useMemo(
+    () => ({ storageRootUri: ownerStorageRoot, webId: session.webId, catalogUri }),
+    [ownerStorageRoot, session.webId, catalogUri],
+  );
+  const canDelete = !readOnly && !isDeleteProtected(containerUri, protectionContext);
 
   const classUri = resolveFileClassUri(fileMeta?.encodingFormat);
   const sharedEntry = useMemo(
@@ -148,7 +156,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
               ownerWebId: session.webId,
               fetch: solidFetch,
             })
-          : deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch }),
+          : deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext, singleFileOnly: true }),
     });
   }, [
     runGuardedDelete,
@@ -162,6 +170,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
     binaryUri,
     classUri,
     solidFetch,
+    protectionContext,
   ]);
 
   // Permanently deletes the resource, bypassing the soft-delete flow used by handleDelete.
@@ -171,9 +180,10 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
         resourceUri: containerUri,
         confirmMessage: translate("fileCard.deleteConfirmPermanent"),
         failedMessage: translate("fileCard.deleteFail"),
-        run: () => deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch }),
+        // A card stands for one file. A folder that only looks like one is not deleted for good from here.
+        run: () => deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext, singleFileOnly: true }),
       }),
-    [runGuardedDelete, translate, containerUri, metadataUri, catalogUri, solidFetch],
+    [runGuardedDelete, translate, containerUri, metadataUri, catalogUri, solidFetch, protectionContext],
   );
 
   const isMetaLoading =
@@ -280,10 +290,10 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
               {translate("fileCard.download")}
             </a>
           )}
-          {!readOnly && (
+          {canDelete && (
             <button className="btn btn--ghost btn--small" onClick={handleDelete}>{translate("fileCard.delete")}</button>
           )}
-          {!readOnly && (
+          {canDelete && (
             <button className="btn btn--delete" onClick={handleDeletePermanently}>
               {translate("fileCard.deletePermanently")}
             </button>

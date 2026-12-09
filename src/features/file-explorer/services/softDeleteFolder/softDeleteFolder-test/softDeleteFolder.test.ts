@@ -174,6 +174,51 @@ describe('softDeleteFolder', () => {
     expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
   });
 
+  describe('folders the Pod or the app needs', () => {
+    const podWebId = 'https://pod.example/profile/card#me';
+
+    it.each([
+      ['the folder of the WebID document', 'https://pod.example/profile/', podWebId, 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+      ['the app\'s own folder', 'https://pod.example/my-solid-app/', podWebId, 'Solid.drive keeps its own data here. It cannot be deleted.'],
+      ['the Recycle Bin', 'https://pod.example/trash/', podWebId, 'This is the Recycle bin itself. It cannot be deleted.'],
+      ['the storage root', 'https://pod.example/', podWebId, 'This is the root of your Pod storage. It cannot be deleted.'],
+      ['a folder of the WebID document that has another name', 'https://pod.example/identity/', 'https://pod.example/identity/me#i', 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+      ['a folder above the folder of the WebID document', 'https://pod.example/id/', 'https://pod.example/id/public/me#i', 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+    ])('refuses %s without reading, copying, or deleting anything', async (_label, protectedUri, webId, reason) => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFolder(softDeleteArgs({ containerUri: protectedUri, ownerWebId: webId, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason });
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(mockCheckHasPermission).not.toHaveBeenCalled();
+      expect(mockSnapshotAcl).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it('refuses the folder that holds a catalog the profile links to', async () => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFolder(softDeleteArgs({
+        containerUri: 'https://pod.example/data/', catalogUri: 'https://pod.example/data/catalog.ttl', fetch: fetchFn,
+      }));
+
+      expect(result).toEqual({ ok: false, reason: 'This holds the catalog of your files. It cannot be deleted.' });
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it('still moves a folder that the user created at the storage root', async () => {
+      const rootFolder = 'https://pod.example/holidays/';
+      const fetchFn = makeFetch({ [`GET ${rootFolder}`]: okResponse('', 'text/turtle') });
+
+      const result = await softDeleteFolder(softDeleteArgs({ containerUri: rootFolder, ownerWebId: podWebId, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: true, trashItemContainerUri });
+      expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: rootFolder }));
+    });
+  });
+
   it('mirrors the whole subtree into the trash payload container', async () => {
     const fetchFn = makeFetch();
     await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
@@ -276,6 +321,19 @@ describe('softDeleteFolder', () => {
       title: 'photos',
       publisherWebId: ownerWebId,
     }));
+  });
+
+  it('names the trash entry by the caller\'s title when the folder has no catalog entry of its own', async () => {
+    const fetchFn = makeFetch({}, [fileEntry]);
+    await softDeleteFolder(softDeleteArgs({ fetch: fetchFn, title: 'Holiday photos' }));
+
+    expect(mockAppendFolderToCatalog).toHaveBeenCalledWith(expect.objectContaining({ catalogUri: trashCatalogUri, title: 'Holiday photos' }));
+  });
+
+  it('prefers the folder\'s own catalog title over the caller\'s', async () => {
+    await softDeleteFolder(softDeleteArgs({ title: 'Holiday photos' }));
+
+    expect(mockAppendFolderToCatalog).toHaveBeenCalledWith(expect.objectContaining({ catalogUri: trashCatalogUri, title: 'Photos' }));
   });
 
   it('still deletes when the main catalog cannot be read at all', async () => {

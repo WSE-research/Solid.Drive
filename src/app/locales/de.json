@@ -130,7 +130,15 @@
     "deleteFolder": "In den Papierkorb",
     "deleteFolderConfirm": "Diesen Ordner in den Papierkorb verschieben?",
     "deleteFolderConfirmPermanent": "Diesen Ordner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
-    "deleteFolderFail": "Löschen fehlgeschlagen"
+    "deleteFolderFail": "Löschen fehlgeschlagen",
+    "deleteHoldsMoreThanOneFile": "Dies enthält mehr als eine Datei und wurde deshalb nicht als Datei gelöscht. Verschieben Sie es stattdessen in den Papierkorb.",
+    "deleteProtected": {
+      "storageRoot": "Dies ist das Wurzelverzeichnis Ihres Pod-Speichers. Es kann nicht gelöscht werden.",
+      "profile": "Hier liegt Ihr WebID-Profil, das Sie zum Anmelden benötigen. Löschen ist deshalb nicht möglich.",
+      "catalog": "Hier liegt der Katalog Ihrer Dateien. Löschen ist deshalb nicht möglich.",
+      "appContainer": "Hier speichert Solid.drive seine eigenen Daten. Löschen ist deshalb nicht möglich.",
+      "trash": "Dies ist der Papierkorb selbst. Er kann nicht gelöscht werden."
+    }
   },
   "fileCard": {
     "loading": "Wird geladen\u2026",
@@ -462,6 +470,7 @@
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
         "purgeSuccess": "„{{name}}\" endgültig gelöscht",
         "purgeFail": "Löschen fehlgeschlagen",
+        "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",
         "aclNotRestored": "Wiederhergestellt, aber die Freigabeberechtigungen konnten nicht wiederhergestellt werden",
         "emptyTrashSuccess": "Papierkorb geleert",
         "emptyTrashPartialFail": "{{count}} Elemente konnten nicht gelöscht werden"
