@@ -240,6 +240,14 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('403 Forbidden'));
   });
 
+  it('explains, without the generic failure prefix, that a row which is not a Recycle bin item was left alone', async () => {
+    mockPurge.mockResolvedValue({ ok: false, reason: 'This is not an entry of the Recycle Bin, so it was left alone.' });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /delete permanently: photo\.jpg/i }));
+    expect(mockShowError).toHaveBeenCalledWith('This is not an item of the Recycle bin, so it was left alone.');
+  });
+
   it('does not render the Empty recycle bin button when the trash is empty', () => {
     mockTrashState = { entries: [], loading: false, error: null };
     render(<TrashView />);

@@ -24,6 +24,7 @@ import type {
   RestoreTrashedFileResult,
 } from '@/features/file-explorer/services/restoreTrashedFile';
 import type { RestoreTrashedFolderResult } from '@/features/file-explorer/services/restoreTrashedFolder';
+import { NOT_A_TRASH_ENTRY } from '@/features/file-explorer/services/resourceBoundaries';
 import { TrashTable } from './TrashTable';
 
 /**
@@ -133,8 +134,15 @@ export const TrashView: FunctionComponent = () => {
         return;
       }
 
+      // A row of the trash catalog that names something outside the
+      // Recycle bin is not deleted; say so in the user's language.
       showError(
-        `${translate('oneDriveLayout.trashView.toast.purgeFail', 'Delete failed')}: ${result.reason}`,
+        result.reason === NOT_A_TRASH_ENTRY
+          ? translate(
+              'oneDriveLayout.trashView.toast.notATrashEntry',
+              'This is not an item of the Recycle bin, so it was left alone.',
+            )
+          : `${translate('oneDriveLayout.trashView.toast.purgeFail', 'Delete failed')}: ${result.reason}`,
       );
     },
     [confirm, purge, showSuccess, showError, translate],

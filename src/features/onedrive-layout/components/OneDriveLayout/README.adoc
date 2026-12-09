@@ -3,7 +3,7 @@
 Root component of the OneDrive layout.
 Renders the NavRail, TopBar, the active view, and the DetailPanel, and owns the state that crosses all of them: search text, sort, the current selection, whether the details panel is open, and the create menu.
 
-Hands the copy link, download, and delete actions off to `useOneDriveActions`, and shows the ShareDialog when the user clicks Share on the selection strip.
+Hands the copy link, download, and delete actions off to `useOneDriveActions`, and shows the ShareDialog when the user clicks Share on the selection strip. For a selection the Pod or the app needs (the folder of the WebID document, the app's own folder, the Recycle bin, the storage root) it tells the strip to leave the delete action out; such a folder stays visible in My Files and can be opened.
 
 When the user switches views the selection is cleared, so a file picked in My Files does not carry over to Shared or Recent.
 

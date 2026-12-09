@@ -5,9 +5,14 @@ import type { FetchFn } from '@/types/solid';
 import type { SharedEntry } from '@/types/sharing';
 
 const mockAppendToCatalog = vi.fn().mockResolvedValue(undefined);
+const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/infrastructure/solid/catalog')>();
-  return { ...actual, appendToCatalog: (...args: unknown[]) => mockAppendToCatalog(...args) };
+  return {
+    ...actual,
+    appendToCatalog: (...args: unknown[]) => mockAppendToCatalog(...args),
+    removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
+  };
 });
 
 const mockSnapshotAcl = vi.fn().mockResolvedValue(true);
@@ -20,11 +25,16 @@ vi.mock('@/infrastructure/wac/wacAllow', () => ({
   checkHasPermission: (...args: unknown[]) => mockCheckHasPermission(...args),
 }));
 
+// Only the rollback of the trash copy still goes through the recursive delete.
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
 vi.mock('@/features/file-explorer/services/deleteResource', () => ({
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
   deleteResourceQuietly: (...args: unknown[]) => mockDeleteResource(...args).catch(() => {}),
-  RESOURCE_RECREATED_DURING_DELETE: 'recreated',
+}));
+
+const mockSoftDeleteFolder = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod.example/trash/abc123/' });
+vi.mock('@/features/file-explorer/services/softDeleteFolder', () => ({
+  softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 
 const mockNotifyCatalogChanged = vi.fn();
@@ -66,19 +76,29 @@ function errorResponse(status: number, statusText: string): Response {
 }
 
 function makeFetch(overrides: Record<string, Response> = {}): ReturnType<typeof vi.fn<FetchFn>> {
+  // An ordinary file: its container holds the binary and index.ttl, nothing
+  // else. A successful DELETE takes a resource out of the listing again.
+  const inContainer = new Set([sourceBinaryUri, `${containerUri}index.ttl`]);
   return vi.fn<FetchFn>(async (input, init) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     const key = `${method} ${url}`;
-    if (overrides[key]) return overrides[key];
-    if (overrides[url]) return overrides[url];
+    if (overrides[key]) return overrides[key].clone();
+    if (overrides[url]) return overrides[url].clone();
     if (method === 'HEAD' && (url === sourceBinaryUri || url === containerUri)) return okResponse();
-    if (method === 'PUT') return okResponse('', undefined);
+    if (method === 'DELETE') inContainer.delete(url);
+    if (method === 'PUT' || method === 'DELETE') return okResponse('', undefined);
+    if (url === containerUri) {
+      return okResponse(inContainer.size > 0 ? turtleWithChildren(containerUri, [...inContainer]) : '', 'text/turtle');
+    }
     if (url === sourceBinaryUri) return okResponse('binary-data', 'image/jpeg');
     if (url === `${containerUri}index.ttl`) return okResponse('<> a <#Dataset> .', 'text/turtle');
     return errorResponse(404, 'Not Found');
   });
 }
+
+const deletesOf = (fetchFn: ReturnType<typeof makeFetch>): string[] =>
+  fetchFn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE').map(([url]) => String(url));
 
 function softDeleteArgs(overrides: Partial<Parameters<typeof softDeleteFile>[0]> = {}) {
   return {
@@ -100,6 +120,8 @@ describe('softDeleteFile', () => {
     mockSnapshotAcl.mockClear().mockResolvedValue(true);
     mockCheckHasPermission.mockClear().mockResolvedValue(true);
     mockDeleteResource.mockClear().mockResolvedValue({ ok: true });
+    mockRemoveFromCatalog.mockClear().mockResolvedValue(undefined);
+    mockSoftDeleteFolder.mockClear().mockResolvedValue({ ok: true, trashItemContainerUri });
     mockNotifyCatalogChanged.mockClear();
   });
 
@@ -175,15 +197,145 @@ describe('softDeleteFile', () => {
     });
   });
 
-  it('removes the original file with exactly the expected container, catalog, and metadata info', async () => {
-    await softDeleteFile(softDeleteArgs());
-    expect(mockDeleteResource).toHaveBeenCalledWith({
+  it('removes exactly the two resources it copied and then the container, each with one DELETE, and then the catalog row', async () => {
+    const fetchFn = makeFetch();
+    await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    // Each resource, followed by a best-effort delete of an access rule of its own. Nothing is deleted recursively.
+    expect(deletesOf(fetchFn)).toEqual([
+      sourceBinaryUri,
+      `${sourceBinaryUri}.acl`,
+      `${containerUri}index.ttl`,
+      `${containerUri}index.ttl.acl`,
       containerUri,
-      metadataUri: baseEntry.metadataUri,
-      catalogUri,
-      fetch: expect.any(Function),
-      abortIfListed: sourceBinaryUri,
+      `${containerUri}.acl`,
+    ]);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+    expect(mockRemoveFromCatalog).toHaveBeenCalledWith(catalogUri, baseEntry.metadataUri, expect.any(Function));
+    expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(catalogUri);
+  });
+
+  it('does not mind an access rule that cannot be deleted, since most resources have none', async () => {
+    const base = makeFetch();
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'DELETE' && String(input).endsWith('.acl')) throw new Error('offline');
+      return base(input, init);
     });
+
+    expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: true, trashItemContainerUri });
+  });
+
+  it('still reports success when the catalog row cannot be removed', async () => {
+    mockRemoveFromCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+    expect(await softDeleteFile(softDeleteArgs())).toEqual({ ok: true, trashItemContainerUri });
+  });
+
+  it('leaves the container, and its access rule, in place when something else appeared in it since the copy', async () => {
+    const stranger = `${containerUri}added-by-another-client.txt`;
+    let listings = 0;
+    const base = makeFetch();
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (method === 'GET' && url === containerUri) {
+        listings += 1;
+        // Before the copy: the file. After the binary is gone: index.ttl and the stranger. After index.ttl is gone: the stranger.
+        const listed = [[sourceBinaryUri, `${containerUri}index.ttl`], [`${containerUri}index.ttl`, stranger], [stranger]][listings - 1];
+        return okResponse(turtleWithChildren(containerUri, listed), 'text/turtle');
+      }
+      if (method === 'DELETE' && url === containerUri) return errorResponse(409, 'Conflict');
+      return base(input, init);
+    });
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    // The file itself was moved; the container stays because it is not empty.
+    expect(result).toEqual({ ok: true, trashItemContainerUri });
+    const deletes = fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
+    expect(deletes).toEqual([sourceBinaryUri, `${sourceBinaryUri}.acl`, `${containerUri}index.ttl`, `${containerUri}index.ttl.acl`, containerUri]);
+    expect(mockRemoveFromCatalog).toHaveBeenCalledWith(catalogUri, baseEntry.metadataUri, expect.any(Function));
+  });
+
+  it('stops, keeping index.ttl and the trash copy, when the binary is listed again after its delete', async () => {
+    let listings = 0;
+    const base = makeFetch();
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input) === containerUri) {
+        listings += 1;
+        return okResponse(turtleWithChildren(containerUri, [sourceBinaryUri, `${containerUri}index.ttl`]), 'text/turtle');
+      }
+      return base(input, init);
+    });
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: expect.stringContaining('Someone else changed the file') });
+    expect(listings).toBe(2);
+    const deletes = fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
+    expect(deletes).toEqual([sourceBinaryUri, `${sourceBinaryUri}.acl`]);
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['index.ttl cannot be deleted', 'index.ttl', `${containerUri}index.ttl: 403 Forbidden`],
+    ['the empty container cannot be deleted', '', `${containerUri}: 403 Forbidden`],
+  ])('leaves the trash copy intact and returns the failure when %s', async (_label, name, reason) => {
+    let listings = 0;
+    const base = makeFetch({ [`DELETE ${containerUri}${name}`]: errorResponse(403, 'Forbidden') });
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input) === containerUri) {
+        listings += 1;
+        // After the binary is gone only index.ttl is left; after index.ttl is gone, nothing.
+        const listed = [[sourceBinaryUri, `${containerUri}index.ttl`], [`${containerUri}index.ttl`], []][listings - 1];
+        return okResponse(listed.length > 0 ? turtleWithChildren(containerUri, listed) : '', 'text/turtle');
+      }
+      return base(input, init);
+    });
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason });
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    expect(mockNotifyCatalogChanged).not.toHaveBeenCalled();
+  });
+
+  it('removes an empty container that the server only lets go once its access rule is gone', async () => {
+    const base = makeFetch();
+    let aclGone = false;
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'DELETE' && url === `${containerUri}.acl`) aclGone = true;
+      if (init?.method === 'DELETE' && url === containerUri && !aclGone) return errorResponse(409, 'Conflict');
+      return base(input, init);
+    });
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: true, trashItemContainerUri });
+    const deletes = fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
+    // The access rule goes only after the container was found empty.
+    expect(deletes.slice(-3)).toEqual([containerUri, `${containerUri}.acl`, containerUri]);
+  });
+
+  it('returns the failure when the container cannot be listed after the binary is gone', async () => {
+    let listings = 0;
+    const base = makeFetch();
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET' && String(input) === containerUri) {
+        listings += 1;
+        if (listings === 2) throw new Error('offline');
+      }
+      return base(input, init);
+    });
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: 'offline' });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url))).toEqual([
+      sourceBinaryUri, `${sourceBinaryUri}.acl`,
+    ]);
   });
 
   it('writes a tombstone recording the original binary name, not "payload"', async () => {
@@ -237,7 +389,7 @@ describe('softDeleteFile', () => {
     mockSnapshotAcl.mockRejectedValueOnce(new Error('acl unreadable'));
     const result = await softDeleteFile(softDeleteArgs());
     expect(result.ok).toBe(true);
-    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
   it('rolls back the trash copy and does not touch the original when the binary copy fails', async () => {
@@ -259,36 +411,72 @@ describe('softDeleteFile', () => {
     expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: trashItemContainerUri, fetch: fetchFn });
   });
 
-  it('leaves the trash copy intact and returns the failure when the original delete fails', async () => {
-    mockDeleteResource.mockResolvedValueOnce({ ok: false, reason: '403 Forbidden' });
-    const result = await softDeleteFile(softDeleteArgs());
+  describe('a container that holds more than the file', () => {
+    const listing = (children: string[]) =>
+      makeFetch({ [`GET ${containerUri}`]: okResponse(turtleWithChildren(containerUri, children), 'text/turtle') });
 
-    expect(result).toEqual({ ok: false, reason: '403 Forbidden' });
-    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
-    expect(mockNotifyCatalogChanged).not.toHaveBeenCalled();
+    it.each([
+      ['a subfolder', [`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`], baseEntry],
+      ['a second file', [sourceBinaryUri, `${containerUri}index.ttl`, `${containerUri}notes.txt`], baseEntry],
+      ['two data files and no binary named by a row', [`${containerUri}index.ttl`, `${containerUri}people.ttl`, `${containerUri}groups.ttl`], { ...baseEntry, binaryUri: containerUri }],
+      ['a file the app would hide', [sourceBinaryUri, `${containerUri}index.ttl`, `${containerUri}README`], baseEntry],
+      ['another file where the row\'s binary should be', [`${containerUri}index.ttl`, `${containerUri}photo`], baseEntry],
+    ])('moves the whole container to the Recycle Bin as a folder when it also holds %s', async (_label, children, entry) => {
+      const fetchFn = listing(children);
+
+      const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn, retentionDays: 10 }));
+
+      expect(result).toEqual({ ok: true, trashItemContainerUri });
+      expect(mockSoftDeleteFolder).toHaveBeenCalledWith({
+        containerUri,
+        storageRootUri,
+        catalogUri,
+        ownerWebId,
+        fetch: fetchFn,
+        retentionDays: 10,
+        now: new Date('2026-01-15T00:00:00.000Z'),
+        uniqueSuffix: 'abc123',
+        title: entry.title,
+      });
+      // The file delete itself copies and deletes nothing.
+      expect(fetchFn.mock.calls.map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${String(url)}`)).toEqual([
+        `GET ${containerUri}`,
+      ]);
+      expect(mockCheckHasPermission).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      // The folder delete does not know the row keyed by this container's index.ttl.
+      expect(mockRemoveFromCatalog).toHaveBeenCalledWith(catalogUri, entry.metadataUri, fetchFn);
+      expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(catalogUri);
+    });
+
+    it('returns the folder delete\'s failure and leaves the catalog row alone when the folder could not be moved', async () => {
+      mockSoftDeleteFolder.mockResolvedValueOnce({ ok: false, reason: 'Missing permission to delete this folder' });
+      const fetchFn = listing([`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`]);
+
+      const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: 'Missing permission to delete this folder' });
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(deletesOf(fetchFn)).toEqual([]);
+    });
+
+    it('still reports the move when the item\'s own catalog row cannot be removed afterwards', async () => {
+      mockRemoveFromCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+      const fetchFn = listing([`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`]);
+
+      expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: true, trashItemContainerUri });
+    });
   });
 
-  it('falls back to listing the container\'s contents when the entry has no binary URL, skipping nested containers', async () => {
+  it('locates the binary by listing the container when the entry has no binary URL', async () => {
     const entry: SharedEntry = { ...baseEntry, binaryUri: '' };
-    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
-      const url = String(input);
-      const method = init?.method ?? 'GET';
-      if (method === 'HEAD' && (url === sourceBinaryUri || url === containerUri)) return okResponse();
-      if (method === 'PUT') return okResponse('', undefined);
-      if (url === containerUri) {
-        return okResponse(
-          turtleWithChildren(containerUri, [`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`]),
-          'text/turtle',
-        );
-      }
-      if (url === sourceBinaryUri) return okResponse('binary-data', 'image/jpeg');
-      if (url === `${containerUri}index.ttl`) return okResponse('<> a <#Dataset> .', 'text/turtle');
-      return errorResponse(404, 'Not Found');
-    });
+    const fetchFn = makeFetch();
 
     const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn }));
 
     expect(result).toEqual({ ok: true, trashItemContainerUri });
+    expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+    expect(fetchFn).toHaveBeenCalledWith(sourceBinaryUri, { cache: 'no-store' });
     expect(mockAppendToCatalog).toHaveBeenCalledWith(
       expect.objectContaining({
         catalogUri: trashCatalogUri,
@@ -299,23 +487,45 @@ describe('softDeleteFile', () => {
     );
   });
 
-  it('falls back to listing the container\'s contents when the entry\'s binary URL is actually the container itself', async () => {
-    const entry: SharedEntry = { ...baseEntry, binaryUri: containerUri };
+  it('treats a row whose binary is written with another percent-encoding as the listed file, not as a second one', async () => {
+    const listed = `${containerUri}my%20photo(1).jpg`;
+    const entry: SharedEntry = { ...baseEntry, binaryUri: `${containerUri}my%20photo%281%29.jpg` };
+    const base = makeFetch();
+    let binaryDeleted = false;
     const fetchFn = vi.fn<FetchFn>(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
-      if (method === 'HEAD' && (url === sourceBinaryUri || url === containerUri)) return okResponse();
-      if (method === 'PUT') return okResponse('', undefined);
-      if (url === containerUri) {
-        return okResponse(
-          turtleWithChildren(containerUri, [sourceBinaryUri, `${containerUri}index.ttl`]),
-          'text/turtle',
-        );
+      if (url === entry.binaryUri) {
+        if (method === 'DELETE') binaryDeleted = true;
+        return method === 'GET' ? okResponse('binary-data', 'image/jpeg') : okResponse('');
       }
-      if (url === sourceBinaryUri) return okResponse('binary-data', 'image/jpeg');
-      if (url === `${containerUri}index.ttl`) return okResponse('<> a <#Dataset> .', 'text/turtle');
-      return errorResponse(404, 'Not Found');
+      // The server lists the binary in its own spelling.
+      if (method === 'GET' && url === containerUri && !binaryDeleted) {
+        return okResponse(turtleWithChildren(containerUri, [listed, `${containerUri}index.ttl`]), 'text/turtle');
+      }
+      return base(input, init);
     });
+
+    const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: true, trashItemContainerUri });
+    expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+  });
+
+  it('does not ask a plain file, which has no container of its own, for a listing', async () => {
+    const fileUri = 'https://pod.example/notes/todo.txt';
+    const entry: SharedEntry = { ...baseEntry, metadataUri: `${fileUri}index.ttl`, binaryUri: fileUri };
+    const fetchFn = makeFetch();
+
+    const result = await softDeleteFile(softDeleteArgs({ containerUri: fileUri, entry, fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: "Could not locate the file's binary payload" });
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('falls back to listing the container\'s contents when the entry\'s binary URL is actually the container itself', async () => {
+    const entry: SharedEntry = { ...baseEntry, binaryUri: containerUri };
+    const fetchFn = makeFetch();
 
     const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn }));
 
@@ -342,6 +552,54 @@ describe('softDeleteFile', () => {
     const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: "Could not locate the file's binary payload" });
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  describe('resources the Pod or the app needs', () => {
+    const podWebId = 'https://pod.example/profile/card#me';
+
+    it.each([
+      ['the folder of the WebID document', 'https://pod.example/profile/', 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+      ['the WebID document itself, selected as a plain file', 'https://pod.example/profile/card', 'This holds your WebID profile, which you need to sign in. It cannot be deleted.'],
+      ['the app\'s own folder', 'https://pod.example/my-solid-app/', 'Solid.drive keeps its own data here. It cannot be deleted.'],
+      ['the Recycle Bin', 'https://pod.example/trash/', 'This is the Recycle bin itself. It cannot be deleted.'],
+      ['the storage root', 'https://pod.example/', 'This is the root of your Pod storage. It cannot be deleted.'],
+    ])('refuses %s without reading, copying, or deleting anything', async (_label, protectedUri, reason) => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFile(softDeleteArgs({ containerUri: protectedUri, ownerWebId: podWebId, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason });
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(mockCheckHasPermission).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the WebID document', 'https://pod.example/profile/card'],
+      ['a file of another folder', 'https://pod.example/my-solid-app/other-2024/other.jpg'],
+      ['a file reached by climbing out of the container', `${containerUri}../../profile/card`],
+    ])('ignores a catalog row that names %s as the binary, and moves the file\'s own binary instead', async (_label, namedBinary) => {
+      const entry: SharedEntry = { ...baseEntry, binaryUri: namedBinary };
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFile(softDeleteArgs({ entry, ownerWebId: podWebId, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: true, trashItemContainerUri });
+      // No request of any kind went to the resource the row named.
+      expect(fetchFn.mock.calls.map(([url]) => String(url)).filter((url) => !url.startsWith(containerUri) && !url.startsWith('https://pod.example/trash/'))).toEqual([]);
+      expect(deletesOf(fetchFn)).toContain(sourceBinaryUri);
+    });
+  });
+
+  it('reports the failed listing, not a missing payload, when the container cannot be listed to locate the binary', async () => {
+    const entry: SharedEntry = { ...baseEntry, binaryUri: '' };
+    const fetchFn = makeFetch({ [`GET ${containerUri}`]: errorResponse(503, 'Service Unavailable') });
+
+    const result = await softDeleteFile(softDeleteArgs({ entry, fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${containerUri}: 503 Service Unavailable` });
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 

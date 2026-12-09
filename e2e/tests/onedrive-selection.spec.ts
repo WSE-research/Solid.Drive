@@ -1,6 +1,7 @@
 import { test, expect, freshLogin } from "../helpers/fixtures";
 import { seedFile } from "../helpers/seed";
 import { openMyFiles, navigateToView } from "../helpers/onedrive";
+import { shot } from "../helpers/screenshots";
 import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 
 /**
@@ -146,6 +147,57 @@ test("Move to bin asks for confirmation, removes the row, and the file lands in 
   await expect(page.locator("trash-row").filter({ hasText: "Holiday Snapshot" })).toBeVisible({
     timeout: UI_TIMEOUTS.medium,
   });
+
+  await close();
+});
+
+test("the folders the Pod and the app need offer no Move to bin, and a folder of the user's own does", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+
+  // A folder the user created at the storage root, next to the Pod's own.
+  const ownFolderName = `e2e-own-folder-${Date.now()}`;
+  const created = await peach.authedFetch(`${peach.pod.storageRoot}${ownFolderName}/`, {
+    method: "PUT",
+    headers: { "Content-Type": "text/turtle" },
+  });
+  expect(created.ok).toBe(true);
+
+  const { page, close } = await freshLogin(browser, peach);
+  await openMyFiles(page);
+
+  const strip = page.locator("selection-actions");
+  const selectFolder = async (name: string) => {
+    // A folder row opens on click, so it is selected through its checkbox.
+    const row = page.locator(".odl-files-row--folder").filter({ hasText: name });
+    await expect(row).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await row.hover();
+    await row.getByRole("checkbox", { name: "Select" }).click();
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await expect(strip).toBeVisible();
+    // Every action is inline at this width, so nothing hides in the overflow menu.
+    await expect(strip.getByRole("button", { name: "More actions" })).toHaveCount(0);
+  };
+
+  // `profile/` holds the WebID document: deleting it would lock the owner
+  // out of the Pod. `my-solid-app/` holds the app's own data.
+  for (const name of ["profile", "my-solid-app"]) {
+    await selectFolder(name);
+    await expect(strip.getByRole("button", { name: "Share", exact: true })).toBeVisible();
+    await expect(strip.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
+    await expect(strip.getByRole("button", { name: "Move to bin", exact: true })).toHaveCount(0);
+    await shot(page, `${name} selected without a delete action`);
+    await page.getByRole("button", { name: "Clear selection" }).click();
+    await expect(strip).toHaveCount(0);
+  }
+
+  await selectFolder(ownFolderName);
+  await expect(strip.getByRole("button", { name: "Move to bin", exact: true })).toBeVisible();
+  await shot(page, "own folder selected with the delete action");
+  await page.getByRole("button", { name: "Clear selection" }).click();
+
+  // A protected folder is still a normal folder to browse.
+  await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
+  await expect(page.locator(".odl-breadcrumb")).toContainText("my-solid-app", { timeout: UI_TIMEOUTS.medium });
 
   await close();
 });

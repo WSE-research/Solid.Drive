@@ -32,6 +32,10 @@ Owns the toast wiring and the delete confirmation prompts so `OneDriveLayout` is
 
 `handleDelete` picks soft-delete or hard-delete, then hands the actual run to link:../../../file-explorer/hooks/useGuardedSoftDelete/[useGuardedSoftDelete], which owns the re-entrancy lock, the confirm dialog, and the toast. `FileCard` uses the same hook for its own delete actions. When a folder falls back to a hard delete, its own URI also stands in for `metadataUri`, since that's how a folder is keyed in the catalog (see `appendFolderToCatalog`).
 
+Whichever branch runs, the service refuses a selection the Pod or the app needs (link:../../../file-explorer/services/deleteProtection/[deleteProtection]): `softDeleteFile` and `softDeleteFolder` check it themselves, and the hard-delete branch passes what it knows (`storageRootUri`, `ownerWebId`, `catalogUri`) to `deleteResource` as `protect`. `useGuardedSoftDelete` then shows the translated explanation instead of the generic failure toast.
+
+A file row can be a folder that another app wrote, because every container that holds an `index.ttl` is shown as a file. `softDeleteFile` moves such a container to the Recycle bin as the folder it is. The hard-delete branch passes `singleFileOnly` for a file selection, so `deleteResource` refuses it instead of deleting a whole folder for good.
+
 The only way to permanently delete without going through the Recycle bin first is the purge action inside the bin itself (see link:../../../file-explorer/hooks/useTrashEntries/[useTrashEntries]). `SelectionActions` in My Files only offers one delete action, and it lands in the Recycle bin whenever soft delete's prerequisites are met.
 
 == See also
