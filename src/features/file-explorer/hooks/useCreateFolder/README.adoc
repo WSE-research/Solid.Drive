@@ -11,11 +11,15 @@ Rejects:
 
 * An empty name, after trimming whitespace
 * A name containing any of `/  \  :  *  ?  "  <  >  |`
+* A name the Pod cannot hold, such as `..` or `index.ttl`; The error key identifies the violated naming rule.
+
+`folderCreationErrorKey` maps errors from `createFolder` to translation keys, distinguishing between invalid names, duplicate names, and unexpected errors.
 
 == Creating a folder
 
-`createFolder` builds the folder's address from its name and creates it, then
-saves the typed name as the folder's catalog title.
+`createFolder` applies the same naming rules as `validateName` and
+throws an `InvalidFolderNameError` with the corresponding error key if validation fails. This prevents invalid folder names even when the caller skips validation. The folder URL is derived from the trimmed, URL-encoded name. If the target already exists, a
+`ResourceExistsError` is thrown, leaving the existing folder unchanged. Upon successful creation, the original name is stored as the folder's catalog title.
 
 If saving the catalog title fails, the folder is deleted so nothing gets left
 behind without a name, and the failure is thrown. If saving succeeds, every
@@ -36,6 +40,7 @@ If creating the folder itself fails, that error is thrown too; the caller is res
 | `folderName`        | `string`         | The name the user typed
 | `catalogUri`        | `string`         | Address of the catalog to register the new folder in
 | `profileHasCatalog` | `boolean`        | Whether the user's profile already links to that catalog
+| `folderTitles`      | `ReadonlyMap<string, string>` | The catalog's folder addresses and titles, used to detect duplicate names within the same parent folder, including folders that use legacy naming conventions.
 |===
 
 == Returns
@@ -60,6 +65,7 @@ If creating the folder itself fails, that error is thrown too; the caller is res
 link:../[file-explorer/hooks]
 
 .Uses
-* link:../../../../types/[types]: `ContainerCreationResult`
 * link:../../../../infrastructure/solid/catalog/[catalog]: `appendFolderToCatalog`, `linkCatalogToProfile`
+* link:../../../../infrastructure/solid/conditionalWrite/[conditionalWrite]: `createContainer`, `ResourceExistsError`
+* link:../../../../infrastructure/solid/resourceName/[resourceName]: `childContainerUri`, `resourceNameProblem`
 * link:../../../../shared/hooks/useCatalogVersion/[useCatalogVersion]: `notifyCatalogChanged`

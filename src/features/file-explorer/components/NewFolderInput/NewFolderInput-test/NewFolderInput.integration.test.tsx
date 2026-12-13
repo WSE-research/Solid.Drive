@@ -1,12 +1,16 @@
 /**
  * Integration test: NewFolderInput + useCreateFolder + validateFolderName together.
  *
- * Only the LDP/catalog network boundary is stubbed.
- * Validation, slug generation, and hook lifecycle run for real.
+ * Requests use an in-memory Pod while the actual catalog logic runs unchanged.
+ * Mocks cover authentication (providing the Pod's fetch), the profile link
+ * (since the Pod has no WebID document), translations (returning their keys),
+ * toast notifications, and catalog change notifications.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { SolidContainer } from '@ldo/connected-solid';
+import { FakePod } from '@/features/file-explorer/services/softDeleteFolder/softDeleteFolder-test/fakePod';
+import { parseCatalog } from '@/infrastructure/solid/catalog';
 
 const mockShowError = vi.fn();
 vi.mock('@/shared/contexts/NotificationContext', () => ({
@@ -17,19 +21,17 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => key],
 }));
 
-const mockSolidFetch = vi.fn();
+let pod: FakePod;
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({
     session: { webId: 'https://pod.example/profile/card#me' },
-    fetch: mockSolidFetch,
+    fetch: pod.fetch,
   }),
 }));
 
-const mockAppendFolderToCatalog = vi.fn();
-const mockLinkCatalogToProfile = vi.fn();
-vi.mock('@/infrastructure/solid/catalog', () => ({
-  appendFolderToCatalog: (...args: unknown[]) => mockAppendFolderToCatalog(...args),
-  linkCatalogToProfile: (...args: unknown[]) => mockLinkCatalogToProfile(...args),
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalog')>()),
+  linkCatalogToProfile: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/shared/hooks/useCatalogVersion', () => ({
@@ -38,109 +40,94 @@ vi.mock('@/shared/hooks/useCatalogVersion', () => ({
 
 import { NewFolderInput } from '../NewFolderInput-file/NewFolderInput';
 
-const catalogUri = 'https://pod.example/catalog.ttl';
+const root = 'https://pod.example/';
+const files = `${root}files/`;
+const catalogUri = `${root}catalog.ttl`;
+const container = { uri: files, read: vi.fn(async () => undefined) } as unknown as SolidContainer;
+
+function submit(name: string, folderTitles: ReadonlyMap<string, string> = new Map()) {
+  const onDone = vi.fn();
+  render(
+    <NewFolderInput
+      parentContainer={container}
+      catalogUri={catalogUri}
+      profileHasCatalog
+      folderTitles={folderTitles}
+      onDone={onDone}
+    />,
+  );
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: name } });
+  fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
+  return onDone;
+}
+
+function catalogRows() {
+  const body = pod.body(catalogUri);
+  return body ? parseCatalog(body, catalogUri) : [];
+}
 
 describe('NewFolderInput (integration)', () => {
-  const mockCreateChildAndOverwrite = vi.fn();
-  const mockContainer = {
-    uri: 'https://pod.example/files/',
-    createChildAndOverwrite: mockCreateChildAndOverwrite,
-  } as unknown as SolidContainer;
-
   beforeEach(() => {
     vi.clearAllMocks();
-    mockSolidFetch.mockResolvedValue({ ok: true });
-    mockAppendFolderToCatalog.mockResolvedValue(undefined);
-    mockLinkCatalogToProfile.mockResolvedValue(undefined);
+    pod = new FakePod(root);
+    pod.mkdir(files);
   });
 
-  it('calls createChildAndOverwrite with a slugified container URI for a valid name', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    const onDone = vi.fn();
-    render(<NewFolderInput parentContainer={mockContainer} catalogUri={catalogUri} profileHasCatalog onDone={onDone} />);
+  it('creates a folder named after the trimmed name and lists it in the catalog under that title', async () => {
+    const onDone = submit('  My Project Docs  ');
 
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'My Project Docs' } });
-    fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
-
-    await waitFor(() => {
-      expect(mockCreateChildAndOverwrite).toHaveBeenCalledWith('my-project-docs/');
-    });
-    expect(onDone).toHaveBeenCalledOnce();
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(pod.has(`${files}My%20Project%20Docs/`)).toBe(true);
+    expect(catalogRows()).toEqual([expect.objectContaining({ uri: `${files}My%20Project%20Docs/`, title: 'My Project Docs' })]);
   });
 
-  it('registers the typed name as the catalog title', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    const onDone = vi.fn();
-    render(<NewFolderInput parentContainer={mockContainer} catalogUri={catalogUri} profileHasCatalog onDone={onDone} />);
-
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'My Project Docs' } });
-    fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
-
-    await waitFor(() => {
-      expect(mockAppendFolderToCatalog).toHaveBeenCalledWith({
-        catalogUri,
-        folderUri: 'https://pod.example/files/my-project-docs/',
-        parentUri: 'https://pod.example/files/',
-        title: 'My Project Docs',
-        modified: expect.any(String),
-        publisherWebId: 'https://pod.example/profile/card#me',
-        fetch: mockSolidFetch,
-      });
-    });
-  });
-
-  it('trims whitespace from the name before creating the container', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    const onDone = vi.fn();
-    render(<NewFolderInput parentContainer={mockContainer} catalogUri={catalogUri} profileHasCatalog onDone={onDone} />);
-
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '  trimmed name  ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
-
-    await waitFor(() => {
-      expect(mockCreateChildAndOverwrite).toHaveBeenCalledWith('trimmed-name/');
-    });
-  });
-
-  it('blocks submission and shows validation error for names with illegal characters', async () => {
-    const onDone = vi.fn();
-    render(<NewFolderInput parentContainer={mockContainer} catalogUri={catalogUri} profileHasCatalog onDone={onDone} />);
-
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'bad/name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
+  it('blocks submission and shows validation error for names with illegal characters', () => {
+    const onDone = submit('bad/name');
 
     expect(screen.getByText('fileExplorer.newFolderInvalidChars')).toBeInTheDocument();
-    expect(mockCreateChildAndOverwrite).not.toHaveBeenCalled();
+    expect(pod.writes()).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('shows the notification error and stays open when the LDP call fails', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: true, message: 'Permission denied' });
-    const onDone = vi.fn();
-    render(<NewFolderInput parentContainer={mockContainer} catalogUri={catalogUri} profileHasCatalog onDone={onDone} />);
+  it('blocks submission for a name that would point at the parent folder', () => {
+    const onDone = submit('..');
 
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'valid-name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
-
-    await waitFor(() => {
-      expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderError');
-    });
+    expect(screen.getByText('fileExplorer.nameProblem.dot-segment')).toBeInTheDocument();
+    expect(pod.writes()).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
   });
 
-  it('shows the notification error and removes the folder when the catalog write fails', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    mockAppendFolderToCatalog.mockRejectedValue(new Error('Catalog PATCH failed'));
-    const onDone = vi.fn();
-    render(<NewFolderInput parentContainer={mockContainer} catalogUri={catalogUri} profileHasCatalog onDone={onDone} />);
+  it('says the name is taken and stays open when a folder of that name exists', async () => {
+    pod.mkdir(`${files}docs/`);
+    const onDone = submit('docs');
 
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'valid-name' } });
-    fireEvent.click(screen.getByRole('button', { name: 'fileExplorer.createFolder' }));
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderExists'));
+    expect(onDone).not.toHaveBeenCalled();
+  });
 
-    await waitFor(() => {
-      expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderError');
-    });
-    expect(mockSolidFetch).toHaveBeenCalledWith('https://pod.example/files/valid-name/', { method: 'DELETE' });
+  it('says the name is taken when the catalog lists it in this folder under the old lower-case container', async () => {
+    pod.mkdir(`${files}my-photos/`);
+    const onDone = submit('My Photos', new Map([[`${files}my-photos/`, 'My Photos']]));
+
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderExists'));
+    expect(pod.writes()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('shows the general error and stays open when the pod refuses the folder', async () => {
+    pod.intercept = (request) => (request.method === 'PUT' && request.url === `${files}valid-name/` ? new Response(null, { status: 403 }) : undefined);
+    const onDone = submit('valid-name');
+
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderError'));
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('shows the general error and removes the folder when the catalog write fails', async () => {
+    pod.intercept = (request) => (request.url === catalogUri && request.method !== 'GET' && request.method !== 'HEAD' ? new Response(null, { status: 503 }) : undefined);
+    const onDone = submit('valid-name');
+
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderError'));
+    expect(pod.has(`${files}valid-name/`)).toBe(false);
     expect(onDone).not.toHaveBeenCalled();
   });
 });

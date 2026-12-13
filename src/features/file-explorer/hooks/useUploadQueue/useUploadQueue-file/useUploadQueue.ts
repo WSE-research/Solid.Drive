@@ -12,10 +12,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLdo } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
-import { containerSlugFor } from "@/features/file-explorer/services/containerSlug";
 import { createMutex, createTransferPool } from "@/features/file-explorer/services/transferPool";
+import { entryHasFileName } from "@/features/file-explorer/services/catalogNameMatch";
+import { knownUploadErrorMessage } from "@/features/file-explorer/services/uploadErrorMessage";
 import { validateFile } from "@/infrastructure/validation/validateFile";
 import { ENV } from "@/config";
 import type { SolidContainer } from "@ldo/connected-solid";
@@ -56,62 +58,66 @@ export interface UseUploadQueueReturn {
 }
 
 /**
- * Finds a catalog entry whose title, or whose `accessURL` final segment,
- * matches `fileName`. Lets the queue reject a duplicate before any upload
- * runs, since the catalog SPARQL PATCH would otherwise return 500.
+ * Finds a catalog entry, in any folder, whose title or stored file name is
+ * `fileName`. Lets the queue reject a duplicate before any upload runs.
  */
 function findExistingEntryByFilename(entries: CatalogEntry[], fileName: string): CatalogEntry | undefined {
-  return entries.find((entry) => {
-    if (entry.title === fileName) return true;
-    try {
-      return decodeURIComponent(entry.accessURL).endsWith(`/${fileName}`);
-    } catch {
-      return entry.accessURL.endsWith(`/${encodeURIComponent(fileName)}`);
-    }
-  });
+  return entries.find((entry) => entryHasFileName(entry, fileName));
 }
 
 /**
  * Returns the parent folder name for a per-file container instance URI
  * such as `https://pod.example/backup/duplicate.txt/index.ttl`. The
- * filename-shaped slug sits one level above the index document, so the
+ * file's own container sits one level above the index document, so the
  * folder name is two segments above the trailing slash.
  */
 function extractFolderName(instanceUri: string): string {
   const trimmed = instanceUri.replace(/\/index\.ttl$/, "").replace(/\/$/, "");
   const segments = trimmed.split("/").filter(Boolean);
-  // Drop the per-file container slug; the folder name sits one level above.
+  // Drop the file's own container; the folder name sits one level above.
   segments.pop();
   return decodeURIComponent(segments[segments.length - 1] ?? "");
 }
 
-/** Key under which two files would fight over the same per-file container. */
+/**
+ * Key under which two files would fight over the same per-file container.
+ * The container is named after the exact file name, so only the same name
+ * in the same folder collides.
+ */
 function collisionKey(destinationUri: string, fileName: string): string {
-  return `${destinationUri} ${containerSlugFor(fileName)}`;
+  return `${destinationUri} ${fileName}`;
+}
+
+/** The message an upload row shows for an upload that threw `error`. */
+function uploadRowError(error: unknown, item: UploadQueueItem, translate: TFunction): string {
+  const target = { fileName: item.file.name, folderLabel: item.destinationLabel };
+  const known = knownUploadErrorMessage(error, target, translate);
+  if (known) return known;
+  return error instanceof Error ? error.message : String(error);
 }
 
 /**
- * Owns the bulk-upload tray queue.
+ * Manages the bulk upload queue and schedules file transfers.
  *
  * @remarks
- * **Concurrency.** Transfers run through a {@link createTransferPool} of
- * `ENV.uploadConcurrency`. Creating the per-file container, PUTting the binary
- * and writing `index.ttl` all touch only that file's own subtree, so they
- * parallelise cleanly; the catalog append does not, and is serialised through a
- * mutex passed into `upload` as `withCatalogLock`. The mutex is created once per
- * hook instance, which is the right scope: one tray owns one catalog.
+ * **Concurrency.** Uploads run through a {@link createTransferPool} with
+ * a concurrency limit of `ENV.uploadConcurrency`. Container creation,
+ * binary uploads, and metadata writes can run in parallel because each
+ * operates within its own file container. Catalog updates, however, modify
+ * a shared resource and must be serialised through `withCatalogLock`.
+ * Each hook instance owns one mutex, as each tray manages one catalog.
  *
- * **Why the queue lives in a ref.** The model is a `Map` in a ref, mirrored into
- * React state purely for rendering. Scheduling off React state does not work
- * here: an item's status has to be claimed in the same synchronous tick it is
- * picked, or two passes of the scheduler both see it as `queued` and start it
- * twice. React state is not readable synchronously after a set, and awaiting a
- * microtask does not guarantee a commit — the previous implementation's
- * `await Promise.resolve()` "let setItems flush" comment relied on exactly that,
- * and combined with a `handledIds` set that outlived the drain it meant an item
- * retried or enqueued while a drain was in flight could be stranded in `queued`
- * forever. Driving from the ref removes the class of bug rather than the
- * instance.
+ * **Queue management.** The queue is stored in a `Map` inside a ref,
+ * with React state used only for rendering. The scheduler needs to mark
+ * an item as claimed immediately to prevent it from being picked up twice.
+ * React state updates do not provide this guarantee, and awaiting a
+ * microtask does not ensure that pending state updates have been committed.
+ *
+ * The previous implementation also kept a `handledIds` set that could
+ * leave retried or newly queued items unprocessed during an active drain.
+ * Keeping the queue in a ref allows the scheduler to read and update
+ * its current state synchronously, preventing both duplicate transfers
+ * and items getting stuck in the queue.
  *
  * @public
  */
@@ -130,18 +136,18 @@ export function useUploadQueue(
   /** Ids handed to the pool and not yet finished; guards against double-start. */
   const inFlightRef = useRef(new Set<string>());
   /**
-   * Container slugs claimed by this tray, so two files in one batch that map to
-   * the same slug cannot both pass the duplicate check. The catalog prop cannot
+   * File names claimed by this tray, per folder, so two files of the same name
+   * in one batch cannot both pass the duplicate check. The catalog prop cannot
    * cover this: it only refreshes after a round trip, so within a batch it is
    * always at least one upload stale.
    */
-  const claimedSlugsRef = useRef(new Set<string>());
+  const claimedNamesRef = useRef(new Set<string>());
   /**
-   * Slugs under which something was actually written. Kept separately from the
+   * Names under which something was actually written. Kept separately from the
    * model because a dismissed row leaves no model entry, and "dismissed" must
-   * not be mistaken for "failed" when deciding whether the slug is free again.
+   * not be mistaken for "failed" when deciding whether the name is free again.
    */
-  const succeededSlugsRef = useRef(new Set<string>());
+  const succeededNamesRef = useRef(new Set<string>());
 
   const poolRef = useRef(createTransferPool(ENV.uploadConcurrency));
   const catalogMutexRef = useRef(createMutex());
@@ -179,11 +185,11 @@ export function useUploadQueue(
   /**
    * Runs one item end to end.
    *
-   * Never throws — every failure lands on the row instead. The whole body is
-   * wrapped, not only the upload call: `getResource` can throw too, and an
-   * escaping rejection would leave the row stuck on "uploading" forever, so
-   * `hasActive` stays true and the tray never closes, with nothing to show for
-   * it but an unhandled rejection in the console.
+  * Errors are caught and recorded on the item rather than propagated.
+  * This includes failures from `getResource`, not just the upload itself.
+  * Without this, an unhandled rejection could leave the item stuck in
+  * the uploading state, keeping `hasActive` true and preventing the
+  * tray from closing.
    */
   const runItem = useCallback(async (item: UploadQueueItem) => {
     // The pool may have queued this item for a while, and the user can have
@@ -226,16 +232,16 @@ export function useUploadQueue(
         profileHasCatalog: profileHasCatalogRef.current,
         withCatalogLock: (section) => catalogMutexRef.current.run(section),
       });
-      succeededSlugsRef.current.add(collisionKey(item.destinationUri, item.file.name));
+      succeededNamesRef.current.add(collisionKey(item.destinationUri, item.file.name));
       if (!cancelledRef.current) patchItem(item.id, { status: "success" });
     } catch (err) {
       if (cancelledRef.current) return;
       patchItem(item.id, {
         status: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: uploadRowError(err, item, translate),
       });
     }
-  }, [patchItem, getResource, upload]);
+  }, [patchItem, getResource, upload, translate]);
 
   /**
    * Hands every unclaimed queued item to the pool. Safe to call as often as
@@ -259,7 +265,7 @@ export function useUploadQueue(
       }
 
       const key = collisionKey(item.destinationUri, item.file.name);
-      if (claimedSlugsRef.current.has(key)) {
+      if (claimedNamesRef.current.has(key)) {
         patchItem(item.id, {
           status: "error",
           error: translate("fileExplorer.uploadDuplicate", {
@@ -269,7 +275,7 @@ export function useUploadQueue(
         });
         continue;
       }
-      claimedSlugsRef.current.add(key);
+      claimedNamesRef.current.add(key);
 
       // Claimed synchronously, before any await, so a second pump in the same
       // tick cannot pick the same item.
@@ -278,14 +284,13 @@ export function useUploadQueue(
         .run(() => runItem(item))
         .finally(() => {
           inFlightRef.current.delete(item.id);
-          // Release the slug only if nothing was written under it, so a retry
-          // can proceed. `succeededSlugsRef` is consulted rather than the
+          // Release the name only if nothing was written under it, so a retry
+          // can proceed. `succeededNamesRef` is consulted rather than the
           // model, because a dismissed row is simply absent from the model and
-          // would otherwise be indistinguishable from a failed one -- which
-          // would free a slug whose container exists on the Pod, and let the
-          // next upload of that name overwrite it.
-          if (!succeededSlugsRef.current.has(key)) {
-            claimedSlugsRef.current.delete(key);
+          // would otherwise be indistinguishable from a failed one, which
+          // would free a name whose container exists on the Pod.
+          if (!succeededNamesRef.current.has(key)) {
+            claimedNamesRef.current.delete(key);
           }
         });
     }

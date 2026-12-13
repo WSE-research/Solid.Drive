@@ -304,6 +304,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
               mainContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              catalogEntries={catalogEntries}
               onUploadSuccess={handleUploadDone}
               prefilledFile={prefilledFile}
             />
@@ -373,6 +374,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
               parentContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              folderTitles={folderTitles}
               onDone={handleNewFolderDone}
             />
           )}

@@ -30,27 +30,6 @@ export interface ReloadableResource {
   reload: () => Promise<void>;
 }
 
-export interface UploadResult {
-  isError: boolean;
-  message: string;
-  resource: SolidLeaf;
-}
-
-export interface FileContainerResource {
-  uploadChildAndOverwrite: (
-    name: string,
-    file: File,
-    mimeType: string
-  ) => Promise<UploadResult>;
-  child: (name: string) => unknown;
-}
-
-export interface ContainerCreationResult {
-  isError: boolean;
-  message: string;
-  resource: FileContainerResource;
-}
-
 export interface ProfileFields {
   name: string;
   imgUrl: string;

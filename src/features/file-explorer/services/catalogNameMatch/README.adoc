@@ -1,0 +1,38 @@
+= catalogNameMatch
+
+Provides helpers for finding files and folders by name in the catalog.
+These checks prevent duplicate names before a file is uploaded or a
+folder is created.
+
+`entryHasFileName(entry, fileName)` checks whether the catalog entry's
+title or stored file name matches `fileName`.
+
+`findFileInFolder(entries, folderUri, fileName)` finds a matching file
+directly within the specified folder.
+
+`findFolderInFolder(folderTitles, parentUri, title)` finds the URL of a
+folder with the given title directly within its parent folder.
+`folderTitles` maps folder URLs to their catalog titles.
+
+All three functions support both the current container layout and the
+legacy lowercase container layout (e.g. `my-report.txt/My%20Report.txt`
+and `my-photos/`).
+
+Name comparisons are case-sensitive, meaning `Notes.txt` and `notes.txt`
+are treated as distinct names.
+
+== See also
+
+* link:../../components/FileUpload/[FileUpload] refuses a file whose name is already in the folder.
+* link:../../hooks/useUploadQueue/[useUploadQueue] refuses a dropped file whose name the catalog already lists.
+* link:../../hooks/useCreateFolder/[useCreateFolder] refuses a folder title the parent already holds.
+
+== Navigation
+
+.Parent
+link:../[file-explorer/services]
+
+.Uses
+* link:../../../../config/[config]
+* link:../../../../infrastructure/solid/catalog/[catalog]: `resourceFileName`
+* link:../../../../types/[types]

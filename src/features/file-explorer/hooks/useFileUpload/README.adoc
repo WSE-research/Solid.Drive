@@ -1,15 +1,19 @@
 = useFileUpload
 
 Handles the full file upload sequence to a Solid Pod.
-Cleans up the created container on failure to avoid orphaned data.
+Removes everything it created on failure to avoid orphaned data.
 
 == Upload sequence
 
-. Creates a child container inside `mainContainer`
-. Uploads the binary file
+. Creates a container within `mainContainer` using the file name.
+. Stores the file inside the container under its original name.
 . Writes `index.ttl` with DCAT metadata (title, publisher, MIME type, size, upload date)
 . Appends a dataset entry to `catalog.ttl`
 . Links the catalog to the user's profile (if not already linked)
+. Reloads `mainContainer` to display the uploaded file without requiring a manual refresh.
+
+The file name is URL-encoded once and reused for both the container and the file. For example, `Track #1.mp3` is stored at `Track%20%231.mp3/Track%20%231.mp3`, with the catalog referencing the same URL. 
+Both the container and the file are created only if their respective URLs are unoccupied, preventing existing resources from being overwritten. A name conflict throws a `ResourceExistsError` Invalid or reserved names, such as  `index.ttl`, throw an `InvalidResourceNameError` before any network requests are made.
 
 == Returns
 
@@ -31,5 +35,7 @@ link:../[file-explorer/hooks]
 .Uses
 * link:../../../../config/[config]
 * link:../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../infrastructure/solid/conditionalWrite/[conditionalWrite]
 * link:../../../../infrastructure/solid/resourceGuards/[resourceGuards]
+* link:../../../../infrastructure/solid/resourceName/[resourceName]
 * link:../../../../infrastructure/validation/fileTypeRegistry/[fileTypeRegistry]

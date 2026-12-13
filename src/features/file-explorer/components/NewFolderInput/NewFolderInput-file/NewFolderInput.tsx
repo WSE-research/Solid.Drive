@@ -8,7 +8,7 @@ import { useState, useCallback } from "react";
 import type { FunctionComponent } from "react";
 import { useTranslation } from "react-i18next";
 import type { SolidContainer } from "@ldo/connected-solid";
-import { useCreateFolder } from "@/features/file-explorer/hooks/useCreateFolder";
+import { folderCreationErrorKey, useCreateFolder } from "@/features/file-explorer/hooks/useCreateFolder";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 
 /**
@@ -18,6 +18,8 @@ interface NewFolderInputProps {
   parentContainer: SolidContainer;
   catalogUri: string;
   profileHasCatalog: boolean;
+  /** Each folder's URL and title as the catalog lists them. */
+  folderTitles: ReadonlyMap<string, string>;
   onDone: () => void;
 }
 
@@ -30,6 +32,7 @@ export const NewFolderInput: FunctionComponent<NewFolderInputProps> = ({
   parentContainer,
   catalogUri,
   profileHasCatalog,
+  folderTitles,
   onDone,
 }) => {
   const [translate] = useTranslation();
@@ -63,12 +66,23 @@ export const NewFolderInput: FunctionComponent<NewFolderInputProps> = ({
     }
     setValidationError(null);
     try {
-      await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog });
+      await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
       onDone();
-    } catch {
-      showError(translate("fileExplorer.newFolderError"));
+    } catch (error) {
+      showError(translate(folderCreationErrorKey(error)));
     }
-  }, [folderName, validateName, createFolder, parentContainer, catalogUri, profileHasCatalog, onDone, showError, translate]);
+  }, [
+    folderName,
+    validateName,
+    createFolder,
+    parentContainer,
+    catalogUri,
+    profileHasCatalog,
+    folderTitles,
+    onDone,
+    showError,
+    translate,
+  ]);
 
   const handleKeyDown = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") void handleSubmit();

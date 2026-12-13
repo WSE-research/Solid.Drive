@@ -38,6 +38,8 @@ Owns the bulk-upload tray queue. Each enqueued file flows through `validateFile`
 
 * link:../../../../infrastructure/validation/validateFile/[validateFile]
 * link:../useFileUpload/[useFileUpload]
+* link:../../services/catalogNameMatch/[catalogNameMatch] decides whether a catalog row is a file of the dropped name, in either container layout.
+* link:../../services/uploadErrorMessage/[uploadErrorMessage] words the message for a name that is taken or that the Pod cannot hold.
 
 == Navigation
 

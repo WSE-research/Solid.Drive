@@ -366,6 +366,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
               mainContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              catalogEntries={catalogEntries}
               onUploadSuccess={handleUploadSuccess}
               prefilledFile={prefilledFile}
             />
@@ -376,6 +377,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
               parentContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              folderTitles={folderTitles}
               onOpenChange={handleNewFolderOpenChange}
             />
           )}
