@@ -1,0 +1,32 @@
+= conditionalWrite
+
+Writes to a Pod that only go through when the target is in the expected state, so two clients writing the same place cannot silently overwrite each other.
+
+`putIfAbsent(uri, content, fetch)` creates the resource at `uri` unless something is already there. The check and the write are one request (`PUT` with `If-None-Match: *`). A URL ending in `/` creates a container. It returns what happened:
+
+[cols="1,3", options="header"]
+|===
+| `kind` | Meaning
+
+| `created` | The resource is new and holds `content`
+| `exists`  | Something was already there and is unchanged
+| `failed`  | The server refused for another reason; `status` holds its answer
+|===
+
+`createResource` does the same as `putIfAbsent` but throws: a `ResourceExistsError` naming the URL when something is there, or an error with the status for any other refusal. A request that never reaches the server throws in both.
+
+`createContainer(uri, fetch)` is `createResource` for an empty container.
+
+== See also
+
+* link:../../../features/file-explorer/hooks/useFileUpload/[useFileUpload] creates a file's container and the file itself with it.
+* link:../../../features/file-explorer/hooks/useCreateFolder/[useCreateFolder] creates folders with it.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../../../config/[config]
+* link:../../../types/[types]
