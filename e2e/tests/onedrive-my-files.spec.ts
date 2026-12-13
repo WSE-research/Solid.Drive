@@ -85,8 +85,6 @@ test("the Create menu opens the New folder dialog and creates a folder", async (
   const dialog = page.locator(".odl-dialog--new-folder");
   await expect(dialog).toBeVisible();
 
-  // The folder name is slugified by useCreateFolder; an already-slug-shaped
-  // name keeps the created row's label predictable.
   const folderName = `e2e-folder-${Date.now()}`;
   await dialog.locator("#odl-new-folder-name").fill(folderName);
   await dialog.getByRole("button", { name: "Create", exact: true }).click();

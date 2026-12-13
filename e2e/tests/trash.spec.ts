@@ -100,7 +100,8 @@ async function moveToBinViaUi(
 
 /**
  * Creates a folder via the Create menu, in whatever container is currently
- * open, and returns its (already slug-shaped) name.
+ * open, and returns its name. The name needs no URL encoding, so it is also
+ * the folder's last path segment.
  */
 async function createFolderViaUi(page: import("@playwright/test").Page): Promise<string> {
   const folderName = `e2e-folder-${Date.now()}`;
@@ -297,6 +298,62 @@ test("Restore returns the file to My Files, removes it from the Recycle bin, and
 
   await after.close();
 });
+
+/**
+ * Names whose URL needs encoding. The upload's description document is
+ * written by LDO, which only these end-to-end tests run for real, so each
+ * escape (`%20`, `%23`, `%25`, `%2B`) goes through it once.
+ */
+const AWKWARD_NAMES = [
+  { label: "# and a space", fileName: (stamp: number) => `Track #${stamp}.mp3` },
+  { label: "a percent sign", fileName: (stamp: number) => `100% done ${stamp}.txt` },
+  { label: "a plus sign", fileName: (stamp: number) => `a+b ${stamp}.txt` },
+];
+
+for (const { label, fileName: nameFor } of AWKWARD_NAMES) {
+  test(`A file whose name holds ${label} is stored where its row says, and comes back to the same URL from the Recycle bin`, async ({ browser, peach }) => {
+    test.setTimeout(TEST_TIMEOUTS.long);
+
+    const fileName = nameFor(Date.now());
+    const segment = encodeURIComponent(fileName);
+    const binaryUri = `${peach.pod.appContainer}${segment}/${segment}`;
+    const content = "not really audio";
+
+    const { page, close } = await freshLogin(browser, peach);
+    await openMyFiles(page);
+    await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
+    await page.locator("nav-rail").getByRole("button", { name: "Create or upload", exact: true }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("menuitem", { name: "Upload files" }).click();
+    await (await chooser).setFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from(content) });
+    // One file opens the upload form, which asks for a title.
+    await page.getByPlaceholder("Add a title…").fill(fileName);
+    await page.getByRole("button", { name: "Upload", exact: true }).click();
+
+    // The row shows up without a reload, and the URL the catalog names holds the file.
+    await expect(page.locator(".odl-files-row--file").filter({ hasText: fileName })).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await shot(page, `file with ${label} in its name uploaded`);
+    const stored = await peach.authedFetch(binaryUri);
+    expect(stored.status).toBe(200);
+    expect(await stored.text()).toBe(content);
+
+    await moveToBinViaUi(page, fileName, true);
+    expect((await peach.authedFetch(binaryUri)).status).toBe(404);
+
+    await navigateToView(page, "Recycle bin");
+    const trashRow = page.locator("trash-row").filter({ hasText: fileName });
+    await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await trashRow.getByRole("button", { name: /^Restore/ }).click();
+    await expect(trashRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+    await shot(page, `file with ${label} in its name restored`);
+
+    const restored = await peach.authedFetch(binaryUri);
+    expect(restored.status).toBe(200);
+    expect(await restored.text()).toBe(content);
+
+    await close();
+  });
+}
 
 /**
  * Deletes "Holiday Snapshot", recreates a file under the exact same name,
