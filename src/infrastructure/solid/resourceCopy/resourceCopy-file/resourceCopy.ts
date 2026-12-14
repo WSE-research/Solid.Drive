@@ -114,6 +114,19 @@ export async function createContainerIfAbsent(containerUri: string, fetch: Fetch
 }
 
 /**
+ * What is at the place of a copy that this client wrote: still its own
+ * copy (with the validators to delete it by), nothing, another version,
+ * or unknown.
+ *
+ * @public
+ */
+export type OwnCopyState =
+  | { kind: "own"; version: ResourceVersion }
+  | { kind: "gone" }
+  | { kind: "other" }
+  | { kind: "unknown" };
+
+/**
  * Reads a copy that this client wrote, and tells whether it still holds
  * exactly the bytes of its source.
  *
@@ -123,24 +136,41 @@ export async function createContainerIfAbsent(containerUri: string, fetch: Fetch
  * Server sends none), so the version of the copy is only known by reading
  * it, and only the bytes tell that nobody wrote over it since.
  *
- * @returns The validators of the copy when it holds the source's bytes;
- * null when it is gone, differs, or either side cannot be read.
+ * @returns "own" with the validators of the copy when it holds the
+ * source's bytes; "gone" when the copy is not there (404 or 410); "other"
+ * when it holds other bytes; "unknown" when the copy or its source cannot
+ * be read, so that it may still be the own copy.
  *
  * @public
  */
-export async function versionOfOwnCopy(sourceUri: string, targetUri: string, fetch: FetchFn): Promise<ResourceVersion | null> {
+export async function ownCopyState(sourceUri: string, targetUri: string, fetch: FetchFn): Promise<OwnCopyState> {
   try {
     const [target, source] = await Promise.all([
       fetch(targetUri, { cache: "no-store" }),
       fetch(sourceUri, { cache: "no-store" }),
     ]);
-    if (!target.ok || !source.ok) return null;
+    if (target.status === 404 || target.status === 410) return { kind: "gone" };
+    if (!target.ok || !source.ok) return { kind: "unknown" };
     const [targetBytes, sourceBytes] = await Promise.all([target.arrayBuffer(), source.arrayBuffer()]);
-    if (!sameBytes(new Uint8Array(targetBytes), new Uint8Array(sourceBytes))) return null;
-    return versionOf(target);
+    if (!sameBytes(new Uint8Array(targetBytes), new Uint8Array(sourceBytes))) return { kind: "other" };
+    return { kind: "own", version: versionOf(target) };
   } catch {
-    return null;
+    return { kind: "unknown" };
   }
+}
+
+/**
+ * The validators of a copy that this client wrote, while it still holds
+ * exactly the bytes of its source; see {@link ownCopyState}.
+ *
+ * @returns Null when the copy is gone, differs, or either side cannot be
+ * read.
+ *
+ * @public
+ */
+export async function versionOfOwnCopy(sourceUri: string, targetUri: string, fetch: FetchFn): Promise<ResourceVersion | null> {
+  const state = await ownCopyState(sourceUri, targetUri, fetch);
+  return state.kind === "own" ? state.version : null;
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {

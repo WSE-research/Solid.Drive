@@ -654,13 +654,13 @@ describe('restoreTrashedFile', () => {
       expect(aclWrites(fetchFn).map(([, init]) => [init?.method, init?.body])).toEqual([['PUT', ownRule]]);
     });
 
-    it('still reports the failure, and that something was left, when putting that rule back fails', async () => {
+    it('still reports the failure, without saying that copies were left, when putting that rule back fails', async () => {
       mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
       const fetchFn = existingWithRule({ [`PUT ${aclUri}`]: errorResponse(503, 'Service Unavailable') });
 
       const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
-      expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
+      expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
       expect(aclWrites(fetchFn)).toHaveLength(1);
     });
 
@@ -677,7 +677,7 @@ describe('restoreTrashedFile', () => {
     });
   });
 
-  it('keeps the access rule it wrote while the container it created cannot be removed, and says that something was left', async () => {
+  it('takes back the access rule it wrote, even while the container it created cannot be removed, once none of its copies is left', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     mockDeleteResource.mockRejectedValueOnce(new Error('network down'));
     const aclUri = `${originalContainerUri}.acl`;
@@ -688,8 +688,24 @@ describe('restoreTrashedFile', () => {
 
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+    expect(deletesOf(fetchFn)).toContain(aclUri);
+  });
+
+  it('keeps the access rule it wrote, and says that a copy may be left, while its copy cannot be read', async () => {
+    mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+    const aclUri = `${originalContainerUri}.acl`;
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}`]: new Response('', { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } }),
+      [`GET ${originalContainerUri}`]: okResponse('', 'text/turtle'),
+      [`GET ${originalContainerUri}photo.jpg`]: errorResponse(503, 'Service Unavailable'),
+    });
+
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
     expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
-    expect(deletesOf(fetchFn)).not.toContain(aclUri);
+    expect(deletesOf(fetchFn)).toEqual([]);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
   it('still rolls back its copies when the access rule it wrote cannot be found', async () => {

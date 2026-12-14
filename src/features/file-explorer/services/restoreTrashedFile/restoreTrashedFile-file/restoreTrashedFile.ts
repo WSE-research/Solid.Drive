@@ -32,7 +32,7 @@ import { appendToCatalog, resourceFileName } from "@/infrastructure/solid/catalo
 import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { ResourceExistsError, deleteIfUnchanged, type ResourceVersion } from "@/infrastructure/solid/preconditions";
-import { copyResource, createContainerIfAbsent, versionOfOwnCopy } from "@/infrastructure/solid/resourceCopy";
+import { copyResource, createContainerIfAbsent, ownCopyState } from "@/infrastructure/solid/resourceCopy";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
@@ -122,10 +122,10 @@ export interface RestoreFailureNotes {
    */
   occupantPartlyMovedToTrash?: true;
   /**
-   * The rollback could not remove everything the restore wrote, because
-   * another client wrote to the same place or a step failed: some
-   * restored items are still there, under the rule the restore wrote for
-   * them, and the trash entry is intact.
+   * A copy of the restore's own is, or may be, still at the place: the
+   * rollback could not remove it, because another client wrote to the
+   * same place or a step failed. It keeps the rule the restore wrote for
+   * it, and the trash entry is intact.
    */
   restoredCopiesLeft?: true;
 }
@@ -172,43 +172,41 @@ interface RestoreWrites {
  * another client may have written over it since. The binary goes before
  * `index.ttl`. A container the restore created is deleted only if it is
  * empty then (`deleteResource` with nothing copied: anything in it stops
- * the delete), and it keeps the access rule the restore wrote while it
- * stays, unless the restore never wrote anything into it: then the rule
- * guards only another client's data and goes. A container that existed
- * before gets its own rule back, or loses
- * the restore's rule if it had none, so that it is not left under the
- * rule of its parent. Best-effort: a failed step is skipped.
+ * the delete); another client's data keeps it.
  *
- * @returns Whether everything the restore wrote is gone, or back as it
- * was: false when a copy stayed, or a rule the restore wrote, on the
- * container it created or on one that existed before.
+ * A rule goes only with what it guards. While a copy of the restore's own
+ * may be left (its delete was refused or its outcome is unknown, or the
+ * copy cannot be read), the container keeps the rule the restore wrote,
+ * which is the file's own. Once none is left, the rule goes as if the
+ * restore had written nothing: a container that existed before gets its
+ * own rule back, or loses the restore's rule if it had none, and so does
+ * a container the restore created that another client's data keeps.
+ * Otherwise that data would be under the file's rule, which may admit
+ * people the data's writer did not mean to. Best-effort: a failed step is
+ * skipped.
+ *
+ * @returns False when a copy of the restore's own may be left; true when
+ * none is, whatever another client left in the container.
  * @internal
  */
 async function rollbackRestoredCopy(writes: RestoreWrites, fetch: FetchFn): Promise<boolean> {
   const aclUri = writes.aclOfContainerUri ? await discoverAclUri(writes.aclOfContainerUri, fetch).catch(() => null) : null;
-  let allRemoved = true;
+  let ownCopyLeft = false;
   for (const { uri, sourceUri } of writes.resources) {
-    const version = await versionOfOwnCopy(sourceUri, uri, fetch);
-    if (!version) continue;
-    const outcome = await deleteIfUnchanged(uri, version, fetch);
-    if (outcome.kind === "kept" || outcome.kind === "uncertain") allRemoved = false;
+    const copy = await ownCopyState(sourceUri, uri, fetch);
+    if (copy.kind === "unknown") ownCopyLeft = true;
+    if (copy.kind !== "own") continue;
+    const outcome = await deleteIfUnchanged(uri, copy.version, fetch);
+    if (outcome.kind === "kept" || outcome.kind === "uncertain") ownCopyLeft = true;
   }
+  if (ownCopyLeft) return false;
   if (writes.createdContainerUri) {
-    const removed = await deleteResource({ containerUri: writes.createdContainerUri, fetch, onlyCopied: NOTHING_COPIED }).then(
-      (result) => result.ok,
-      () => false,
-    );
-    // Kept while another client's data is in it. Once the restore wrote
-    // into it, it keeps the restore's rule too, which then guards what the
-    // restore may have left. If the restore never wrote into it, that rule
-    // guards only the other client's data, and goes.
-    if (!removed && writes.resources.length > 0) return allRemoved && !writes.aclOfContainerUri;
+    await deleteResource({ containerUri: writes.createdContainerUri, fetch, onlyCopied: NOTHING_COPIED }).catch(() => undefined);
   }
-  if (!aclUri) return allRemoved;
-  const ruleUndone = writes.priorRule !== null
-    ? await writeAclDocument(aclUri, writes.priorRule, fetch).then(() => true, () => false)
-    : await fetch(aclUri, { method: "DELETE" }).then((response) => response.ok || response.status === 404, () => false);
-  return allRemoved && ruleUndone;
+  if (!aclUri) return true;
+  if (writes.priorRule !== null) await writeAclDocument(aclUri, writes.priorRule, fetch).catch(() => undefined);
+  else await fetch(aclUri, { method: "DELETE" }).catch(() => undefined);
+  return true;
 }
 
 /** For a delete that must remove a container only while it is empty. */
@@ -481,7 +479,10 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   };
   // Anything in the container that the restore did not write is another
   // client's: the restore writes no rule over it and nothing next to it.
-  const holdsOthersData = async () => (await listContainerChildren(targetContainerUri, fetch)).length > 0;
+  const holdsOthersData = async () => {
+    const own = new Set(writes.resources.map(({ uri }) => uri));
+    return (await listContainerChildren(targetContainerUri, fetch)).some((uri) => !own.has(uri));
+  };
   let aclRestored = false;
   try {
     if (await createContainerIfAbsent(targetContainerUri, fetch)) {
@@ -517,6 +518,9 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
     await createCopy(getTrashPayloadUri(trashItemContainerUri), targetBinaryUri, entry.mediaType);
     await createCopy(`${trashItemContainerUri}${INDEX_FILE}`, targetIndexUri, CONTENT_TYPES.TURTLE);
+    // Once more after the upload, which can take long: what another client
+    // wrote next to the file meanwhile would stay under the file's rule.
+    if (await holdsOthersData()) throw new ResourceExistsError(targetContainerUri);
 
     await appendToCatalog({
       catalogUri,

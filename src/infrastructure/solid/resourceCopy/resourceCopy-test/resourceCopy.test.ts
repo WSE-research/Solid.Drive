@@ -4,6 +4,7 @@ import {
   ensureContainer,
   copyContainerTree,
   createContainerIfAbsent,
+  ownCopyState,
   versionOfOwnCopy,
 } from '../resourceCopy-file/resourceCopy';
 import { ResourceExistsError } from '@/infrastructure/solid/preconditions';
@@ -341,6 +342,26 @@ describe('versionOfOwnCopy', () => {
     await versionOfOwnCopy(sourceUri, targetUri, fetchFn);
 
     expect(fetchFn.mock.calls.map(([, init]) => init?.cache)).toEqual(['no-store', 'no-store']);
+  });
+});
+
+describe('ownCopyState', () => {
+  const sourceUri = 'https://pod.example/trash/abc/payload';
+  const targetUri = 'https://pod.example/app/photo.jpg/photo.jpg';
+  const serving = (target: Response, source: Response): FetchFn => async (input) => (String(input) === targetUri ? target : source);
+
+  it('tells the own copy, with its validators, from one that is gone and one that someone wrote over', async () => {
+    await expect(ownCopyState(sourceUri, targetUri, serving(new Response('bytes', { headers: { ETag: '"t1"' } }), new Response('bytes'))))
+      .resolves.toMatchObject({ kind: 'own', version: { etag: '"t1"' } });
+    await expect(ownCopyState(sourceUri, targetUri, serving(new Response(null, { status: 404 }), new Response('bytes')))).resolves.toEqual({ kind: 'gone' });
+    await expect(ownCopyState(sourceUri, targetUri, serving(new Response(null, { status: 410 }), new Response('bytes')))).resolves.toEqual({ kind: 'gone' });
+    await expect(ownCopyState(sourceUri, targetUri, serving(new Response('their bytes'), new Response('bytes')))).resolves.toEqual({ kind: 'other' });
+  });
+
+  it('cannot tell, so that the copy may still be its own, when the copy or its source cannot be read', async () => {
+    await expect(ownCopyState(sourceUri, targetUri, serving(new Response(null, { status: 503 }), new Response('bytes')))).resolves.toEqual({ kind: 'unknown' });
+    await expect(ownCopyState(sourceUri, targetUri, serving(new Response('bytes'), new Response(null, { status: 500 })))).resolves.toEqual({ kind: 'unknown' });
+    await expect(ownCopyState(sourceUri, targetUri, async () => { throw new TypeError('network down'); })).resolves.toEqual({ kind: 'unknown' });
   });
 });
 

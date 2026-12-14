@@ -132,4 +132,47 @@ describe('restoreTrashedFile when another client writes into the file\'s place m
     expect(pod.body(notes)).toBe(THEIRS);
     expect(pod.body(`${trashItem}payload`)).toBe(REPORT);
   });
+
+  it('reports the place as occupied, and leaves no saved rule over it, when another client writes into it while the file is uploaded', async () => {
+    const pod = await seed([], [bob]);
+    // Another client saves notes.md next to the file while the restore uploads it.
+    onFirst(pod, (request) => request.method === 'PUT' && request.url === index, () => pod.write(notes, THEIRS));
+
+    const result = await restore(pod);
+
+    expect(result).toMatchObject({ ok: false, reason: 'occupied' });
+    expect(result).not.toHaveProperty('restoredCopiesLeft');
+    expect(pod.accessModes(bob, notes)).toEqual([]);
+    expect(pod.has(`${container}.acl`)).toBe(false);
+    expect(pod.has(binary)).toBe(false);
+    expect(pod.has(index)).toBe(false);
+    expect(pod.body(notes)).toBe(THEIRS);
+    expect(parseCatalog(pod.body(catalogUri) ?? '', catalogUri).map((row) => row.uri)).not.toContain(index);
+    expect(pod.body(`${trashItem}payload`)).toBe(REPORT);
+  });
+
+  it('takes back the saved rule, and says that nothing of its own was left, when its rollback removed its copies but another client\'s file keeps the folder', async () => {
+    const pod = await seed([], [bob]);
+    // Another client saves notes.md next to the file after the restore's last look, and the catalog cannot be written.
+    let done = false;
+    pod.intercept = (request) => {
+      if (request.url !== catalogUri || request.method === 'GET' || request.method === 'HEAD') return undefined;
+      if (!done) {
+        done = true;
+        pod.write(notes, THEIRS);
+      }
+      return new Response(null, { status: 503, statusText: 'Service Unavailable' });
+    };
+
+    const result = await restore(pod);
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed' });
+    expect(result).not.toHaveProperty('restoredCopiesLeft');
+    expect(pod.has(binary)).toBe(false);
+    expect(pod.has(index)).toBe(false);
+    expect(pod.body(notes)).toBe(THEIRS);
+    expect(pod.has(`${container}.acl`)).toBe(false);
+    expect(pod.accessModes(bob, notes)).toEqual([]);
+    expect(pod.body(`${trashItem}payload`)).toBe(REPORT);
+  });
 });
