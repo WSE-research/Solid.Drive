@@ -36,6 +36,10 @@ export interface ListContainerChildrenOptions {
  * never copied, so every answer except 2xx, and a 2xx answer that is not
  * valid Turtle, throws.
  *
+ * The request bypasses the HTTP cache: callers decide from a listing what
+ * to copy, what to delete, and whether a place is free, so it must be the
+ * server's current one, not one a cache kept from before.
+ *
  * @throws Error if the request fails, the answer is not 2xx (unless
  * `missingAsEmpty` covers it), or the body cannot be parsed.
  *
@@ -46,7 +50,7 @@ export async function listContainerChildren(
   fetch: FetchFn,
   options: ListContainerChildrenOptions = {},
 ): Promise<string[]> {
-  const response = await fetch(containerUri, { headers: ACCEPT_TURTLE });
+  const response = await fetch(containerUri, { headers: ACCEPT_TURTLE, cache: "no-store" });
   if (options.missingAsEmpty && (response.status === 404 || response.status === 410)) return [];
   if (!response.ok) {
     throw new Error(`Failed to list ${containerUri}: ${response.status} ${response.statusText}`);
