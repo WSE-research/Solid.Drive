@@ -133,6 +133,7 @@
     "deleteFolderConfirmPermanent": "Delete this folder and its contents permanently? This cannot be undone.",
     "deleteFolderFail": "Delete failed",
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
+    "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
     "deleteProtected": {
       "storageRoot": "This is the root of your Pod storage. It cannot be deleted.",
       "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",

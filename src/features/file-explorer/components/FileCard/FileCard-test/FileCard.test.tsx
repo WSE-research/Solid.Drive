@@ -25,7 +25,8 @@ vi.mock('@/shared/utils/formatBytes', () => ({
   formatBytes: vi.fn((byteCount: string) => `${byteCount} bytes`),
 }));
 
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: vi.fn(() => Promise.resolve({ ok: true })),
 }));
 

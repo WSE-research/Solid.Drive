@@ -133,6 +133,7 @@
     "deleteFolderConfirmPermanent": "Diesen Ordner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleteFolderFail": "Löschen fehlgeschlagen",
     "deleteHoldsMoreThanOneFile": "Dies enthält mehr als eine Datei und wurde deshalb nicht als Datei gelöscht. Verschieben Sie es stattdessen in den Papierkorb.",
+    "deleteCatalogEntryLeft": "Es wurde entfernt, aber sein Katalogeintrag ließ sich nicht löschen und wird deshalb weiter angezeigt. Löschen Sie es erneut, um den Eintrag zu entfernen.",
     "deleteProtected": {
       "storageRoot": "Dies ist das Wurzelverzeichnis Ihres Pod-Speichers. Es kann nicht gelöscht werden.",
       "profile": "Hier liegt Ihr WebID-Profil, das Sie zum Anmelden benötigen. Löschen ist deshalb nicht möglich.",

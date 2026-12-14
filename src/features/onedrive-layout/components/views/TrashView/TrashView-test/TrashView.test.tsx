@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TrashEntry } from '@/features/file-explorer/hooks/useTrashEntries';
+import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [
@@ -246,6 +247,15 @@ describe('TrashView', () => {
     render(<TrashView />);
     await user.click(screen.getByRole('button', { name: /delete permanently: photo\.jpg/i }));
     expect(mockShowError).toHaveBeenCalledWith('This is not an item of the Recycle bin, so it was left alone.');
+  });
+
+  it('says in the user\'s language that an item is still listed when its row could not be removed', async () => {
+    mockPurge.mockResolvedValue({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /delete permanently: photo\.jpg/i }));
+    expect(mockShowError).toHaveBeenCalledWith('fileExplorer.deleteCatalogEntryLeft');
+    expect(mockShowSuccess).not.toHaveBeenCalled();
   });
 
   it('does not render the Empty recycle bin button when the trash is empty', () => {

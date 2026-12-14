@@ -33,7 +33,8 @@ vi.mock('@/features/file-explorer/services/downloadResource', () => ({
   downloadResource: (...args: unknown[]) => mockDownloadResource(...args),
 }));
 
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
 }));
 
