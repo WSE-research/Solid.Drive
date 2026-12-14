@@ -547,13 +547,22 @@ describe('restoreTrashedFile', () => {
    * Serves what the restore wrote, with an entity tag, the way a pod does,
    * so that the rollback can tell its own copies; everything else goes to `base`.
    */
+  /**
+   * The text of a request body, read the way FakePod reads it. Not with
+   * `new Response(body).text()`: under jsdom on Node 24 that turns a Blob
+   * from `response.blob()` into the string "[object Blob]", so the copy
+   * would no longer match its source.
+   */
+  const bodyText = async (body: BodyInit | null | undefined): Promise<string> =>
+    body && typeof body === 'object' && 'text' in body ? (body as Blob).text() : String(body ?? '');
+
   const servingWrites = (base: FetchFn) => {
     const written = new Map<string, string>();
     return vi.fn<FetchFn>(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
       const response = await base(input, init);
-      if (method === 'PUT' && response.ok) written.set(url, await new Response(init?.body).text());
+      if (method === 'PUT' && response.ok) written.set(url, await bodyText(init?.body));
       if (method === 'GET' && written.has(url)) return new Response(written.get(url), { status: 200, headers: { ETag: '"w1"' } });
       return response;
     });
