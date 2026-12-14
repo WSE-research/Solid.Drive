@@ -1,8 +1,9 @@
 /**
  * @packageDocumentation
  * Moves catalog-backed files to the Recycle Bin instead of deleting them immediately.
- * The file, metadata, and best-effort ACL snapshot are copied
- * to trash before the original resource is removed.
+ * The file, metadata, and a snapshot of its access rule are copied to
+ * trash before the original resource is removed. A rule that cannot be
+ * read stops the move.
  *
  * A file is exactly two resources in a container of its own: the binary
  * and `index.ttl`. The container is listed before anything is copied. If
@@ -478,13 +479,13 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
     await ensureContainer(trashContainerUri, fetch);
     await ensureContainer(trashItemContainerUri, fetch);
 
-    let hasAclSnapshot = false;
-    try {
-      hasAclSnapshot = await snapshotAcl(containerUri, getAclSnapshotUri(trashItemContainerUri), fetch);
-    } catch {
-      // ACL preservation is best-effort and must not block the requested delete.
-      hasAclSnapshot = false;
-    }
+    // The trash entry keeps the only copy of the file's own access rule. A
+    // rule that cannot be read stops the move: restored without it, the
+    // file would fall under its folder's rule, which can admit more
+    // people. A server that announces no rule has none to lose.
+    const hasAclSnapshot = await snapshotAcl(containerUri, getAclSnapshotUri(trashItemContainerUri), fetch, {
+      noAclLinkMeansNoAcl: true,
+    });
 
     copied = await copyResource(sourceBinaryUri, trashPayloadUri, fetch, entry.mediaType);
     await copyResource(`${containerUri}${INDEX_FILE}`, trashIndexUri, fetch, CONTENT_TYPES.TURTLE);

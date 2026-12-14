@@ -73,7 +73,8 @@ export const TrashView: FunctionComponent = () => {
         if (accessRulesNotRestored.length > 0) {
           showError(
             translate('oneDriveLayout.trashView.toast.accessRulesNotRestored', {
-              defaultValue: 'Restored, but the sharing settings of these items could not be restored: {{names}}. Check who has access to them.',
+              defaultValue:
+                'Restored, but the sharing settings of these items could not be restored, so only you have access to them now: {{names}}. Share them again if others need them.',
               names: namesOfItems(accessRulesNotRestored),
             }),
           );
@@ -81,7 +82,7 @@ export const TrashView: FunctionComponent = () => {
           showError(
             translate(
               'oneDriveLayout.trashView.toast.aclNotRestored',
-              'Restored, but sharing permissions could not be restored',
+              'Restored, but its sharing settings could not be restored, so only you have access to it now. Share it again if others need it.',
             ),
           );
         }

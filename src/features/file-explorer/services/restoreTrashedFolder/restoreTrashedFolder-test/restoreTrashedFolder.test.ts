@@ -15,8 +15,15 @@ vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => {
 });
 
 const mockRestoreAclFromSnapshot = vi.fn().mockResolvedValue(true);
+const mockWriteOwnerOnlyAcl = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
   restoreAclFromSnapshot: (...args: unknown[]) => mockRestoreAclFromSnapshot(...args),
+  // As the real one: the saved rule, else a rule that admits only the owner.
+  restoreAclOrKeepPrivate: async (args: { targetResourceUri: string; ownerWebId?: string; fetch: unknown }) => {
+    if (await mockRestoreAclFromSnapshot(args)) return true;
+    await mockWriteOwnerOnlyAcl(args.targetResourceUri, args.ownerWebId, args.fetch);
+    return false;
+  },
 }));
 
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
@@ -183,6 +190,7 @@ describe('restoreTrashedFolder', () => {
     mockAppendToCatalog.mockClear().mockResolvedValue(undefined);
     mockAppendFolderToCatalog.mockClear().mockResolvedValue(undefined);
     mockRestoreAclFromSnapshot.mockClear().mockResolvedValue(true);
+    mockWriteOwnerOnlyAcl.mockClear().mockResolvedValue(undefined);
     mockDeleteResource.mockClear().mockResolvedValue({ ok: true });
     mockNotifyCatalogChanged.mockClear();
     mockNotifyAclChanged.mockClear();
@@ -236,12 +244,13 @@ describe('restoreTrashedFolder', () => {
     });
   });
 
-  it('reports the ACL as not restored, and still restores the folder, when the saved rule was skipped', async () => {
+  it('reports the ACL as not restored, restores the folder, and admits only the owner to it, when the saved rule was skipped', async () => {
     mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
     const result = await restoreTrashedFolder(restoreArgs());
     expect(result).toEqual({
       ok: true, restoredContainerUri: originalContainerUri, aclRestored: false, accessRulesNotRestored: [originalContainerUri],
     });
+    expect(mockWriteOwnerOnlyAcl).toHaveBeenCalledWith(originalContainerUri, 'https://owner.example/#me', expect.any(Function));
   });
 
   it('skips restoring the ACL, and reports it as not restored, when the tombstone says none was captured', async () => {
@@ -251,12 +260,14 @@ describe('restoreTrashedFolder', () => {
     expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
   });
 
-  it('still succeeds, just without a restored ACL, when restoring the ACL itself fails', async () => {
+  it('fails, rolls back, and keeps the trash entry with its saved rule when the folder\'s rule cannot be read or written', async () => {
     mockRestoreAclFromSnapshot.mockRejectedValueOnce(new Error('acl write failed'));
     const result = await restoreTrashedFolder(restoreArgs());
-    expect(result).toEqual({
-      ok: true, restoredContainerUri: originalContainerUri, aclRestored: false, accessRulesNotRestored: [originalContainerUri],
-    });
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'acl write failed' });
+    expect(mockAppendFolderToCatalog).not.toHaveBeenCalled();
+    // Only the rollback of what it wrote: nothing of the trash entry is deleted.
+    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: originalContainerUri }));
   });
 
   it('replays every snapshot entry into the original catalog, unchanged', async () => {

@@ -494,8 +494,8 @@
         "purgeSuccess": "„{{name}}\" endgültig gelöscht",
         "purgeFail": "Löschen fehlgeschlagen",
         "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",
-        "aclNotRestored": "Wiederhergestellt, aber die Freigabeberechtigungen konnten nicht wiederhergestellt werden",
-        "accessRulesNotRestored": "Wiederhergestellt, aber die Freigaben dieser Elemente konnten nicht wiederhergestellt werden: {{names}}. Prüfen Sie, wer darauf zugreifen kann.",
+        "aclNotRestored": "Wiederhergestellt, aber die Freigaben konnten nicht wiederhergestellt werden, deshalb haben jetzt nur Sie Zugriff darauf. Geben Sie es erneut frei, wenn andere es brauchen.",
+        "accessRulesNotRestored": "Wiederhergestellt, aber die Freigaben dieser Elemente konnten nicht wiederhergestellt werden, deshalb haben jetzt nur Sie Zugriff darauf: {{names}}. Geben Sie sie erneut frei, wenn andere sie brauchen.",
         "catalogSnapshotDamaged": "Wiederhergestellt, aber ein Teil der gespeicherten Angaben zu den enthaltenen Dateien konnte nicht gelesen werden: Einige Dateien sind ohne Titel und Beschreibung zurück.",
         "emptyTrashSuccess": "Papierkorb geleert",
         "emptyTrashPartialFail": "{{count}} Elemente konnten nicht gelöscht werden"

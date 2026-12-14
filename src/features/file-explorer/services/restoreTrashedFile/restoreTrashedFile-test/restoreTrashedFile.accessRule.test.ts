@@ -113,7 +113,7 @@ describe('restoreTrashedFile and the saved access rule', () => {
       `@prefix acl: <http://www.w3.org/ns/auth/acl#> .
 <#friend> a acl:Authorization ; acl:agent <${bob}> ; acl:accessTo <${container}> ; acl:default <${container}> ; acl:mode acl:Read, acl:Write, acl:Control .`,
     ],
-  ])('does not write a saved rule that %s, and restores the file under the access it inherits', async (_label, snapshot) => {
+  ])('does not write a saved rule that %s, and restores the file with a rule that admits only the owner', async (_label, snapshot) => {
     const pod = await seedTrashedSharedFile();
     pod.write(`${trashItem}acl-snapshot.ttl`, snapshot, 'text/turtle');
 
@@ -121,14 +121,15 @@ describe('restoreTrashedFile and the saved access rule', () => {
 
     // aclRestored: false is what makes the Recycle bin say that sharing was not restored.
     expect(restored).toEqual({ ok: true, restoredContainerUri: container, aclRestored: false });
-    expect(pod.has(`${container}.acl`)).toBe(false);
+    // A rule of its own, so that the file never falls under its folder's rule, which can admit more people.
+    expect(pod.body(`${container}.acl`)).not.toContain(bob);
     expect(pod.urlsWithBody(SHARED)).toEqual([binary]);
     expect(pod.accessModes(owner, container)).toEqual(FULL);
     expect(pod.accessModes(owner, binary)).toEqual(FULL);
     expect(pod.accessModes(bob, binary)).toEqual([]);
   });
 
-  it('keep both: does not write a saved rule that names something else than the original container', async () => {
+  it('keep both: does not write a saved rule that names something else than the original container, and admits only the owner to the copy', async () => {
     const pod = await seedTrashedSharedFile();
     pod.write(
       `${trashItem}acl-snapshot.ttl`,
@@ -143,7 +144,8 @@ describe('restoreTrashedFile and the saved access rule', () => {
 
     const target = `${root}docs/report.txt%20(restored)/`;
     expect(restored).toEqual({ ok: true, restoredContainerUri: target, aclRestored: false });
-    expect(pod.has(`${target}.acl`)).toBe(false);
+    expect(pod.has(`${target}.acl`)).toBe(true);
     expect(pod.accessModes(owner, `${target}report.txt`)).toEqual(FULL);
+    expect(pod.accessModes(bob, `${target}report.txt`)).toEqual([]);
   });
 });

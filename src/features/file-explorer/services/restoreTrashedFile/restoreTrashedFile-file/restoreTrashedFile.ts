@@ -1,7 +1,7 @@
 /**
  * @packageDocumentation
  * Restores a soft-deleted file to its original location by recreating
- * its payload, metadata, catalog entry, and best-effort ACL snapshot.
+ * its payload, metadata, catalog entry, and saved access rule.
  * The trash copy is removed through {@link deleteResource} after a
  * successful restore.
  *
@@ -34,7 +34,7 @@ import { copyResource, createContainerIfAbsent, versionOfOwnCopy } from "@/infra
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { discoverAclUri } from "@/infrastructure/wac/aclManager";
-import { restoreAclFromSnapshot } from "@/infrastructure/wac/aclSnapshot";
+import { restoreAclOrKeepPrivate } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
 import { deleteResource } from "@/features/file-explorer/services/deleteResource";
@@ -426,22 +426,18 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     await createCopy(`${trashItemContainerUri}${INDEX_FILE}`, targetIndexUri, CONTENT_TYPES.TURTLE);
 
     if (tombstone.hasAclSnapshot) {
-      try {
-        // False when the rule was skipped because it would leave the
-        // owner without control over the target; the file then keeps the
-        // access it inherits.
-        aclRestored = await restoreAclFromSnapshot({
-          snapshotUri: getAclSnapshotUri(trashItemContainerUri),
-          originalResourceUri: tombstone.originalContainerUri,
-          targetResourceUri: targetContainerUri,
-          ownerWebId,
-          fetch,
-        });
-      } catch {
-        // Best-effort: the file is back even if its sharing grants are not.
-        aclRestored = false;
-      }
-      if (aclRestored) writes.aclOfContainerUri = targetContainerUri;
+      // The saved rule, or, when it cannot be written as saved, a rule
+      // that admits only the owner: the file had a rule of its own, and
+      // its folder's rule may admit more people. A failure rolls the
+      // restore back, so that the trash entry keeps the saved rule.
+      aclRestored = await restoreAclOrKeepPrivate({
+        snapshotUri: getAclSnapshotUri(trashItemContainerUri),
+        originalResourceUri: tombstone.originalContainerUri,
+        targetResourceUri: targetContainerUri,
+        ownerWebId,
+        fetch,
+      });
+      writes.aclOfContainerUri = targetContainerUri;
     }
 
     await appendToCatalog({

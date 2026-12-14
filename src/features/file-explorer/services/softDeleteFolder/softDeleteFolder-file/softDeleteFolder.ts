@@ -245,20 +245,20 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
     await ensureContainer(trashContainerUri, fetch);
     await ensureContainer(trashItemContainerUri, fetch);
 
-    let hasAclSnapshot = false;
-    try {
-      hasAclSnapshot = await snapshotAcl(containerUri, getAclSnapshotUri(trashItemContainerUri), fetch);
-    } catch {
-      // ACL preservation is best-effort and must not block the requested delete.
-      hasAclSnapshot = false;
-    }
+    // The trash entry keeps the only copy of the folder's own access rule.
+    // A rule that cannot be read stops the move: restored without it, the
+    // folder would fall under its parent's rule, which can admit more
+    // people. A server that announces no rule has none to lose.
+    const hasAclSnapshot = await snapshotAcl(containerUri, getAclSnapshotUri(trashItemContainerUri), fetch, {
+      noAclLinkMeansNoAcl: true,
+    });
 
     copied = await copyContainerTree(containerUri, trashPayloadContainerUri, fetch);
 
     // The delete below removes the access rules of everything in the
     // folder with it. A resource restored without its own rule falls under
     // the folder's, which may admit people the resource never admitted, so
-    // unlike the folder's own rule above, a rule that cannot be read stops
+    // as for the folder's own rule above, a rule that cannot be read stops
     // the move. A server that announces no rule for a resource has none
     // to lose.
     for (const relativePath of copied.paths) {

@@ -253,7 +253,9 @@ describe('softDeleteFolder', () => {
 
   it('snapshots the ACL of the folder into the trash item container', async () => {
     await softDeleteFolder(softDeleteArgs());
-    expect(mockSnapshotAcl).toHaveBeenCalledWith(containerUri, `${trashItemContainerUri}acl-snapshot.ttl`, expect.any(Function));
+    expect(mockSnapshotAcl).toHaveBeenCalledWith(containerUri, `${trashItemContainerUri}acl-snapshot.ttl`, expect.any(Function), {
+      noAclLinkMeansNoAcl: true,
+    });
   });
 
   it('writes a folder-kind tombstone recording the original container and catalog', async () => {
@@ -313,11 +315,16 @@ describe('softDeleteFolder', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('still succeeds when reading the ACL fails', async () => {
+  it('rolls back the trash copy and does not touch the original when the folder\'s own access rule cannot be read', async () => {
     mockSnapshotAcl.mockRejectedValueOnce(new Error('acl unreadable'));
-    const result = await softDeleteFolder(softDeleteArgs());
-    expect(result.ok).toBe(true);
+    const fetchFn = makeFetch();
+
+    const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
+
+    // Restored without its rule, the folder would fall under its parent's rule, which can admit more people.
+    expect(result).toEqual({ ok: false, reason: 'acl unreadable' });
     expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: trashItemContainerUri, fetch: fetchFn });
   });
 
   it('falls back to the URI segment and derived parent for a folder with no catalog entry of its own', async () => {
@@ -403,10 +410,8 @@ describe('softDeleteFolder', () => {
     await softDeleteFolder(softDeleteArgs());
 
     const nested = mockSnapshotAcl.mock.calls.slice(1).map(([resourceUri, snapshotUri]) => [resourceUri, snapshotUri]);
-    // A resource the server announces no rule for has none to lose.
-    expect(mockSnapshotAcl.mock.calls.slice(1).every((call) => call[3]?.noAclLinkMeansNoAcl === true)).toBe(true);
-    // The folder's own rule stays best effort, as before.
-    expect(mockSnapshotAcl.mock.calls[0]).toHaveLength(3);
+    // A resource the server announces no rule for has none to lose; the folder's own rule is read the same way.
+    expect(mockSnapshotAcl.mock.calls.every((call) => call[3]?.noAclLinkMeansNoAcl === true)).toBe(true);
     const saved = `${trashItemContainerUri}acl-snapshots/`;
     expect(nested).toEqual([
       [fileContainerUri, `${saved}beach.jpg/acl-snapshot.ttl`],

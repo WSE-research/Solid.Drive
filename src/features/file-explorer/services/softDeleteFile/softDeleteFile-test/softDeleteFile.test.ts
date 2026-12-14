@@ -178,6 +178,8 @@ describe('softDeleteFile', () => {
       containerUri,
       `${trashItemContainerUri}acl-snapshot.ttl`,
       expect.any(Function),
+      // A server that announces no rule has none to lose.
+      { noAclLinkMeansNoAcl: true },
     );
   });
 
@@ -393,11 +395,17 @@ describe('softDeleteFile', () => {
     expect(tombstone?.hasAclSnapshot).toBe(false);
   });
 
-  it('still succeeds and records no ACL snapshot when reading the ACL fails', async () => {
+  it('rolls back the trash copy and does not touch the original when the file\'s own access rule cannot be read', async () => {
     mockSnapshotAcl.mockRejectedValueOnce(new Error('acl unreadable'));
-    const result = await softDeleteFile(softDeleteArgs());
-    expect(result.ok).toBe(true);
-    expect(mockDeleteResource).not.toHaveBeenCalled();
+    const fetchFn = makeFetch();
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    // Restored without its rule, the file would fall under its folder's rule, which can admit more people.
+    expect(result).toEqual({ ok: false, reason: 'acl unreadable' });
+    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: trashItemContainerUri, fetch: fetchFn });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toEqual([]);
   });
 
   it('rolls back the trash copy and does not touch the original when the binary copy fails', async () => {

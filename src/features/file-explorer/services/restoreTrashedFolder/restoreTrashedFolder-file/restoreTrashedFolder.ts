@@ -40,7 +40,7 @@ import {
 } from "@/infrastructure/solid/trashPaths";
 import { readTrashCatalogSnapshot, writeCatalogEntry, type TrashCatalogSnapshot } from "@/infrastructure/solid/catalogSnapshot";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
-import { restoreAclFromSnapshot } from "@/infrastructure/wac/aclSnapshot";
+import { restoreAclOrKeepPrivate } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
 import { deleteResource, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
@@ -272,11 +272,13 @@ async function listSavedNestedRules(trashItemContainerUri: string, fetch: FetchF
 /**
  * Writes the saved access rule of every resource in `relativePaths` back
  * to the same resource below `targetContainerUri`, each as
- * `restoreAclFromSnapshot` decides.
+ * `restoreAclOrKeepPrivate` decides: the saved rule, or a rule that admits
+ * only the owner.
  *
- * @returns The target URIs whose rule was not written, because it was
- * skipped or failed. The restore goes on without them, as it does for the
- * folder's own rule, and names them in its result.
+ * @returns The target URIs whose saved rule was not written, so that only
+ * the owner has access to them now. The restore names them in its result.
+ * @throws When a rule cannot be read or written: the restore rolls back,
+ * so that its trash entry keeps the saved rules.
  *
  * @internal
  */
@@ -290,15 +292,15 @@ async function restoreNestedRules(
   const notRestored: string[] = [];
   for (const relativePath of relativePaths) {
     const targetResourceUri = `${locations.targetContainerUri}${relativePath}`;
-    const restored = await restoreAclFromSnapshot({
+    const restored = await restoreAclOrKeepPrivate({
       snapshotUri: getTrashNestedAclSnapshotUri(trashItemContainerUri, relativePath),
       originalResourceUri: `${locations.originalContainerUri}${relativePath}`,
       targetResourceUri,
       ownerWebId,
       fetch,
-    }).catch(() => false);
-    if (restored) notifyAclChanged(targetResourceUri);
-    else notRestored.push(targetResourceUri);
+    });
+    notifyAclChanged(targetResourceUri);
+    if (!restored) notRestored.push(targetResourceUri);
   }
   return notRestored;
 }
@@ -405,22 +407,15 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     );
 
     if (tombstone.hasAclSnapshot) {
-      let folderRuleRestored: boolean;
-      try {
-        // False when the rule was skipped because it would leave the
-        // owner without control over the target; the folder then keeps
-        // the access it inherits.
-        folderRuleRestored = await restoreAclFromSnapshot({
-          snapshotUri: getAclSnapshotUri(trashItemContainerUri),
-          originalResourceUri: originalContainerUri,
-          targetResourceUri: targetContainerUri,
-          ownerWebId,
-          fetch,
-        });
-      } catch {
-        // Best-effort: the folder is back even if its sharing grants are not.
-        folderRuleRestored = false;
-      }
+      // The saved rule, or a rule that admits only the owner: the folder's
+      // parent may admit more people. A failure rolls the restore back.
+      const folderRuleRestored = await restoreAclOrKeepPrivate({
+        snapshotUri: getAclSnapshotUri(trashItemContainerUri),
+        originalResourceUri: originalContainerUri,
+        targetResourceUri: targetContainerUri,
+        ownerWebId,
+        fetch,
+      });
       if (!folderRuleRestored) accessRulesNotRestored.push(targetContainerUri);
     }
     accessRulesNotRestored.push(...nestedNotRestored);

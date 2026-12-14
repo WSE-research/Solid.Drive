@@ -28,6 +28,7 @@ vi.mock('@/infrastructure/wac/wacAllow', () => ({
 vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
   snapshotAcl: vi.fn().mockResolvedValue(false),
   restoreAclFromSnapshot: vi.fn().mockResolvedValue(false),
+  restoreAclOrKeepPrivate: vi.fn().mockResolvedValue(false),
 }));
 
 vi.mock('@/infrastructure/solid/resourceCopy', () => ({

@@ -11,8 +11,15 @@ vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => {
 });
 
 const mockRestoreAclFromSnapshot = vi.fn().mockResolvedValue(true);
+const mockWriteOwnerOnlyAcl = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
   restoreAclFromSnapshot: (...args: unknown[]) => mockRestoreAclFromSnapshot(...args),
+  // As the real one: the saved rule, else a rule that admits only the owner.
+  restoreAclOrKeepPrivate: async (args: { targetResourceUri: string; ownerWebId?: string; fetch: unknown }) => {
+    if (await mockRestoreAclFromSnapshot(args)) return true;
+    await mockWriteOwnerOnlyAcl(args.targetResourceUri, args.ownerWebId, args.fetch);
+    return false;
+  },
 }));
 
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
@@ -108,6 +115,7 @@ describe('restoreTrashedFile', () => {
   beforeEach(() => {
     mockAppendToCatalog.mockClear().mockResolvedValue(undefined);
     mockRestoreAclFromSnapshot.mockClear().mockResolvedValue(true);
+    mockWriteOwnerOnlyAcl.mockClear().mockResolvedValue(undefined);
     mockDeleteResource.mockClear().mockResolvedValue({ ok: true });
     mockNotifyCatalogChanged.mockClear();
     mockNotifyAclChanged.mockClear();
@@ -153,11 +161,12 @@ describe('restoreTrashedFile', () => {
     });
   });
 
-  it('reports aclRestored: false, and still restores the file, when the saved rule was skipped', async () => {
+  it('reports aclRestored: false, restores the file, and admits only the owner to it, when the saved rule was skipped', async () => {
     mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
     const result = await restoreTrashedFile(restoreArgs());
     expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
     expect(mockAppendToCatalog).toHaveBeenCalledTimes(1);
+    expect(mockWriteOwnerOnlyAcl).toHaveBeenCalledWith(originalContainerUri, ownerWebId, expect.any(Function));
   });
 
   it('skips ACL restore and reports aclRestored: false when the tombstone says none was captured', async () => {
@@ -167,10 +176,14 @@ describe('restoreTrashedFile', () => {
     expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
   });
 
-  it('reports aclRestored: false without failing the restore when ACL restore throws', async () => {
+  it('fails, rolls back, and keeps the trash entry with its saved rule when the rule cannot be read or written', async () => {
     mockRestoreAclFromSnapshot.mockRejectedValueOnce(new Error('acl write failed'));
     const result = await restoreTrashedFile(restoreArgs());
-    expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'acl write failed' });
+    expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    // Only the rollback of the container it created: nothing of the trash entry is deleted.
+    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: originalContainerUri }));
   });
 
   it('appends the restored catalog row using the tombstone original catalog/instance URIs, not recomputed ones', async () => {

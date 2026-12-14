@@ -251,13 +251,13 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/restore failed/i));
   });
 
-  it('shows a success toast plus a warning when restore succeeds without restoring sharing permissions', async () => {
+  it('shows a success toast plus a warning that only the user has access now when restore succeeds without restoring sharing permissions', async () => {
     mockRestore.mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: false });
     const user = userEvent.setup();
     render(<TrashView />);
     await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
     expect(mockShowSuccess).toHaveBeenCalledWith(expect.stringMatching(/photo\.jpg.*restored/i));
-    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/sharing permissions/i));
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/sharing settings could not be restored, so only you have access/i));
   });
 
   describe('restoring a folder whose items did not all get their sharing settings back', () => {
@@ -288,7 +288,7 @@ describe('TrashView', () => {
       expect(mockShowSuccess).toHaveBeenCalledWith('"Project" restored');
       expect(mockShowError).toHaveBeenCalledTimes(1);
       expect(mockShowError).toHaveBeenCalledWith(
-        'Restored, but the sharing settings of these items could not be restored: salary Q3.pdf, private. Check who has access to them.',
+        'Restored, but the sharing settings of these items could not be restored, so only you have access to them now: salary Q3.pdf, private. Share them again if others need them.',
       );
     });
 
@@ -304,7 +304,7 @@ describe('TrashView', () => {
       render(<TrashView />);
       await user.click(screen.getByRole('button', { name: /restore: project/i }));
 
-      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining(': a, b, c, …. Check who'));
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining(': a, b, c, …. Share them again'));
     });
 
     it('warns that some files came back without their titles and descriptions when part of the saved rows could not be read', async () => {
@@ -352,7 +352,7 @@ describe('TrashView', () => {
       render(<TrashView />);
       await user.click(screen.getByRole('button', { name: /restore: project/i }));
 
-      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('could not be restored: private.'));
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('only you have access to them now: private.'));
     });
   });
 
