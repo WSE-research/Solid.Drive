@@ -61,7 +61,7 @@ async function seedTrashedSharedProject(): Promise<FakePod> {
 }
 
 const restore = (pod: FakePod, resolution?: 'replace' | 'keepBoth') =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, resolution });
 
 /** Who may read what inside the folder at `base`. */
 const readers = (pod: FakePod, base: string) => ({
@@ -105,8 +105,9 @@ describe('restoreTrashedFolder and the access rules inside the folder', () => {
     expect(pod.descendants(folder)).toEqual([]);
   });
 
-  it('names an item whose rule could not be written back, does not report access as restored, and restores the rest', async () => {
+  it('restores nothing, and keeps the trash entry with every saved rule, when a rule cannot be written back', async () => {
     const pod = await seedTrashedSharedProject();
+    const entryBefore = pod.descendants(trashItem);
     pod.intercept = (request) =>
       request.method === 'PUT' && request.url === `${salaryContainer}.acl`
         ? new Response(null, { status: 503, statusText: 'Service Unavailable' })
@@ -114,13 +115,14 @@ describe('restoreTrashedFolder and the access rules inside the folder', () => {
 
     const restored = await restore(pod);
 
-    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, accessRulesNotRestored: [salaryContainer] });
-    expect(pod.urlsWithBody('confidential')).toEqual([salary]);
-    expect(readers(pod, folder).notes).toEqual(AS_BEFORE.notes);
-    expect(readers(pod, folder).privateFolder).toEqual(AS_BEFORE.privateFolder);
+    // Restored without its rule, salary.pdf would fall under the folder's rule, which admits Bob.
+    expect(restored).toMatchObject({ ok: false, reason: 'failed', detail: expect.stringContaining('503') });
+    expect(pod.has(folder)).toBe(false);
+    expect(pod.descendants(trashItem)).toEqual(entryBefore);
+    expect(pod.urlsWithBody('confidential')).toEqual([`${trashItem}payload/salary.pdf/salary.pdf`]);
   });
 
-  it('names an item whose saved rule would leave the owner without control, and does not write that rule', async () => {
+  it('names an item whose saved rule would leave the owner without control, writes no such rule, and admits only the owner to it', async () => {
     const pod = await seedTrashedSharedProject();
     pod.write(
       `${saved}private/acl-snapshot.ttl`,
@@ -132,19 +134,30 @@ describe('restoreTrashedFolder and the access rules inside the folder', () => {
     const restored = await restore(pod);
 
     expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, accessRulesNotRestored: [privateFolder] });
-    expect(pod.has(`${privateFolder}.acl`)).toBe(false);
+    expect(pod.body(`${privateFolder}.acl`)).not.toContain(carol);
     expect(pod.accessModes(owner, privateFolder)).toEqual(FULL);
+    expect(readers(pod, folder).privateFolder).toEqual({ bob: [], carol: [] });
+    // Under the folder's rule instead, Bob could read it.
+    expect(pod.accessModes(bob, folder)).toEqual(['Read']);
   });
 
-  it('names the folder and the items inside it when none of the rules is restored', async () => {
+  it('names the folder and the items inside it, and admits only the owner to each, when none of the rules can be written as saved', async () => {
     const pod = await seedTrashedSharedProject();
-    pod.intercept = (request) =>
-      request.method === 'PUT' && request.url.endsWith('.acl') ? new Response(null, { status: 403, statusText: 'Forbidden' }) : undefined;
+    const othersOnly = (resource: string) => `@prefix acl: <http://www.w3.org/ns/auth/acl#> .
+<#bob> a acl:Authorization ; acl:agent <${bob}> ; acl:accessTo <${resource}> ; acl:default <${resource}> ; acl:mode acl:Read .`;
+    pod.write(`${trashItem}acl-snapshot.ttl`, othersOnly(folder), 'text/turtle');
+    pod.write(`${saved}salary.pdf/acl-snapshot.ttl`, othersOnly(salaryContainer), 'text/turtle');
+    pod.write(`${saved}private/acl-snapshot.ttl`, othersOnly(privateFolder), 'text/turtle');
+    pod.write(`${saved}private/notes.txt/notes.txt.acl-snapshot.ttl`, othersOnly(notes), 'text/turtle');
 
     const restored = await restore(pod);
 
     expect(restored).toMatchObject({ ok: true, aclRestored: false });
     expect(restored.ok && [...(restored.accessRulesNotRestored ?? [])].sort()).toEqual([folder, notes, privateFolder, salaryContainer].sort());
+    const nobody = { bob: [], carol: [] };
+    expect(readers(pod, folder)).toEqual({ salary: nobody, privateFolder: nobody, notes: nobody, plan: nobody });
+    expect(pod.accessModes(owner, salary)).toEqual(FULL);
+    expect(pod.accessModes(owner, notes)).toEqual(FULL);
   });
 
   it('restores nothing and keeps the trash entry when it cannot tell which rules the entry keeps', async () => {

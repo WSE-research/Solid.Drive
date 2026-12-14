@@ -328,7 +328,7 @@ export const OneDriveLayout: FunctionComponent = () => {
             {view === 'recent' && <RecentView />}
             {view === 'requests' && <RequestsView />}
             {view === 'people' && <PeopleView />}
-            {view === 'trash' && <TrashView />}
+            {view === 'trash' && <TrashView catalogUri={catalogUri} />}
           </main>
         </>
       )}

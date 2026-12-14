@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 import { restoreTrashedFolder } from '../restoreTrashedFolder-file/restoreTrashedFolder';
 import { buildTombstoneTurtle, type Tombstone } from '@/infrastructure/solid/tombstone';
 import type { FetchFn } from '@/types/solid';
@@ -15,12 +16,23 @@ vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => {
 });
 
 const mockRestoreAclFromSnapshot = vi.fn().mockResolvedValue(true);
+const mockWriteOwnerOnlyAcl = vi.fn().mockResolvedValue(undefined);
+// The owner-only rule a folder with saved rules gets while it is restored.
+const mockKeepPrivateWhileRestoring = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
   restoreAclFromSnapshot: (...args: unknown[]) => mockRestoreAclFromSnapshot(...args),
+  writeOwnerOnlyAcl: (...args: unknown[]) => mockKeepPrivateWhileRestoring(...args),
+  // As the real one: the saved rule, else a rule that admits only the owner.
+  restoreAclOrKeepPrivate: async (args: { targetResourceUri: string; ownerWebId?: string; fetch: unknown }) => {
+    if (await mockRestoreAclFromSnapshot(args)) return true;
+    await mockWriteOwnerOnlyAcl(args.targetResourceUri, args.ownerWebId, args.fetch);
+    return false;
+  },
 }));
 
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
   deleteResourceQuietly: (...args: unknown[]) => mockDeleteResource(...args).catch(() => {}),
 }));
@@ -172,6 +184,8 @@ function restoreArgs(overrides: Partial<Parameters<typeof restoreTrashedFolder>[
   return {
     trashItemContainerUri,
     storageRootUri,
+    // The signed-in user's catalog; here the same one the tombstone names.
+    catalogUri: originalCatalogUri,
     ownerWebId: 'https://owner.example/#me',
     fetch: makeFetch(),
     ...overrides,
@@ -183,6 +197,8 @@ describe('restoreTrashedFolder', () => {
     mockAppendToCatalog.mockClear().mockResolvedValue(undefined);
     mockAppendFolderToCatalog.mockClear().mockResolvedValue(undefined);
     mockRestoreAclFromSnapshot.mockClear().mockResolvedValue(true);
+    mockWriteOwnerOnlyAcl.mockClear().mockResolvedValue(undefined);
+    mockKeepPrivateWhileRestoring.mockClear().mockResolvedValue(undefined);
     mockDeleteResource.mockClear().mockResolvedValue({ ok: true });
     mockNotifyCatalogChanged.mockClear();
     mockNotifyAclChanged.mockClear();
@@ -236,12 +252,13 @@ describe('restoreTrashedFolder', () => {
     });
   });
 
-  it('reports the ACL as not restored, and still restores the folder, when the saved rule was skipped', async () => {
+  it('reports the ACL as not restored, restores the folder, and admits only the owner to it, when the saved rule was skipped', async () => {
     mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
     const result = await restoreTrashedFolder(restoreArgs());
     expect(result).toEqual({
       ok: true, restoredContainerUri: originalContainerUri, aclRestored: false, accessRulesNotRestored: [originalContainerUri],
     });
+    expect(mockWriteOwnerOnlyAcl).toHaveBeenCalledWith(originalContainerUri, 'https://owner.example/#me', expect.any(Function));
   });
 
   it('skips restoring the ACL, and reports it as not restored, when the tombstone says none was captured', async () => {
@@ -251,12 +268,14 @@ describe('restoreTrashedFolder', () => {
     expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
   });
 
-  it('still succeeds, just without a restored ACL, when restoring the ACL itself fails', async () => {
+  it('fails, rolls back, and keeps the trash entry with its saved rule when the folder\'s rule cannot be read or written', async () => {
     mockRestoreAclFromSnapshot.mockRejectedValueOnce(new Error('acl write failed'));
     const result = await restoreTrashedFolder(restoreArgs());
-    expect(result).toEqual({
-      ok: true, restoredContainerUri: originalContainerUri, aclRestored: false, accessRulesNotRestored: [originalContainerUri],
-    });
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'acl write failed' });
+    expect(mockAppendFolderToCatalog).not.toHaveBeenCalled();
+    // Only the rollback of what it wrote: nothing of the trash entry is deleted.
+    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: originalContainerUri }));
   });
 
   it('replays every snapshot entry into the original catalog, unchanged', async () => {
@@ -493,17 +512,27 @@ describe('restoreTrashedFolder', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
+  const allRestoredContainers = new Set([
+    originalContainerUri,
+    `${originalContainerUri}beach.jpg/`,
+    subFolderUri,
+    `${subFolderUri}sunset.jpg/`,
+  ]);
+
   it('rolls back the partial restore and leaves the trash copy intact when the subtree copy fails', async () => {
     const fetchFn = makeFetch({ [`GET ${trashFileBinaryUri}`]: errorResponse(500, 'Server Error') });
     const result = await restoreTrashedFolder(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: expect.stringContaining('500') });
     expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    // Only what the restore created: the containers so far. This mock pod
+    // does not serve the documents written, so none counts as the restore's own.
     expect(mockDeleteResource).toHaveBeenCalledWith({
       containerUri: originalContainerUri,
       catalogUri: originalCatalogUri,
       metadataUri: originalContainerUri,
       fetch: fetchFn,
+      onlyCopied: { uris: new Set([originalContainerUri, `${originalContainerUri}beach.jpg/`]), versions: new Map() },
     });
   });
 
@@ -521,6 +550,7 @@ describe('restoreTrashedFolder', () => {
       catalogUri: originalCatalogUri,
       metadataUri: originalContainerUri,
       fetch: fetchFn,
+      onlyCopied: { uris: allRestoredContainers, versions: new Map() },
     });
   });
 
@@ -540,14 +570,38 @@ describe('restoreTrashedFolder', () => {
       catalogUri: originalCatalogUri,
       metadataUri: originalContainerUri,
       fetch: fetchFn,
+      onlyCopied: { uris: allRestoredContainers, versions: new Map() },
     });
   });
 
-  it('ignores a failing rollback delete so the failure result still surfaces', async () => {
+  it('writes nothing, removes nothing, and reports a failure when the place is taken after the check and what is there cannot be read', async () => {
+    let taken = false;
+    const base = makeFetch({ [`PUT ${originalContainerUri}`]: errorResponse(409, 'Conflict') });
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'PUT' && String(input) === originalContainerUri) taken = true;
+      if (taken && init?.method === 'HEAD' && String(input) === originalContainerUri) throw new TypeError('network down');
+      return base(input, init);
+    });
+
+    const result = await restoreTrashedFolder(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: `${originalContainerUri} already exists.` });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it('does not say that restored items were left when the rollback removed them all but a catalog row', async () => {
+    mockAppendFolderToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+    mockDeleteResource.mockResolvedValueOnce({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    const result = await restoreTrashedFolder(restoreArgs());
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+  });
+
+  it('still reports the failure, and that restored items may be left, when the rollback delete fails', async () => {
     mockAppendFolderToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     mockDeleteResource.mockRejectedValueOnce(new Error('rollback network down'));
     const result = await restoreTrashedFolder(restoreArgs());
-    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
   });
 
   it('falls back to a generic error message when the failure is not a real Error object', async () => {

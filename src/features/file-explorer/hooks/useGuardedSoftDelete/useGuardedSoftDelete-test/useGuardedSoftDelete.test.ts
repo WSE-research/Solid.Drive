@@ -5,6 +5,8 @@ import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/del
 import { HOLDS_MORE_THAN_ONE_FILE } from '@/features/file-explorer/services/resourceBoundaries';
 import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
 import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
+import { FILE_CHANGED_DURING_DELETE } from '@/features/file-explorer/services/softDeleteFile';
+import { FOLDER_CHANGED_DURING_DELETE, FOLDER_CHANGED_WHILE_MOVED } from '@/features/file-explorer/services/softDeleteFolder';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => `translated:${key}`],
@@ -156,6 +158,25 @@ describe('useGuardedSoftDelete', () => {
     expect(mockShowSuccess).not.toHaveBeenCalled();
     expect(onSuccess).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['file', FILE_CHANGED_DURING_DELETE],
+    ['folder', FOLDER_CHANGED_DURING_DELETE],
+    ['folderWhileMoved', FOLDER_CHANGED_WHILE_MOVED],
+  ])(
+    'says in the user\'s language what was kept when another client changed the item during the move (%s)',
+    async (key, reason) => {
+      const onSuccess = vi.fn();
+      const run = vi.fn().mockResolvedValue({ ok: false, reason });
+      const { result } = renderHook(() => useGuardedSoftDelete());
+
+      await result.current.runGuardedDelete({ resourceUri, confirmMessage: 'Delete it?', failedMessage: 'Delete failed', onSuccess, run });
+
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+      expect(mockShowError).toHaveBeenCalledWith(`translated:fileExplorer.deleteChangedByOthers.${key}`);
+      expect(onSuccess).not.toHaveBeenCalled();
+    },
+  );
 
   it('reports a thrown Error the same way as an { ok: false } result', async () => {
     const run = vi.fn().mockRejectedValue(new Error('network down'));

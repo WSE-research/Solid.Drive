@@ -1,7 +1,7 @@
 /**
  * @packageDocumentation
  * Restores a soft-deleted file to its original location by recreating
- * its payload, metadata, catalog entry, and best-effort ACL snapshot.
+ * its payload, metadata, catalog entry, and saved access rule.
  * The trash copy is removed through {@link deleteResource} after a
  * successful restore.
  *
@@ -11,26 +11,35 @@
  * take its place, or keep both under a new name.
  *
  * The tombstone and the trash catalog row are data on the Pod, so what
- * they name is checked before it is used (see `resourceBoundaries`): the
+ * they name is checked before it is used (see `resourceBoundaries`), and
+ * the catalog a tombstone names is not used at all: the restored row goes
+ * to the signed-in user's own catalog, which the caller passes in. The
  * entry must be a container directly below `trash/`, the target must lie
  * below the storage root, outside the Recycle Bin, and must not be a
  * container the Pod or the app needs, and the binary must lie directly in
  * the target container. A container that already holds something counts
- * as occupied, and a failed restore removes only what it wrote itself.
+ * as occupied.
+ *
+ * The restore never writes over what another client wrote: the binary and
+ * `index.ttl` are created with `If-None-Match: *`. If something took the
+ * place after the check, the restore stops with "occupied" and describes
+ * what is there now. A failed restore removes only what it wrote itself,
+ * and of that only what still holds the bytes it wrote.
  */
 
 import { CONTENT_TYPES, DEFAULT_FILE_TYPE_URI, INDEX_FILE } from "@/config";
 import { appendToCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
-import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
+import { ResourceExistsError, deleteIfUnchanged, type ResourceVersion } from "@/infrastructure/solid/preconditions";
+import { copyResource, createContainerIfAbsent, ownCopyState } from "@/infrastructure/solid/resourceCopy";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
-import { discoverAclUri } from "@/infrastructure/wac/aclManager";
-import { restoreAclFromSnapshot } from "@/infrastructure/wac/aclSnapshot";
+import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
+import { restoreAclOrKeepPrivate } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
-import { deleteResource } from "@/features/file-explorer/services/deleteResource";
+import { CATALOG_ENTRY_NOT_REMOVED, deleteResource } from "@/features/file-explorer/services/deleteResource";
 import { resolveKeepBothLocation } from "@/features/file-explorer/services/keepBothLocation";
 import {
   NOT_A_TRASH_ENTRY,
@@ -89,6 +98,8 @@ export interface RestoreTrashedFileArgs {
   entry: SharedEntry;
   // WebID of the signed-in user: the publisher of the restored catalog row, and the agent who must keep control when the saved ACL is restored.
   ownerWebId: string;
+  /** The signed-in user's catalog: the restored row goes there, and its folder counts as protected. The catalog a tombstone names is not used. */
+  catalogUri: string;
   /** Authenticated Solid fetch. */
   fetch: FetchFn;
   /** How to proceed if the original location turns out to be occupied. Omit to stop and report the conflict instead. */
@@ -96,17 +107,43 @@ export interface RestoreTrashedFileArgs {
 }
 
 /**
- * Result envelope. `occupantMovedToTrash` is set on a failure that
- * happens after a "replace" already moved the file that was in the way:
- * that move isn't undone, so the failure leaves it sitting in the
- * Recycle Bin rather than back where it was.
+ * What a failed restore also changed, for the caller to tell the user.
+ *
+ * @public
+ */
+export interface RestoreFailureNotes {
+  /** A "replace" moved the item that was in the way to the Recycle Bin, and that move is not undone. */
+  occupantMovedToTrash?: boolean;
+  /**
+   * A "replace" moved only part of the item that was in the way to the
+   * Recycle Bin: another client changed it meanwhile, or a step failed.
+   * The Recycle Bin holds a copy of the whole item; what was not moved is
+   * still in place.
+   */
+  occupantPartlyMovedToTrash?: true;
+  /**
+   * A copy of the restore's own is, or may be, still at the place: the
+   * rollback could not remove it, because another client wrote to the
+   * same place or a step failed. It keeps the rule the restore wrote for
+   * it, and the trash entry is intact.
+   */
+  restoredCopiesLeft?: true;
+}
+
+/**
+ * Result envelope. A failure carries {@link RestoreFailureNotes}: for
+ * example `occupantMovedToTrash` when a "replace" already moved the file
+ * that was in the way; that move isn't undone, so the failure leaves it
+ * sitting in the Recycle Bin rather than back where it was. "occupied"
+ * can carry them too: another client then wrote to the place after the
+ * check.
  *
  * @public
  */
 export type RestoreTrashedFileResult =
   | { ok: true; restoredContainerUri: string; aclRestored: boolean }
-  | { ok: false; reason: "occupied"; conflict: RestoreConflict }
-  | { ok: false; reason: "missing-tombstone" | "failed"; detail?: string; occupantMovedToTrash?: boolean };
+  | ({ ok: false; reason: "occupied"; conflict: RestoreConflict } & RestoreFailureNotes)
+  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string } & RestoreFailureNotes);
 
 /**
  * What one restore has written so far, so that a rollback can remove
@@ -117,10 +154,12 @@ export type RestoreTrashedFileResult =
 interface RestoreWrites {
   /** The target container, when this restore created it. Null when it existed before. */
   createdContainerUri: string | null;
-  /** The resources this restore wrote into the container, in the order written. */
-  resourceUris: string[];
+  /** The resources this restore wrote into the container, with the trash resource each is a copy of, in the order written. */
+  resources: Array<{ uri: string; sourceUri: string }>;
   /** The container whose access rule this restore wrote, or null. */
   aclOfContainerUri: string | null;
+  /** The rule the container had before this restore wrote its own, to put back; null when it had none or this restore created it. */
+  priorRule: string | null;
 }
 
 /**
@@ -128,24 +167,50 @@ interface RestoreWrites {
  * trash item intact so that the restore can be retried.
  *
  * @remarks
- * Deletes the access rule the restore wrote, then the binary and
- * `index.ttl` if it wrote them, then the container with one
- * non-recursive `DELETE`, and only if the restore created it. A container
- * that existed before, or that holds something the restore did not
- * write, stays. Best-effort: a failed step is skipped.
+ * A copy the restore wrote is deleted only while it still holds the bytes
+ * the restore wrote, and only as that version (`deleteIfUnchanged`):
+ * another client may have written over it since. The binary goes before
+ * `index.ttl`. A container the restore created is deleted only if it is
+ * empty then (`deleteResource` with nothing copied: anything in it stops
+ * the delete); another client's data keeps it.
  *
+ * A rule goes only with what it guards. While a copy of the restore's own
+ * may be left (its delete was refused or its outcome is unknown, or the
+ * copy cannot be read), the container keeps the rule the restore wrote,
+ * which is the file's own. Once none is left, the rule goes as if the
+ * restore had written nothing: a container that existed before gets its
+ * own rule back, or loses the restore's rule if it had none, and so does
+ * a container the restore created that another client's data keeps.
+ * Otherwise that data would be under the file's rule, which may admit
+ * people the data's writer did not mean to. Best-effort: a failed step is
+ * skipped.
+ *
+ * @returns False when a copy of the restore's own may be left; true when
+ * none is, whatever another client left in the container.
  * @internal
  */
-async function rollbackRestoredCopy(writes: RestoreWrites, fetch: FetchFn): Promise<void> {
-  const remove = (uri: string) => fetch(uri, { method: "DELETE" }).then(() => undefined, () => undefined);
-  if (writes.aclOfContainerUri) {
-    await discoverAclUri(writes.aclOfContainerUri, fetch).then(remove, () => undefined);
+async function rollbackRestoredCopy(writes: RestoreWrites, fetch: FetchFn): Promise<boolean> {
+  const aclUri = writes.aclOfContainerUri ? await discoverAclUri(writes.aclOfContainerUri, fetch).catch(() => null) : null;
+  let ownCopyLeft = false;
+  for (const { uri, sourceUri } of writes.resources) {
+    const copy = await ownCopyState(sourceUri, uri, fetch);
+    if (copy.kind === "unknown") ownCopyLeft = true;
+    if (copy.kind !== "own") continue;
+    const outcome = await deleteIfUnchanged(uri, copy.version, fetch);
+    if (outcome.kind === "kept" || outcome.kind === "uncertain") ownCopyLeft = true;
   }
-  for (const resourceUri of [...writes.resourceUris].reverse()) {
-    await remove(resourceUri);
+  if (ownCopyLeft) return false;
+  if (writes.createdContainerUri) {
+    await deleteResource({ containerUri: writes.createdContainerUri, fetch, onlyCopied: NOTHING_COPIED }).catch(() => undefined);
   }
-  if (writes.createdContainerUri) await remove(writes.createdContainerUri);
+  if (!aclUri) return true;
+  if (writes.priorRule !== null) await writeAclDocument(aclUri, writes.priorRule, fetch).catch(() => undefined);
+  else await fetch(aclUri, { method: "DELETE" }).catch(() => undefined);
+  return true;
 }
+
+/** For a delete that must remove a container only while it is empty. */
+const NOTHING_COPIED = { uris: new Set<string>(), versions: new Map<string, ResourceVersion>() };
 
 /**
  * Reads whether a resource exists. Only "not found" (404 or 410) means it
@@ -239,17 +304,20 @@ async function describeOccupant(
  * Moves whatever currently occupies the restore's target location into
  * the Recycle Bin, freeing it for the restore to proceed into.
  *
+ * @returns Null when it was moved; otherwise the failed result, which
+ * says whether all or part of it is in the Recycle Bin already.
  * @internal
  */
 async function replaceOccupant(
   tombstone: Tombstone,
+  catalogUri: string,
   occupantIndexUri: string,
   occupantBinaryUri: string,
   occupantEntry: CatalogEntry | null,
   storageRootUri: string,
   ownerWebId: string,
   fetch: FetchFn,
-): Promise<void> {
+): Promise<RestoreTrashedFileResult | null> {
   const occupantAsSharedEntry: SharedEntry = occupantEntry
     ? {
         metadataUri: occupantEntry.uri,
@@ -276,12 +344,19 @@ async function replaceOccupant(
   const result = await softDeleteFile({
     containerUri: tombstone.originalContainerUri,
     storageRootUri,
-    catalogUri: tombstone.originalCatalogUri,
+    catalogUri,
     entry: occupantAsSharedEntry,
     ownerWebId,
     fetch,
   });
-  if (!result.ok) throw new Error(`Could not move the file in the way to the Recycle Bin: ${result.reason}`);
+  if (result.ok) return null;
+  const moved: RestoreFailureNotes =
+    result.reason === CATALOG_ENTRY_NOT_REMOVED
+      ? { occupantMovedToTrash: true }
+      : result.partlyMoved
+        ? { occupantPartlyMovedToTrash: true }
+        : {};
+  return { ok: false, reason: "failed", detail: `Could not move the file in the way to the Recycle Bin: ${result.reason}`, ...moved };
 }
 
 /**
@@ -291,7 +366,7 @@ async function replaceOccupant(
  * @public
  */
 export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<RestoreTrashedFileResult> {
-  const { trashItemContainerUri, storageRootUri, entry, ownerWebId, fetch, resolution } = args;
+  const { trashItemContainerUri, storageRootUri, entry, ownerWebId, catalogUri, fetch, resolution } = args;
   const refused = (detail: string): RestoreTrashedFileResult => ({ ok: false, reason: "failed", detail });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
@@ -311,7 +386,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   // or inside the Recycle Bin is refused at once. A container the Pod or
   // the app needs is refused as a target below, after "keep both" had its
   // chance to pick a location next to it.
-  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri: tombstone.originalCatalogUri };
+  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
   if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
   if (!isDirectChildOf(`${tombstone.originalContainerUri}${tombstone.originalBinaryName}`, tombstone.originalContainerUri)) {
@@ -321,11 +396,9 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   let targetContainerUri = tombstone.originalContainerUri;
   let targetInstanceUri = tombstone.originalInstanceUri;
   let occupantMovedToTrash = false;
-  let targetContainerExists: boolean;
 
   try {
     const original = await inspectLocation(tombstone.originalContainerUri, tombstone.originalBinaryName, fetch);
-    targetContainerExists = original.containerExists;
 
     if (original.occupied && resolution === "keepBoth") {
       targetContainerUri = await resolveKeepBothLocation(
@@ -335,7 +408,6 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
           const candidateProblem = findRestoreTargetProblem(candidate, targetContext);
           if (candidateProblem) throw new Error(RESTORE_TARGET_PROBLEMS[candidateProblem]);
           const state = await inspectLocation(candidate, tombstone.originalBinaryName, fetch);
-          targetContainerExists = state.containerExists;
           return state.occupied;
         },
       );
@@ -344,7 +416,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
     const occupant = original.occupied && resolution !== "keepBoth"
       ? await describeOccupant(
-          tombstone.originalCatalogUri,
+          catalogUri,
           tombstone.originalInstanceUri,
           `${tombstone.originalContainerUri}${tombstone.originalBinaryName}`,
           fetch,
@@ -366,8 +438,9 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
 
     if (occupant) {
-      await replaceOccupant(
+      const notMoved = await replaceOccupant(
         tombstone,
+        catalogUri,
         `${tombstone.originalContainerUri}${INDEX_FILE}`,
         `${tombstone.originalContainerUri}${tombstone.originalBinaryName}`,
         occupant.occupantEntry,
@@ -375,9 +448,8 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
         ownerWebId,
         fetch,
       );
+      if (notMoved) return notMoved;
       occupantMovedToTrash = true;
-      // Moving the occupant away may have removed its container with it.
-      targetContainerExists = await resourceExists(targetContainerUri, fetch);
     }
   } catch (error) {
     return {
@@ -390,39 +462,68 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
   const targetIndexUri = `${targetContainerUri}${INDEX_FILE}`;
   const targetBinaryUri = `${targetContainerUri}${tombstone.originalBinaryName}`;
-  const { originalCatalogUri } = tombstone;
-  const writes: RestoreWrites = { createdContainerUri: null, resourceUris: [], aclOfContainerUri: null };
+  const writes: RestoreWrites = { createdContainerUri: null, resources: [], aclOfContainerUri: null, priorRule: null };
+  // Creates a copy only where nothing is, so it never writes over what
+  // another client wrote since the check. Recorded before the write, since
+  // a write that failed half-way may still have created the resource; not
+  // when the server said that something is there, which is not this
+  // restore's.
+  const createCopy = async (sourceUri: string, targetUri: string, contentType: string | undefined) => {
+    writes.resources.push({ uri: targetUri, sourceUri });
+    try {
+      await copyResource(sourceUri, targetUri, fetch, contentType, { createOnly: true });
+    } catch (error) {
+      if (error instanceof ResourceExistsError) writes.resources.pop();
+      throw error;
+    }
+  };
+  // Anything in the container that the restore did not write is another
+  // client's: the restore writes no rule over it and nothing next to it.
+  const holdsOthersData = async () => {
+    const own = new Set(writes.resources.map(({ uri }) => uri));
+    return (await listContainerChildren(targetContainerUri, fetch)).some((uri) => !own.has(uri));
+  };
   let aclRestored = false;
   try {
-    await ensureContainer(targetContainerUri, fetch);
-    if (!targetContainerExists) writes.createdContainerUri = targetContainerUri;
-    // Recorded before each write: a write that failed half-way may still have created the resource.
-    writes.resourceUris.push(targetBinaryUri);
-    await copyResource(getTrashPayloadUri(trashItemContainerUri), targetBinaryUri, fetch, entry.mediaType);
-    writes.resourceUris.push(targetIndexUri);
-    await copyResource(`${trashItemContainerUri}${INDEX_FILE}`, targetIndexUri, fetch, CONTENT_TYPES.TURTLE);
-
-    if (tombstone.hasAclSnapshot) {
-      try {
-        // False when the rule was skipped because it would leave the
-        // owner without control over the target; the file then keeps the
-        // access it inherits.
-        aclRestored = await restoreAclFromSnapshot({
-          snapshotUri: getAclSnapshotUri(trashItemContainerUri),
-          originalResourceUri: tombstone.originalContainerUri,
-          targetResourceUri: targetContainerUri,
-          ownerWebId,
-          fetch,
-        });
-      } catch {
-        // Best-effort: the file is back even if its sharing grants are not.
-        aclRestored = false;
-      }
-      if (aclRestored) writes.aclOfContainerUri = targetContainerUri;
+    if (await createContainerIfAbsent(targetContainerUri, fetch)) {
+      writes.createdContainerUri = targetContainerUri;
+    } else if (await holdsOthersData()) {
+      // The container was absent or empty at the check; another client wrote into it since.
+      throw new ResourceExistsError(targetContainerUri);
     }
 
+    if (tombstone.hasAclSnapshot) {
+      // The rule goes first, so that the file never lies under the rule
+      // of its folder, which may admit more people than its own: the
+      // saved rule, or, when it cannot be written as saved, a rule that
+      // admits only the owner. A failure rolls the restore back, so that
+      // the trash entry keeps the saved rule. A container that existed
+      // before may have a rule of its own, which this replaces: it is
+      // kept, so that a rollback can put it back.
+      if (!writes.createdContainerUri) {
+        writes.priorRule = await readAclDocument(await discoverAclUri(targetContainerUri, fetch), fetch);
+      }
+      writes.aclOfContainerUri = targetContainerUri;
+      aclRestored = await restoreAclOrKeepPrivate({
+        snapshotUri: getAclSnapshotUri(trashItemContainerUri),
+        originalResourceUri: tombstone.originalContainerUri,
+        targetResourceUri: targetContainerUri,
+        ownerWebId,
+        fetch,
+      });
+      // What another client wrote into the container meanwhile would now
+      // be under the restored rule: the rule is taken back instead.
+      if (await holdsOthersData()) throw new ResourceExistsError(targetContainerUri);
+    }
+
+    await createCopy(getTrashPayloadUri(trashItemContainerUri), targetBinaryUri, entry.mediaType);
+    await createCopy(`${trashItemContainerUri}${INDEX_FILE}`, targetIndexUri, CONTENT_TYPES.TURTLE);
+    // Once more after the upload, which can take long: what another client
+    // wrote next to the file meanwhile would stay under the file's rule.
+    if (await holdsOthersData()) throw new ResourceExistsError(targetContainerUri);
+
     await appendToCatalog({
-      catalogUri: originalCatalogUri,
+      catalogUri,
       instanceUri: targetInstanceUri,
       binaryUri: targetBinaryUri,
       classUri: entry.classUri || DEFAULT_FILE_TYPE_URI,
@@ -436,13 +537,24 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
       fetch,
     });
   } catch (error) {
-    await rollbackRestoredCopy(writes, fetch);
-    return {
-      ok: false,
-      reason: "failed",
-      detail: error instanceof Error ? error.message : "Unknown error",
+    const allRemoved = await rollbackRestoredCopy(writes, fetch);
+    const notes: RestoreFailureNotes = {
       ...(occupantMovedToTrash && { occupantMovedToTrash: true }),
+      ...(!allRemoved && { restoredCopiesLeft: true as const }),
     };
+    const occupied = error instanceof ResourceExistsError
+      ? await describeOccupant(catalogUri, targetIndexUri, targetBinaryUri, fetch).catch(() => null)
+      : null;
+    if (occupied) {
+      // Another client wrote to the place after the check: ask again, with what is there now.
+      return {
+        ok: false,
+        reason: "occupied",
+        conflict: { current: occupied.version, trashed: { modified: entry.modified || undefined, byteSize: entry.byteSize || undefined } },
+        ...notes,
+      };
+    }
+    return { ok: false, reason: "failed", detail: error instanceof Error ? error.message : "Unknown error", ...notes };
   }
 
   // Trash cleanup is best-effort because the original resource has already been restored;
@@ -454,7 +566,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     metadataUri: entry.metadataUri,
   });
 
-  notifyCatalogChanged(originalCatalogUri);
+  notifyCatalogChanged(catalogUri);
   notifyAclChanged(targetContainerUri);
 
   return { ok: true, restoredContainerUri: targetContainerUri, aclRestored };

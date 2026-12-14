@@ -70,7 +70,7 @@ describe('useOneDriveActions on a plain file without a catalog row', () => {
     expect(mockShowSuccess).toHaveBeenCalledWith('"{{name}}" deleted');
     expect(onAfterDelete).toHaveBeenCalledTimes(1);
     // Only the file itself (and an access rule of its own) is deleted; nothing goes to the Recycle Bin.
-    expect(pod.writes()).toEqual([`DELETE ${leaf}.acl`, `DELETE ${leaf}`]);
+    expect(pod.writes()).toEqual([`DELETE ${leaf}`, `DELETE ${leaf}.acl`]);
     expect(pod.body(`${root}notes/other.txt`)).toBe('keep me');
   });
 

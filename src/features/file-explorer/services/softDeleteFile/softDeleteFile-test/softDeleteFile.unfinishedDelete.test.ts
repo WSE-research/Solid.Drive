@@ -75,7 +75,7 @@ describe('softDeleteFile when the catalog row cannot be removed', () => {
 
     const result = await moveToBin(pod, 'item-1');
 
-    expect(result).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    expect(result).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED, partlyMoved: true });
     expect(pod.has(binary)).toBe(false);
     expect(pod.body(`${root}trash/item-1/payload`)).toBe(REPORT);
     expect(hasRow(pod)).toBe(true);
@@ -111,7 +111,7 @@ describe('restoreTrashedFile when only the row of the trashed file is left at it
     };
 
     const restored = await restoreTrashedFile({
-      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
+      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, catalogUri, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
     });
 
     expect(restored).toMatchObject({ ok: true, restoredContainerUri: container });
@@ -192,7 +192,7 @@ describe('softDeleteFile after a delete that stopped right after the binary was 
     };
 
     const restored = await restoreTrashedFile({
-      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
+      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, catalogUri, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
     });
 
     expect(restored).toMatchObject({ ok: true, restoredContainerUri: container });
@@ -363,7 +363,7 @@ describe('softDeleteFile on the row of a file whose folder went to the Recycle B
     const folderMove = await softDeleteFolder({
       containerUri: `${root}docs/`, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, uniqueSuffix: 'folder-1',
     });
-    expect(folderMove).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    expect(folderMove).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED, partlyMoved: true });
     expect(pod.body(`${root}trash/folder-1/payload/report.txt/report.txt`)).toBe(REPORT);
     expect(hasRow(pod)).toBe(true);
     pod.intercept = () => undefined;

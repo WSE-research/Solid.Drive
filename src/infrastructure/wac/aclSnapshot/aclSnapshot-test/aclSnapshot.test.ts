@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Parser } from 'n3';
-import { snapshotAcl, restoreAclFromSnapshot } from '../aclSnapshot-file/aclSnapshot';
+import { snapshotAcl, restoreAclFromSnapshot, restoreAclOrKeepPrivate, writeOwnerOnlyAcl } from '../aclSnapshot-file/aclSnapshot';
 import { buildAclTurtle, buildResourceAclTurtle } from '@/infrastructure/wac/aclManager';
 import type { FetchFn } from '@/types/solid';
 
@@ -326,5 +326,83 @@ describe('restoreAclFromSnapshot', () => {
       expect(await restoreAclFromSnapshot(relocated(fetchFn))).toBe(false);
       expect(writtenAcl(fetchFn)).toBeUndefined();
     });
+  });
+});
+
+describe('writeOwnerOnlyAcl', () => {
+  const owner = 'https://owner.example/#me';
+  const documentUri = 'https://pod.example/app/file/photo.jpg';
+  const documentAclUri = `${documentUri}.acl`;
+  const putBody = (fetchFn: ReturnType<typeof makeFetch>, uri: string) =>
+    String(fetchFn.mock.calls.find(([url, init]) => String(url) === uri && init?.method === 'PUT')?.[1]?.body);
+
+  it('gives a container a rule, and a default for what it holds, that admits only the owner', async () => {
+    const fetchFn = makeFetch({
+      [`HEAD ${resourceUri}`]: { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } },
+      [`PUT ${aclUri}`]: { status: 201 },
+    });
+
+    await writeOwnerOnlyAcl(resourceUri, owner, fetchFn);
+
+    expect(putBody(fetchFn, aclUri)).toBe(buildAclTurtle(resourceUri, owner, []));
+  });
+
+  it('gives a document a rule that admits only the owner', async () => {
+    const fetchFn = makeFetch({
+      [`HEAD ${documentUri}`]: { status: 200, headers: { Link: `<${documentAclUri}>; rel="acl"` } },
+      [`PUT ${documentAclUri}`]: { status: 201 },
+    });
+
+    await writeOwnerOnlyAcl(documentUri, owner, fetchFn);
+
+    expect(putBody(fetchFn, documentAclUri)).toBe(buildResourceAclTurtle(documentUri, owner, []));
+  });
+
+  it('writes nothing, and throws, when nobody is signed in', async () => {
+    const fetchFn = makeFetch({});
+
+    await expect(writeOwnerOnlyAcl(resourceUri, undefined, fetchFn)).rejects.toThrow(resourceUri);
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+});
+
+describe('restoreAclOrKeepPrivate', () => {
+  const owner = 'https://owner.example/#me';
+  const bob = 'https://bob.example/#me';
+  const args = (fetchFn: FetchFn) => ({ snapshotUri, originalResourceUri: resourceUri, targetResourceUri: resourceUri, ownerWebId: owner, fetch: fetchFn });
+  const aclPuts = (fetchFn: ReturnType<typeof makeFetch>) =>
+    fetchFn.mock.calls.filter(([url, init]) => String(url) === aclUri && init?.method === 'PUT').map(([, init]) => String(init?.body));
+
+  it('writes the saved rule back when it keeps the owner in control', async () => {
+    const saved = buildAclTurtle(resourceUri, owner, [bob]);
+    const fetchFn = makeFetch({
+      [snapshotUri]: { status: 200, body: saved },
+      [`HEAD ${resourceUri}`]: { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } },
+      [`PUT ${aclUri}`]: { status: 201 },
+    });
+
+    await expect(restoreAclOrKeepPrivate(args(fetchFn))).resolves.toBe(true);
+    expect(aclPuts(fetchFn)).toEqual([saved]);
+  });
+
+  it.each([
+    ['the saved rule would leave the owner without control', { status: 200, body: buildAclTurtle(resourceUri, bob, []) }],
+    ['the snapshot is gone', { status: 404 }],
+  ])('admits only the owner when %s, instead of leaving the resource under the rule of its folder', async (_label, snapshot) => {
+    const fetchFn = makeFetch({
+      [snapshotUri]: snapshot,
+      [`HEAD ${resourceUri}`]: { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } },
+      [`PUT ${aclUri}`]: { status: 201 },
+    });
+
+    await expect(restoreAclOrKeepPrivate(args(fetchFn))).resolves.toBe(false);
+    expect(aclPuts(fetchFn)).toEqual([buildAclTurtle(resourceUri, owner, [])]);
+  });
+
+  it('throws, and writes no rule, when the snapshot cannot be read', async () => {
+    const fetchFn = makeFetch({ [snapshotUri]: { status: 503 } });
+
+    await expect(restoreAclOrKeepPrivate(args(fetchFn))).rejects.toThrow('503');
+    expect(aclPuts(fetchFn)).toEqual([]);
   });
 });

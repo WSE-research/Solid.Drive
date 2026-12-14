@@ -94,11 +94,12 @@ function toSharedEntry(catalogEntry: CatalogEntry): SharedEntry {
  * Expired entries are lazily purged before the remaining items are exposed.
  *
  * @param storageRootUri - Pod storage root; `undefined` while it's still resolving
+ * @param catalogUri - The signed-in user's catalog, as the session resolves it; `undefined` while it's still resolving. A restore puts its catalog rows there, never into the catalog a tombstone names.
  * @returns Recycle Bin entries and their restore and purge operations.
  *
  * @public
  */
-export function useTrashEntries(storageRootUri: string | undefined): UseTrashEntriesReturn {
+export function useTrashEntries(storageRootUri: string | undefined, catalogUri: string | undefined): UseTrashEntriesReturn {
   const { session, fetch: solidFetch } = useSolidAuth();
   const trashCatalogUri = storageRootUri ? getTrashCatalogUri(storageRootUri) : undefined;
   // The trash catalog is flat, so it needs both file and folder entries.
@@ -184,10 +185,12 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
   const restore = useCallback(
     async (item: TrashEntry, resolution?: RestoreResolution): Promise<RestoreTrashedFileResult | RestoreTrashedFolderResult> => {
       if (!storageRootUri) return { ok: false, reason: "failed", detail: "No storage root resolved yet" };
+      if (!catalogUri) return { ok: false, reason: "failed", detail: "No catalog resolved yet" };
       if (item.kind === "folder") {
         return restoreTrashedFolder({
           trashItemContainerUri: item.containerUri,
           storageRootUri,
+          catalogUri,
           ownerWebId: session.webId,
           fetch: solidFetch,
           resolution,
@@ -200,11 +203,12 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
         storageRootUri,
         entry: item.entry,
         ownerWebId: session.webId,
+        catalogUri,
         fetch: solidFetch,
         resolution,
       });
     },
-    [storageRootUri, session.webId, solidFetch],
+    [storageRootUri, catalogUri, session.webId, solidFetch],
   );
 
   const purge = useCallback(

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TrashEntry } from '@/features/file-explorer/hooks/useTrashEntries';
 import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
+import { formatBytes } from '@/shared/utils/formatBytes';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [
@@ -26,8 +27,12 @@ let mockTrashState: { entries: TrashEntry[]; loading: boolean; error: Error | nu
   loading: false,
   error: null,
 };
+const mockUseTrashEntries = vi.fn();
 vi.mock('@/features/file-explorer/hooks/useTrashEntries', () => ({
-  useTrashEntries: () => ({ ...mockTrashState, restore: mockRestore, purge: mockPurge }),
+  useTrashEntries: (...args: unknown[]) => {
+    mockUseTrashEntries(...args);
+    return { ...mockTrashState, restore: mockRestore, purge: mockPurge };
+  },
 }));
 
 const mockShowSuccess = vi.fn();
@@ -75,6 +80,12 @@ describe('TrashView', () => {
     mockShowSuccess.mockClear();
     mockShowError.mockClear();
     mockConfirm.mockReset().mockResolvedValue(true);
+    mockUseTrashEntries.mockClear();
+  });
+
+  it('restores into the signed-in user\'s catalog that it is given, not into one a tombstone names', () => {
+    render(<TrashView catalogUri="https://pod.example/settings/drive-catalog.ttl" />);
+    expect(mockUseTrashEntries).toHaveBeenLastCalledWith('https://pod.example/', 'https://pod.example/settings/drive-catalog.ttl');
   });
 
   it('shows the loading state', () => {
@@ -174,6 +185,83 @@ describe('TrashView', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('asks again, with what is there now, when another client takes the place while a resolution is restored', async () => {
+    mockRestore.mockResolvedValueOnce(occupiedResult);
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    const takenAgain = { ...occupiedResult, conflict: { ...occupiedResult.conflict, current: { modified: '2026-03-01T00:00:00.000Z', byteSize: 4096 } } };
+    mockRestore.mockResolvedValueOnce(takenAgain);
+    await user.click(screen.getByRole('button', { name: 'Keep both' }));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent(formatBytes('4096'));
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+
+    mockRestore.mockResolvedValueOnce({ ok: true, restoredContainerUri: 'x', aclRestored: true });
+    await user.click(screen.getByRole('button', { name: 'Keep both' }));
+
+    expect(mockRestore).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks again, and says that the file that was in the way is in the Recycle Bin, when another client takes the place after "replace" moved it', async () => {
+    mockRestore.mockResolvedValueOnce(occupiedResult);
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    mockRestore.mockResolvedValueOnce({ ...occupiedResult, occupantMovedToTrash: true });
+    await user.click(screen.getByRole('button', { name: 'Replace current version' }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/recycle bin/i));
+  });
+
+  it('says that only part of the item in the way was moved to the Recycle Bin when "replace" stops half-way', async () => {
+    mockRestore.mockResolvedValueOnce(occupiedResult);
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    mockRestore.mockResolvedValueOnce({
+      ok: false, reason: 'failed', detail: 'Could not move the folder in the way to the Recycle Bin: changed', occupantPartlyMovedToTrash: true,
+    });
+    await user.click(screen.getByRole('button', { name: 'Replace current version' }));
+
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/could only partly be moved to the Recycle Bin.*not moved is still in place/i));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('says that the restore failed, and that restored items were left at the original location, when the rollback could not remove them', async () => {
+    mockRestore.mockResolvedValueOnce({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/^Restore failed.*left at the original location.*Recycle Bin still holds the complete copy/i));
+  });
+
+  it('asks about the place again, and says that restored items were left there, when another client took it half-way through', async () => {
+    mockRestore.mockResolvedValueOnce({ ...occupiedResult, restoredCopiesLeft: true });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/left at the original location/i));
+
+    mockRestore.mockResolvedValueOnce({ ...occupiedResult, occupantMovedToTrash: true, restoredCopiesLeft: true });
+    await user.click(screen.getByRole('button', { name: 'Keep both' }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockShowError).toHaveBeenCalledTimes(3);
+    expect(mockShowError).toHaveBeenLastCalledWith(expect.stringMatching(/left at the original location/i));
+  });
+
   it('asks again, and allows a different choice, the next time the same item hits a conflict', async () => {
     mockRestore.mockResolvedValueOnce(occupiedResult);
     const user = userEvent.setup();
@@ -216,13 +304,13 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/restore failed/i));
   });
 
-  it('shows a success toast plus a warning when restore succeeds without restoring sharing permissions', async () => {
+  it('shows a success toast plus a warning that only the user has access now when restore succeeds without restoring sharing permissions', async () => {
     mockRestore.mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: false });
     const user = userEvent.setup();
     render(<TrashView />);
     await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
     expect(mockShowSuccess).toHaveBeenCalledWith(expect.stringMatching(/photo\.jpg.*restored/i));
-    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/sharing permissions/i));
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/sharing settings could not be restored, so only you have access/i));
   });
 
   describe('restoring a folder whose items did not all get their sharing settings back', () => {
@@ -253,7 +341,7 @@ describe('TrashView', () => {
       expect(mockShowSuccess).toHaveBeenCalledWith('"Project" restored');
       expect(mockShowError).toHaveBeenCalledTimes(1);
       expect(mockShowError).toHaveBeenCalledWith(
-        'Restored, but the sharing settings of these items could not be restored: salary Q3.pdf, private. Check who has access to them.',
+        'Restored, but the sharing settings of these items could not be restored, so only you have access to them now: salary Q3.pdf, private. Share them again if others need them.',
       );
     });
 
@@ -269,7 +357,7 @@ describe('TrashView', () => {
       render(<TrashView />);
       await user.click(screen.getByRole('button', { name: /restore: project/i }));
 
-      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining(': a, b, c, …. Check who'));
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining(': a, b, c, …. Share them again'));
     });
 
     it('warns that some files came back without their titles and descriptions when part of the saved rows could not be read', async () => {
@@ -317,7 +405,7 @@ describe('TrashView', () => {
       render(<TrashView />);
       await user.click(screen.getByRole('button', { name: /restore: project/i }));
 
-      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('could not be restored: private.'));
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('only you have access to them now: private.'));
     });
   });
 

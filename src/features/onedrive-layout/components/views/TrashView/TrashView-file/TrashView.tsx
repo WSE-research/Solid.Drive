@@ -20,6 +20,7 @@ import { PurgeIcon } from '@/features/onedrive-layout/icons';
 import { RestoreConflictDialog } from '@/features/onedrive-layout/components/RestoreConflictDialog';
 import type {
   RestoreConflict,
+  RestoreFailureNotes,
   RestoreResolution,
   RestoreTrashedFileResult,
 } from '@/features/file-explorer/services/restoreTrashedFile';
@@ -46,19 +47,66 @@ function namesOfItems(uris: readonly string[]): string {
 }
 
 /**
+ * Props of {@link TrashView}.
+ *
+ * @public
+ */
+export interface TrashViewProps {
+  /** The signed-in user's catalog, where a restore puts its catalog rows; `undefined` while it's still resolving. */
+  catalogUri?: string;
+}
+
+/**
  * Renders the Recycle bin view body.
  *
  * @public
  */
-export const TrashView: FunctionComponent = () => {
+export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => {
   const [translate] = useTranslation();
   const { storageRootUri } = useDriveInitialization();
-  const { entries, loading, error, restore, purge } = useTrashEntries(storageRootUri);
+  const { entries, loading, error, restore, purge } = useTrashEntries(storageRootUri, catalogUri);
   const { showSuccess, showError, confirm } = useNotifications();
   const [busyContainerUri, setBusyContainerUri] = useState<string | undefined>(undefined);
   const [emptying, setEmptying] = useState(false);
   const [conflict, setConflict] = useState<{ item: TrashEntry; conflict: RestoreConflict } | null>(null);
   const [resolvingConflict, setResolvingConflict] = useState(false);
+
+  /**
+   * What a failed restore also changed: a "replace" that moved all or part
+   * of the item in the way, and restored items that the rollback could
+   * not remove. Shown for "occupied" too, which can follow either.
+   */
+  const reportFailureNotes = useCallback(
+    (result: RestoreFailureNotes): boolean => {
+      const notes: string[] = [];
+      if (result.occupantPartlyMovedToTrash) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoreFailAfterPartialReplace',
+            'Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.',
+          ),
+        );
+      } else if (result.occupantMovedToTrash) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
+            'Restore failed, but the file that was in the way is now in the Recycle Bin',
+          ),
+        );
+      }
+      if (result.restoredCopiesLeft) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoredCopiesLeft',
+            'Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.',
+          ),
+        );
+      }
+      notes.forEach((note) => showError(note));
+      return notes.length > 0;
+    },
+    [showError, translate],
+  );
 
   const reportRestoreOutcome = useCallback(
     (item: TrashEntry, result: RestoreTrashedFileResult | RestoreTrashedFolderResult) => {
@@ -73,7 +121,8 @@ export const TrashView: FunctionComponent = () => {
         if (accessRulesNotRestored.length > 0) {
           showError(
             translate('oneDriveLayout.trashView.toast.accessRulesNotRestored', {
-              defaultValue: 'Restored, but the sharing settings of these items could not be restored: {{names}}. Check who has access to them.',
+              defaultValue:
+                'Restored, but the sharing settings of these items could not be restored, so only you have access to them now: {{names}}. Share them again if others need them.',
               names: namesOfItems(accessRulesNotRestored),
             }),
           );
@@ -81,7 +130,7 @@ export const TrashView: FunctionComponent = () => {
           showError(
             translate(
               'oneDriveLayout.trashView.toast.aclNotRestored',
-              'Restored, but sharing permissions could not be restored',
+              'Restored, but its sharing settings could not be restored, so only you have access to it now. Share it again if others need it.',
             ),
           );
         }
@@ -96,18 +145,10 @@ export const TrashView: FunctionComponent = () => {
         return;
       }
       if (result.reason === 'occupied') return;
-      if (result.occupantMovedToTrash) {
-        showError(
-          translate(
-            'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
-            'Restore failed, but the file that was in the way is now in the Recycle Bin',
-          ),
-        );
-        return;
-      }
+      if (reportFailureNotes(result)) return;
       showError(translate('oneDriveLayout.trashView.toast.restoreFail', 'Restore failed'));
     },
-    [showSuccess, showError, translate],
+    [showSuccess, showError, translate, reportFailureNotes],
   );
 
   const handleRestore = useCallback(
@@ -117,11 +158,12 @@ export const TrashView: FunctionComponent = () => {
 
       if (!result.ok && result.reason === 'occupied') {
         setConflict({ item, conflict: result.conflict });
+        reportFailureNotes(result);
         return;
       }
       reportRestoreOutcome(item, result);
     },
-    [restore, reportRestoreOutcome],
+    [restore, reportRestoreOutcome, reportFailureNotes],
   );
 
   const handleResolveConflict = useCallback(
@@ -131,6 +173,12 @@ export const TrashView: FunctionComponent = () => {
       setResolvingConflict(true);
       try {
         const result = await restore(item, resolution);
+        if (!result.ok && result.reason === 'occupied') {
+          // Another client took the place after the check: ask again, with what is there now.
+          setConflict({ item, conflict: result.conflict });
+          reportFailureNotes(result);
+          return;
+        }
         setConflict(null);
         reportRestoreOutcome(item, result);
       } catch {
@@ -140,7 +188,7 @@ export const TrashView: FunctionComponent = () => {
         setResolvingConflict(false);
       }
     },
-    [conflict, restore, reportRestoreOutcome, showError, translate],
+    [conflict, restore, reportRestoreOutcome, reportFailureNotes, showError, translate],
   );
 
   const handleCancelConflict = useCallback(() => setConflict(null), []);

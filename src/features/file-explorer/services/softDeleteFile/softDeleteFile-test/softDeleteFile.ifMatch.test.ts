@@ -270,7 +270,7 @@ describe.each(['strong', 'weak'] as const)('softDeleteFile against a server with
 
     const result = await runSoftDelete(pod);
 
-    expect(result).toEqual({ ok: false, reason: FILE_CHANGED_DURING_DELETE });
+    expect(result).toEqual({ ok: false, reason: FILE_CHANGED_DURING_DELETE, partlyMoved: true });
     expect(pod.body(binaryUri)).toBe('version 2, saved by another client');
     expect(pod.has(metadataUri)).toBe(true);
     expect(activeRows(pod).map((row) => row.uri)).toContain(metadataUri);
@@ -339,7 +339,7 @@ describe('softDeleteFile: the conditional delete', () => {
 
     const result = await runSoftDelete(pod);
 
-    expect(result).toEqual({ ok: false, reason: 'Failed to fetch' });
+    expect(result).toEqual({ ok: false, reason: 'Failed to fetch', partlyMoved: true });
     expect(pod.body(`${trashItemContainerUri}payload`)).toBe('version 1');
   });
 });

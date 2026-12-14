@@ -1,0 +1,43 @@
+= preconditions
+
+Requests that take effect only while a resource is in the state the caller expects, so that Solid.Drive and another client writing the same place (Solid.Sync, a second tab) cannot silently undo each other's work. The Recycle Bin services use them for every write and delete of user data.
+
+== Delete only the version that was read
+
+`deleteIfUnchanged(uri, version, fetch)` deletes a document only if it is still `version`, the validators of an earlier read (`versionOf(response)`; `copyResource` in link:../resourceCopy/[resourceCopy] returns them for the source it copied). It never throws and returns what happened:
+
+[cols="1,3", options="header"]
+|===
+| `kind` | Meaning
+
+| `deleted` | The document is gone: deleted here, or already by someone else
+| `changed` | Someone else wrote it since `version`; it was kept
+| `kept` | It was not deleted for another reason (a refusal, a check that failed); `reason` says why, and it is certainly still there
+| `uncertain` | The `DELETE` failed in a way that leaves its effect unknown (5xx, network error); `reason` says why
+|===
+
+With a strong entity tag the `DELETE` carries `If-Match`. A 412 is followed by a `HEAD`, because some servers answer 412 rather than 404 for a document that no longer exists. RFC 9110 compares `If-Match` strongly, so a weak or missing tag cannot guard the delete: then `versionStateSince` checks the document right before the `DELETE` (tag by weak comparison, `Last-Modified`, `Content-Length`), and the `DELETE` carries `If-Unmodified-Since`. Remaining window on such a server: a write between that check and the `DELETE`, within the same second as the read's `Last-Modified` (or with none at all), with the same length and weak tag, is deleted.
+
+`versionStateSince(uri, version, fetch)` answers `unchanged`, `changed`, or `gone` (404 or 410), reading past the HTTP cache, and throws when the state cannot be read.
+
+== Create only where nothing is
+
+`putIfAbsent(uri, content, fetch)` creates the resource at `uri` unless something is already there: one `PUT` with `If-None-Match: *`, so the check and the write cannot be separated by another client's write. A URL ending in `/` creates a container. It returns `created`, `exists` (412, or the 409 that Community Solid Server sends for an existing container before it looks at the precondition), or `failed` with the status. `ResourceExistsError` is the error a caller throws when `exists` must end what it is doing.
+
+`putIfAbsent`, `ResourceExistsError`, `PutIfAbsentOutcome`, and `ResourceContent` keep the contract of the module `conditionalWrite` that pull request #233 adds for uploads and new folders. Once both are merged, one copy should go and its callers import the other.
+
+== Measured on Community Solid Server
+
+Checked on 2026-12-14 against a file-backed Community Solid Server: `If-Match` is honoured on `PUT` and `DELETE` of documents and containers (412 when it does not match); a `DELETE` of a missing document with `If-Match` answers 404; `If-None-Match: *` answers 412 for an existing document and 409 for an existing container. A `PUT` answers without an `ETag`, so a caller that must later recognise its own write has to read it back.
+
+== See also
+
+* link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] deletes the original binary with `deleteIfUnchanged`.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../../../types/[types]

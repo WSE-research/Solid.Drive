@@ -5,6 +5,8 @@ Most Solid pods reject `DELETE` on a non-empty container, so the service walks `
 
 A container whose listing cannot be read is not treated as empty. If the listing answers anything but 2xx or "not found" (404 or 410), or is not valid Turtle, the delete fails with that error before it removes anything from that container, its access-control document included. Only "not found" counts as "no children", so that deleting something that is already gone still succeeds. A resource that is not a container (its URI has no trailing slash) is deleted without a listing.
 
+A resource's access-control document (`<uri>.acl`) is deleted only after the resource's own `DELETE` succeeded or answered 404, for servers that do not delete it with the resource. A resource that stays keeps its own rule: a file whose delete is refused, and a container that still holds something, for example one whose listing answered 404 although it exists, so that its children were not deleted and its own `DELETE` is refused with 409. Without its own rule such a container would fall under its parent's rule, which may admit more people. When a container's `DELETE` is refused with 409, it is listed once more; only if it is still empty is its rule deleted and the `DELETE` tried once more, for a server that does not delete a container while its rule exists.
+
 When `catalogUri` and `metadataUri` are both provided, the service removes the matching DCAT entry after the container delete succeeds.
 
 The same cleanup runs for descendant containers during recursion. Because a container may be cataloged either as a folder, keyed by its own URI, or as a file, keyed by its `index.ttl`, the service tries both forms. Cleanup only happens after that specific container has been deleted successfully. If a nested delete fails, anything still left on the pod keeps its catalog entry too.
@@ -13,6 +15,8 @@ A resource without a catalog entry is fine; an entry that could not be removed i
 Returns a `{ ok: true } | { ok: false; reason }` envelope rather than throwing, so callers can show the server message in a toast.
 
 `abortIfListed` names a direct child the caller already deleted on purpose, for example with a precondition. If the container listing shows it again, another client re-created it, so nothing is deleted and the result is `{ ok: false, reason: RESOURCE_RECREATED_DURING_DELETE }`. `softDeleteFile` used it until it stopped removing a file's container recursively; it now deletes the two resources it copied itself.
+
+`onlyCopied` is for a caller that moves a folder: it names every resource below the container that the caller copied, and the version of each copied document. Then only those resources are deleted, each document with `deleteIfUnchanged` (link:../../../../infrastructure/solid/preconditions/[preconditions]), so only while it is still the copied version, and a container's `index.ttl` after everything else in it, so that a file whose binary stays keeps its description. If a listing shows a child that was not copied, because another client added it or an earlier listing left it out, or a document was written since the copy, the delete stops there and keeps everything not deleted yet; the result is `{ ok: false, reason: RESOURCE_CHANGED_DURING_DELETE }`. `softDeleteFolder` uses it.
 
 `singleFileOnly` is for a caller that means to delete one file for good: `FileCard` and the file branch of `useOneDriveActions`. Both layouts show every folder that holds an `index.ttl` as a file, so the container may be a folder that another app wrote. If its listing shows more than one file next to `index.ttl`, or a nested container (`holdsAtMostOneFile` in link:../resourceBoundaries/[resourceBoundaries]), nothing is deleted and the result is `{ ok: false, reason: HOLDS_MORE_THAN_ONE_FILE }`, which `useGuardedSoftDelete` shows translated. Moving such an item to the Recycle bin still works, because `softDeleteFile` hands it to `softDeleteFolder`.
 
@@ -32,6 +36,7 @@ link:../[file-explorer/services]
 
 .Uses
 * link:../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../infrastructure/solid/preconditions/[preconditions]
 * link:../deleteProtection/[deleteProtection]
 * link:../resourceBoundaries/[resourceBoundaries]
 * link:../../../../types/[types]

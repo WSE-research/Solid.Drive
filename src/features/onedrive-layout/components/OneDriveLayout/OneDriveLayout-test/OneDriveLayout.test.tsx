@@ -142,6 +142,14 @@ vi.mock('@/features/onedrive-layout/components/ContextualToolbar', () => ({
   },
 }));
 
+const mockTrashViewProps = vi.fn<(props: { catalogUri?: string }) => void>();
+vi.mock('@/features/onedrive-layout/components/views/TrashView', () => ({
+  TrashView: (props: { catalogUri?: string }) => {
+    mockTrashViewProps(props);
+    return <div data-testid="view-trash" />;
+  },
+}));
+
 interface MockDetailPanelProps {
   open: boolean;
   catalogUri?: string;
@@ -196,12 +204,15 @@ vi.mock('@/features/file-explorer/services/deleteResource', () => ({
 }));
 
 const mockSoftDeleteFile = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/doc/' });
-vi.mock('@/features/file-explorer/services/softDeleteFile', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFile', async (importOriginal) => ({
+  FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFile')>()).FILE_CHANGED_DURING_DELETE,
   softDeleteFile: (...args: unknown[]) => mockSoftDeleteFile(...args),
 }));
 
 const mockSoftDeleteFolder = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/folder/' });
-vi.mock('@/features/file-explorer/services/softDeleteFolder', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOriginal) => ({
+  FOLDER_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_DURING_DELETE,
+  FOLDER_CHANGED_WHILE_MOVED: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_WHILE_MOVED,
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 
@@ -492,6 +503,13 @@ describe('OneDriveLayout', () => {
     expect(mockDetailPanelProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ catalogUri: 'https://pod/catalog' }),
     );
+  });
+
+  it('gives the Recycle bin the signed-in user\'s catalog, so a restore puts its rows there', () => {
+    window.history.replaceState({}, '', '/?view=trash');
+    render(<OneDriveLayout />);
+    expect(screen.getByTestId('view-trash')).toBeInTheDocument();
+    expect(mockTrashViewProps).toHaveBeenLastCalledWith({ catalogUri: 'https://pod/catalog' });
   });
 
   it('close button on the detail panel collapses it', () => {

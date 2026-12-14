@@ -138,6 +138,11 @@
       "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost."
     },
     "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
+    "deleteChangedByOthers": {
+      "file": "Someone else changed the file while it was being moved to the Recycle bin, so it was kept. Check the current version.",
+      "folder": "Someone else changed the folder while it was being moved to the Recycle bin, so it was kept. Check its current content.",
+      "folderWhileMoved": "Someone else changed the folder while it was being moved to the Recycle bin, so the move stopped. What was not moved yet, their changes included, is still in the folder, and the Recycle bin holds a copy of the whole folder as it was."
+    },
     "deleteProtected": {
       "storageRoot": "This is the root of your Pod storage. It cannot be deleted.",
       "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",
@@ -486,11 +491,13 @@
         "restoreSuccess": "\"{{name}}\" restored",
         "restoreFail": "Restore failed",
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
+        "restoreFailAfterPartialReplace": "Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.",
+        "restoredCopiesLeft": "Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.",
         "purgeSuccess": "\"{{name}}\" permanently deleted",
         "purgeFail": "Delete failed",
         "notATrashEntry": "This is not an item of the Recycle bin, so it was left alone.",
-        "aclNotRestored": "Restored, but sharing permissions could not be restored",
-        "accessRulesNotRestored": "Restored, but the sharing settings of these items could not be restored: {{names}}. Check who has access to them.",
+        "aclNotRestored": "Restored, but its sharing settings could not be restored, so only you have access to it now. Share it again if others need it.",
+        "accessRulesNotRestored": "Restored, but the sharing settings of these items could not be restored, so only you have access to them now: {{names}}. Share them again if others need them.",
         "catalogSnapshotDamaged": "Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"

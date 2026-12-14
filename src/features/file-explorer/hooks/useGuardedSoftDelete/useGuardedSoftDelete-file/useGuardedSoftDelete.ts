@@ -13,6 +13,18 @@ import { deleteProtectionKindOfReason } from "@/features/file-explorer/services/
 import { HOLDS_MORE_THAN_ONE_FILE } from "@/features/file-explorer/services/resourceBoundaries";
 import { catalogReadFailureOfReason } from "@/features/file-explorer/services/catalogReadFailure";
 import { CATALOG_ENTRY_NOT_REMOVED } from "@/features/file-explorer/services/deleteResource";
+import { FILE_CHANGED_DURING_DELETE } from "@/features/file-explorer/services/softDeleteFile";
+import { FOLDER_CHANGED_DURING_DELETE, FOLDER_CHANGED_WHILE_MOVED } from "@/features/file-explorer/services/softDeleteFolder";
+
+/**
+ * Translation keys of the reasons a move to the Recycle Bin gives when
+ * another client changed the item meanwhile.
+ */
+const CHANGED_BY_OTHERS_KEYS: ReadonlyMap<string, string> = new Map([
+  [FILE_CHANGED_DURING_DELETE, "fileExplorer.deleteChangedByOthers.file"],
+  [FOLDER_CHANGED_DURING_DELETE, "fileExplorer.deleteChangedByOthers.folder"],
+  [FOLDER_CHANGED_WHILE_MOVED, "fileExplorer.deleteChangedByOthers.folderWhileMoved"],
+]);
 
 /**
  * Result shape both {@link deleteResource} and {@link softDeleteFile}
@@ -72,7 +84,10 @@ export interface UseGuardedSoftDeleteReturn {
  * holds for a delete that removed the item but not its catalog row
  * (`CATALOG_ENTRY_NOT_REMOVED`): it is no success, so `onSuccess` does
  * not run, and the toast says that the item is still listed and that
- * deleting it again removes the entry.
+ * deleting it again removes the entry. And it holds for a move that
+ * another client's change stopped (`FILE_CHANGED_DURING_DELETE`,
+ * `FOLDER_CHANGED_DURING_DELETE`, `FOLDER_CHANGED_WHILE_MOVED`): the
+ * toast says what was kept.
  *
  * @public
  */
@@ -94,6 +109,7 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
         if (!result.ok) {
           const protection = deleteProtectionKindOfReason(result.reason);
           const catalogFailure = catalogReadFailureOfReason(result.reason);
+          const changedByOthers = CHANGED_BY_OTHERS_KEYS.get(result.reason);
           if (protection) {
             showError(translate(`fileExplorer.deleteProtected.${protection}`));
           } else if (catalogFailure) {
@@ -102,6 +118,8 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
             showError(translate("fileExplorer.deleteHoldsMoreThanOneFile"));
           } else if (result.reason === CATALOG_ENTRY_NOT_REMOVED) {
             showError(translate("fileExplorer.deleteCatalogEntryLeft"));
+          } else if (changedByOthers) {
+            showError(translate(changedByOthers));
           } else {
             showError(`${failedMessage}: ${result.reason}`);
           }

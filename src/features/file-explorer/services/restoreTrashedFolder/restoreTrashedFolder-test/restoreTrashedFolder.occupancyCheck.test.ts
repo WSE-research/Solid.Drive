@@ -47,7 +47,7 @@ async function seedTrashedFolder(): Promise<FakePod> {
 }
 
 const restoreDocs = (pod: FakePod, resolution?: 'replace' | 'keepBoth') =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch, resolution });
 
 describe('restoreTrashedFolder when the original location cannot be checked', () => {
   const NEWER = 'a newer folder that took the old place';
