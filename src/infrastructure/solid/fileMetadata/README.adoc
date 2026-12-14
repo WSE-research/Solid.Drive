@@ -4,7 +4,9 @@ Reads a file's or folder's metadata from the LDO dataset: what the resource's ow
 
 A file's name, type, size, dates and publisher decide what a file card shows, and the same values are written into a shared-catalog row and a trash record. LDO's subject objects (`useSubject(CatalogEntryShShapeType, …)`) merge every loaded document, so a document from another Pod could give one of the user's files a different label, and the card's Share and Delete would then act on a file other than the one the label names. The functions here read through link:../ownStatements/[ownStatements]: a file's metadata from its own `index.ttl`, a container's modified date from the container's own listing.
 
-The LDO catalog-entry shape stays in use for writing metadata (`createData` in `useFileUpload` and `EditableDescription`). Importing it anywhere else, or importing LDO's subject-reading hooks at all (`useSubject`, `useMatchSubject`, `useMatchObject`, `useLinkQuery` and the `useChange*` hooks, from `@ldo/solid-react` or `@ldo/react`), is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and by `tests/integration/merged-read-guard.test.ts`. The data `createData` returns is a subject read across every loaded document as well, so the two writers only assign its fields and commit it; the guard test fails when one of them reads a field of it.
+The LDO catalog-entry shape stays in use for writing metadata on upload (`createData` in `useFileUpload`). Importing it anywhere else, or importing LDO's subject-reading hooks at all (`useSubject`, `useMatchSubject`, `useMatchObject`, `useLinkQuery` and the `useChange*` hooks, from `@ldo/solid-react` or `@ldo/react`), is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and by `tests/integration/merged-read-guard.test.ts`. The data `createData` returns is a subject read across every loaded document as well, so the upload only assigns its fields and commits it; the guard test fails when it reads a field of it.
+
+`setFileDescription` changes a file's description without LDO: it reads the file's own `index.ttl` from the Pod and writes the change back with link:../rdfDocumentUpdate/[rdfDocumentUpdate], so it replaces the description stored there (not what a loaded copy, or another loaded document, says about the file) and keeps a concurrent writer's statements.
 
 == Exports
 
@@ -14,6 +16,7 @@ The LDO catalog-entry shape stays in use for writing metadata (`createData` in `
 
 | `FileMetadata` | Plain read-only snapshot: `metadataUri`, `name`, `description`, `encodingFormat`, `contentSize`, `uploadDate`, `dateModified` (all `schema:` literals), `publisher` and `isPartOf` (IRIs)
 | `readFileMetadata(dataset, metadataUri)` | Reads the fields from the graph of the file's own `index.ttl` only. Text fields accept only literals, `publisher` and `isPartOf` only IRIs. Returns an object without any field while the document is not loaded, `undefined` for a missing or non-`http(s)` URI
+| `setFileDescription({ metadataUri, description, fetch })` | Sets `schema:description` in the file's own `index.ttl`, replacing every value, or removes it for a blank text. Writes only to `metadataUri`; a missing document, or one that says nothing about the file, is left alone (`{ updated: false }`). Throws when the document cannot be read, parsed, or written. Used by the detail panel's description editor
 | `readResourceModified(dataset, resourceUri)` | The ISO timestamp the resource's own document states: `dcterms:modified`, otherwise POSIX `stat:mtime` (unix seconds) converted. `undefined` when neither is stated there
 |===
 
@@ -31,3 +34,5 @@ link:../[infrastructure/solid]
 .Uses
 * link:../../../config/[config]
 * link:../ownStatements/[ownStatements]
+* link:../rdfDocumentUpdate/[rdfDocumentUpdate]
+* link:../rdfUtils/[rdfUtils]

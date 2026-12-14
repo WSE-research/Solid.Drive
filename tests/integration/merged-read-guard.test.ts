@@ -37,19 +37,13 @@ const THIS_FILE = join("tests", "integration", "merged-read-guard.test.ts");
 /** The only module that matches statements in the dataset; every reader goes through it. */
 const OWN_STATEMENTS = join("src", "infrastructure", "solid", "ownStatements", "ownStatements-file", "ownStatements.ts");
 
-/** The two places that write file metadata through LDO and need the catalog-entry shape for it. */
+/**
+ * The places that write file metadata through LDO and need the catalog-entry
+ * shape for it. The description editor writes `index.ttl` with
+ * `setFileDescription` (`fileMetadata`) instead, without LDO.
+ */
 const METADATA_WRITERS = [
   join("src", "features", "file-explorer", "hooks", "useFileUpload", "useFileUpload-file", "useFileUpload.ts"),
-  join(
-    "src",
-    "features",
-    "onedrive-layout",
-    "components",
-    "DetailPanel",
-    "EditableDescription",
-    "EditableDescription-file",
-    "EditableDescription.tsx",
-  ),
 ];
 
 const importOf = (module: string): RegExp =>
@@ -126,11 +120,11 @@ describe("reading profiles and file metadata from the LDO dataset", () => {
     expect(files.filter((file) => PROFILE_SHAPE_IMPORT.test(read(file)))).toEqual([]);
   });
 
-  it("only the two writers of file metadata import the LDO catalog-entry shape; it is read with useFileMetadata or readFileMetadata", () => {
+  it("only the LDO writers of file metadata import the LDO catalog-entry shape; it is read with useFileMetadata or readFileMetadata", () => {
     expect(files.filter((file) => CATALOG_ENTRY_SHAPE_IMPORT.test(read(file))).sort()).toEqual([...METADATA_WRITERS].sort());
   });
 
-  it("the two writers use the catalog-entry shape only to create data, never to read a subject", () => {
+  it("the LDO writers use the catalog-entry shape only to create data, never to read a subject", () => {
     for (const writer of METADATA_WRITERS) {
       const text = code(writer).replace(/^import[^;]*;$/gm, "");
       const uses = text.match(/\bCatalogEntryShShapeType\b/g) ?? [];
@@ -140,7 +134,7 @@ describe("reading profiles and file metadata from the LDO dataset", () => {
     }
   });
 
-  it("the two writers only assign fields of the data they create with the catalog-entry shape and commit it, never read it", () => {
+  it("the LDO writers only assign fields of the data they create with the catalog-entry shape and commit it, never read it", () => {
     for (const writer of METADATA_WRITERS) {
       const text = code(writer);
       expect(text, writer).toMatch(/\bcreateData\s*\(\s*CatalogEntryShShapeType\b/);

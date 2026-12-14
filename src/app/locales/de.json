@@ -360,6 +360,7 @@
       "addDescription": "Beschreibung hinzufügen…",
       "saving": "Speichert…",
       "saveError": "Beschreibung konnte nicht gespeichert werden",
+      "saveFileMetadataError": "Beschreibung gespeichert, aber die Metadaten der Datei konnten nicht aktualisiert werden",
       "sharedWith": "Geteilt mit {{name}}"
     },
     "createMenu": {

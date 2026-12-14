@@ -337,6 +337,7 @@ export const OneDriveLayout: FunctionComponent = () => {
           open={detailsOpen}
           selected={selected}
           details={details}
+          catalogUri={catalogUri}
           onClose={handleDetailsClose}
         />
       )}

@@ -20,6 +20,8 @@ export type ResourceDetails =
       uri: string;
       name: string;
       metadataUri: string;
+      /** IRI of the catalog row the details come from; undefined when the file has none */
+      catalogEntryUri: string | undefined;
       binaryUri: string | undefined;
       description: string | undefined;
       mediaType: string | undefined;
@@ -69,6 +71,7 @@ export function useResourceDetails({
       uri: selection.uri,
       name: entry?.title ?? selection.name,
       metadataUri: `${selection.uri}${INDEX_FILE}`,
+      catalogEntryUri: entry?.uri,
       binaryUri: entry?.accessURL,
       description: entry?.description,
       mediaType: entry?.mediaType,

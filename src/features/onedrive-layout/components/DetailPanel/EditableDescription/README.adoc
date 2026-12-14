@@ -1,12 +1,17 @@
 = EditableDescription
 
-Inline editable description input for the DetailPanel.
-Writes `schema:description` into the file's `index.ttl` via LDO on blur or on Enter.
+Inline editable description input for the DetailPanel. On blur or on Enter it saves the description in two places, so that what the panel shows and what the file says agree:
 
-The in progress value is reset when the selection moves to a different file.
-The comparison happens against `metadataUri` from the previous render, following React's "store information from previous renders" pattern instead of an effect.
+. the file's catalog row (`dcterms:description`), with `setCatalogEntryDescription` from link:../../../../../infrastructure/solid/catalog/[catalog]. The panel reads the description from this row, and so do sharing, the Recycle Bin, and Solid.Sync. After the write the component calls `notifyCatalogChanged`, so the catalog is read again and the panel shows the saved text after a new selection or a reload.
+. the file's own `index.ttl` (`schema:description`), with `setFileDescription` from link:../../../../../infrastructure/solid/fileMetadata/[fileMetadata]. If LDO holds a copy of `index.ttl` (the classic layout's file card reads it), that copy is read again.
 
-If the commit fails the input is rolled back to its initial value and an error toast is pushed through the notification context.
+The row comes first. If it cannot be written (no catalog, no row for the file, the row was removed meanwhile, or the request fails), nothing is written, an error toast says the description could not be saved, and the field shows the stored text again. If only `index.ttl` cannot be written, the row keeps the new text, the field keeps it too, and a toast says that the file's own metadata could not be updated.
+
+Each file gets its own editor: the component keys its inner editor on `metadataUri`, so selecting another file mounts a new one. Text typed for one file, and the outcome of a save still running for it, never reach the field of another file, and a failed save of one file can never be saved as the description of the next.
+
+While the user has no unsaved text in the field, it follows the stored description (`initial`) when the catalog is read again. The comparison uses the value from the previous render, following React's "store information from previous renders" pattern instead of an effect.
+
+Enter leaves the field and the blur saves, and a save that is still running blocks a second one, so one edit is saved once.
 
 == Props
 
@@ -15,8 +20,10 @@ If the commit fails the input is rolled back to its initial value and an error t
 | Prop | Description
 
 | `metadataUri` | URI of the file's `index.ttl`
-| `initial` | The description currently stored on the file, or `undefined`
-| `onSaved` | Optional callback fired after a successful commit
+| `catalogUri` | The catalog the panel reads the file's row from, or `undefined` while it is not known
+| `catalogEntryUri` | IRI of the file's row in that catalog, or `undefined` when the file has none
+| `initial` | The description the file's row holds, or `undefined`
+| `onSaved` | Optional callback fired after the row was saved
 |===
 
 == See also
@@ -29,4 +36,8 @@ If the commit fails the input is rolled back to its initial value and an error t
 link:../[DetailPanel]
 
 .Uses
+* link:../../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../../infrastructure/solid/fileMetadata/[fileMetadata]
+* link:../../../../../infrastructure/solid/resourceGuards/[resourceGuards]
 * link:../../../../../shared/contexts/NotificationContext/[NotificationContext]
+* link:../../../../../shared/hooks/useCatalogVersion/[useCatalogVersion]

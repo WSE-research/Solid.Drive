@@ -53,6 +53,8 @@ describe('useResourceDetails', () => {
       uri: 'https://pod/app/doc/',
       name: 'doc.pdf',
       metadataUri: 'https://pod/app/doc/index.ttl',
+      catalogEntryUri: 'https://pod/app/doc/index.ttl',
+      description: 'a description',
       mediaType: 'application/pdf',
       conformsTo: 'https://schema.org/MediaObject',
       byteSize: 12345,
@@ -72,6 +74,8 @@ describe('useResourceDetails', () => {
     expect(result.current).toMatchObject({
       kind: 'file',
       name: 'fallback-name.pdf',
+      catalogEntryUri: undefined,
+      description: undefined,
       mediaType: undefined,
       byteSize: undefined,
     });
