@@ -22,12 +22,13 @@ Everything else, SVG included, falls back to the branded chip icon.
 | `open` | Whether the panel is currently visible
 | `selected` | Current selection from link:../../hooks/useSelectedResource/[useSelectedResource]
 | `details` | Resolved details from link:../../hooks/useResourceDetails/[useResourceDetails]
+| `catalogUri` | The catalog `details` were read from; the description editor saves the file's row there
 | `onClose` | Fired when the user clicks the close button
 |===
 
 == Subcomponents
 
-link:EditableDescription/[EditableDescription]:: Inline editable description input that persists to `schema:description` in the file's `index.ttl` via LDO.
+link:EditableDescription/[EditableDescription]:: Inline editable description input that saves to the file's catalog row (`dcterms:description`), where this panel reads it, and to `schema:description` in the file's `index.ttl`. One editor per file.
 link:HasAccessRow/[HasAccessRow]:: Horizontal strip of avatar circles, one per non owner agent in the WAC ACL.
 
 == See also

@@ -485,6 +485,66 @@ export async function ensureCatalogRootEntry(params: EnsureCatalogRootEntryParam
 }
 
 /**
+ * Parameters for {@link setCatalogEntryDescription}.
+ *
+ * @public
+ */
+export interface SetCatalogEntryDescriptionParams {
+  /** URI of the catalog resource */
+  catalogUri: string;
+  /** URI of the row (dataset) to describe; for a file, its `index.ttl` */
+  instanceUri: string;
+  /** The new description; blank removes it */
+  description: string;
+  /** Authenticated fetch function */
+  fetch: FetchFn;
+}
+
+/**
+ * Result of {@link setCatalogEntryDescription}.
+ *
+ * @public
+ */
+export interface SetCatalogEntryDescriptionResult {
+  /** False when the catalog does not list the row, so nothing was written */
+  updated: boolean;
+}
+
+/**
+ * Sets the `dcterms:description` of an existing catalog row, replacing
+ * every value it had, or removes it when the description is blank.
+ *
+ * @remarks
+ * Only a row the catalog lists is changed. When the catalog or the row is
+ * missing (never listed, or removed in the meantime by a delete in another
+ * tab or app), nothing is written and `updated` is false, so a late save
+ * never leaves a description behind for a row that is gone. The check and
+ * the change run in one queued, conflict-safe write, like every other
+ * mutation here.
+ *
+ * @public
+ */
+export async function setCatalogEntryDescription(
+  params: SetCatalogEntryDescriptionParams,
+): Promise<SetCatalogEntryDescriptionResult> {
+  const { catalogUri, instanceUri, description, fetch } = params;
+  const text = description.trim();
+
+  let updated = false;
+  await withCatalogStore(catalogUri, fetch, (store) => {
+    // The mutation runs again on a retry, against the catalog read again.
+    updated = false;
+    const instance = namedNode(instanceUri);
+    if (store.countQuads(namedNode(catalogUri), DCAT_DATASET, instance, null) === 0) return false;
+
+    store.removeQuads(store.getQuads(instance, DCTERMS_DESCRIPTION, null, null));
+    if (text) store.addQuad(quad(instance, DCTERMS_DESCRIPTION, literal(text)));
+    updated = true;
+  });
+  return { updated };
+}
+
+/**
  *  Removes a dataset and its distribution metadata from a DCAT catalog.
  *
  * @remarks

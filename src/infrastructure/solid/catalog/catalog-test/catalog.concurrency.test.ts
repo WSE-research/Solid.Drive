@@ -183,6 +183,45 @@ describe.each(['n3-patch', 'put-only'] as const)('two concurrent catalog writers
     expect(rows(pod, catalogUri)).toEqual([instance('appended'), instance('kept')].sort());
   });
 
+  it('does not bring back a row that the other writer removed during a description change', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const pod = new FakePod(kind);
+    const [editor, remover] = [await loadClient(), await loadClient()];
+    await appendFile(editor, pod, catalogUri, 'kept');
+    await appendFile(editor, pod, catalogUri, 'removed');
+
+    interleaveAfterFirstRead(pod, catalogUri, () => remover.removeFromCatalog(catalogUri, instance('removed'), pod.fetch));
+    const result = await editor.setCatalogEntryDescription({
+      catalogUri,
+      instanceUri: instance('removed'),
+      description: 'Typed before the delete',
+      fetch: pod.fetch,
+    });
+
+    expect(result).toEqual({ updated: false });
+    expect(rows(pod, catalogUri)).toEqual([instance('kept')]);
+    expect(pod.text(catalogUri)).not.toContain('Typed before the delete');
+  });
+
+  it('keeps a row that the other writer appended during a description change', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const pod = new FakePod(kind);
+    const [editor, appender] = [await loadClient(), await loadClient()];
+    await appendFile(editor, pod, catalogUri, 'described');
+
+    interleaveAfterFirstRead(pod, catalogUri, () => appendFile(appender, pod, catalogUri, 'appended'));
+    await editor.setCatalogEntryDescription({
+      catalogUri,
+      instanceUri: instance('described'),
+      description: 'New text',
+      fetch: pod.fetch,
+    });
+
+    expect(rows(pod, catalogUri)).toEqual([instance('appended'), instance('described')].sort());
+    const described = parseCatalog(pod.text(catalogUri), catalogUri).find((row) => row.uri === instance('described'));
+    expect(described?.description).toBe('New text');
+  });
+
   it('keeps both rows when both writers create a missing catalog at once', async () => {
     const catalogUri = `${STORAGE}catalog.ttl`;
     const pod = new FakePod(kind);
