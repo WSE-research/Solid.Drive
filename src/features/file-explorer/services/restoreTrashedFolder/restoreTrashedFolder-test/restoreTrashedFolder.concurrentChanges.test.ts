@@ -68,7 +68,7 @@ const failCatalogWrites = (pod: FakePod) => {
 };
 
 const restoreDocs = (pod: FakePod, resolution?: 'replace' | 'keepBoth') =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch, resolution });
 
 /** The DELETE requests of the restore, after the folder was moved to the trash. */
 const restoreDeletes = (pod: FakePod, since: number, when: (url: string) => boolean) =>

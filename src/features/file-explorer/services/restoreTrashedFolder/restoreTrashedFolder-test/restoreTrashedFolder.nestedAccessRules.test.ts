@@ -61,7 +61,7 @@ async function seedTrashedSharedProject(): Promise<FakePod> {
 }
 
 const restore = (pod: FakePod, resolution?: 'replace' | 'keepBoth') =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, resolution });
 
 /** Who may read what inside the folder at `base`. */
 const readers = (pod: FakePod, base: string) => ({

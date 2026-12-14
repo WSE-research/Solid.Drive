@@ -47,7 +47,7 @@ async function seedTrashedSharedFolder(): Promise<FakePod> {
 }
 
 const restore = (pod: FakePod, resolution?: 'replace' | 'keepBoth', ownerWebId: string | undefined = owner) =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch, resolution });
 
 describe('restoreTrashedFolder and the saved access rule', () => {
   it('keep both: the owner can read, change, and delete the restored folder and its files, and the contact can still read them', async () => {

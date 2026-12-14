@@ -52,7 +52,7 @@ async function seedTrashedFile(weakTags: boolean): Promise<FakePod> {
 function restore(pod: FakePod, resolution?: 'replace' | 'keepBoth') {
   const row = parseCatalog(pod.body(trashCatalogUri)!, trashCatalogUri)[0];
   return restoreTrashedFile({
-    trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch, resolution,
+    trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, resolution,
     entry: {
       metadataUri: row.uri, binaryUri: row.accessURL, classUri: row.conformsTo, mediaType: row.mediaType, byteSize: row.byteSize,
       title: row.title, description: row.description, modified: row.modified,

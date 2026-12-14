@@ -44,7 +44,7 @@ const moveDocsToBin = (pod: FakePod) =>
   softDeleteFolder({ containerUri: folder, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, uniqueSuffix: 'item-1' });
 
 const restoreDocs = (pod: FakePod) =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch });
 
 /** Nothing was moved: the files are in place, nothing is in the trash, and the rows are unchanged. */
 function expectNothingMoved(pod: FakePod, catalogBefore: string | undefined): void {

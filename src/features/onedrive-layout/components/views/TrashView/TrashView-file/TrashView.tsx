@@ -46,14 +46,24 @@ function namesOfItems(uris: readonly string[]): string {
 }
 
 /**
+ * Props of {@link TrashView}.
+ *
+ * @public
+ */
+export interface TrashViewProps {
+  /** The signed-in user's catalog, where a restore puts its catalog rows; `undefined` while it's still resolving. */
+  catalogUri?: string;
+}
+
+/**
  * Renders the Recycle bin view body.
  *
  * @public
  */
-export const TrashView: FunctionComponent = () => {
+export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => {
   const [translate] = useTranslation();
   const { storageRootUri } = useDriveInitialization();
-  const { entries, loading, error, restore, purge } = useTrashEntries(storageRootUri);
+  const { entries, loading, error, restore, purge } = useTrashEntries(storageRootUri, catalogUri);
   const { showSuccess, showError, confirm } = useNotifications();
   const [busyContainerUri, setBusyContainerUri] = useState<string | undefined>(undefined);
   const [emptying, setEmptying] = useState(false);

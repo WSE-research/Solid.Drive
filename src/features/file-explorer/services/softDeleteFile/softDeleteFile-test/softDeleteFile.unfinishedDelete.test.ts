@@ -111,7 +111,7 @@ describe('restoreTrashedFile when only the row of the trashed file is left at it
     };
 
     const restored = await restoreTrashedFile({
-      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
+      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, catalogUri, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
     });
 
     expect(restored).toMatchObject({ ok: true, restoredContainerUri: container });
@@ -192,7 +192,7 @@ describe('softDeleteFile after a delete that stopped right after the binary was 
     };
 
     const restored = await restoreTrashedFile({
-      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
+      trashItemContainerUri: `${root}trash/item-1/`, storageRootUri: root, catalogUri, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution: 'replace',
     });
 
     expect(restored).toMatchObject({ ok: true, restoredContainerUri: container });

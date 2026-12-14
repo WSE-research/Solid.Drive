@@ -106,6 +106,8 @@ function restoreArgs(overrides: Partial<Parameters<typeof restoreTrashedFile>[0]
     storageRootUri,
     entry: trashEntry,
     ownerWebId,
+    // The signed-in user's catalog; here the same one the tombstone names.
+    catalogUri: baseTombstone.originalCatalogUri,
     fetch: makeFetch(),
     ...overrides,
   };

@@ -142,6 +142,14 @@ vi.mock('@/features/onedrive-layout/components/ContextualToolbar', () => ({
   },
 }));
 
+const mockTrashViewProps = vi.fn<(props: { catalogUri?: string }) => void>();
+vi.mock('@/features/onedrive-layout/components/views/TrashView', () => ({
+  TrashView: (props: { catalogUri?: string }) => {
+    mockTrashViewProps(props);
+    return <div data-testid="view-trash" />;
+  },
+}));
+
 interface MockDetailPanelProps {
   open: boolean;
   catalogUri?: string;
@@ -495,6 +503,13 @@ describe('OneDriveLayout', () => {
     expect(mockDetailPanelProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ catalogUri: 'https://pod/catalog' }),
     );
+  });
+
+  it('gives the Recycle bin the signed-in user\'s catalog, so a restore puts its rows there', () => {
+    window.history.replaceState({}, '', '/?view=trash');
+    render(<OneDriveLayout />);
+    expect(screen.getByTestId('view-trash')).toBeInTheDocument();
+    expect(mockTrashViewProps).toHaveBeenLastCalledWith({ catalogUri: 'https://pod/catalog' });
   });
 
   it('close button on the detail panel collapses it', () => {

@@ -27,8 +27,12 @@ let mockTrashState: { entries: TrashEntry[]; loading: boolean; error: Error | nu
   loading: false,
   error: null,
 };
+const mockUseTrashEntries = vi.fn();
 vi.mock('@/features/file-explorer/hooks/useTrashEntries', () => ({
-  useTrashEntries: () => ({ ...mockTrashState, restore: mockRestore, purge: mockPurge }),
+  useTrashEntries: (...args: unknown[]) => {
+    mockUseTrashEntries(...args);
+    return { ...mockTrashState, restore: mockRestore, purge: mockPurge };
+  },
 }));
 
 const mockShowSuccess = vi.fn();
@@ -76,6 +80,12 @@ describe('TrashView', () => {
     mockShowSuccess.mockClear();
     mockShowError.mockClear();
     mockConfirm.mockReset().mockResolvedValue(true);
+    mockUseTrashEntries.mockClear();
+  });
+
+  it('restores into the signed-in user\'s catalog that it is given, not into one a tombstone names', () => {
+    render(<TrashView catalogUri="https://pod.example/settings/drive-catalog.ttl" />);
+    expect(mockUseTrashEntries).toHaveBeenLastCalledWith('https://pod.example/', 'https://pod.example/settings/drive-catalog.ttl');
   });
 
   it('shows the loading state', () => {

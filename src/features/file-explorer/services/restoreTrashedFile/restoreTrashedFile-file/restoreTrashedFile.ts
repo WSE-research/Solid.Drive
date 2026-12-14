@@ -11,7 +11,9 @@
  * take its place, or keep both under a new name.
  *
  * The tombstone and the trash catalog row are data on the Pod, so what
- * they name is checked before it is used (see `resourceBoundaries`): the
+ * they name is checked before it is used (see `resourceBoundaries`), and
+ * the catalog a tombstone names is not used at all: the restored row goes
+ * to the signed-in user's own catalog, which the caller passes in. The
  * entry must be a container directly below `trash/`, the target must lie
  * below the storage root, outside the Recycle Bin, and must not be a
  * container the Pod or the app needs, and the binary must lie directly in
@@ -96,6 +98,8 @@ export interface RestoreTrashedFileArgs {
   entry: SharedEntry;
   // WebID of the signed-in user: the publisher of the restored catalog row, and the agent who must keep control when the saved ACL is restored.
   ownerWebId: string;
+  /** The signed-in user's catalog: the restored row goes there, and its folder counts as protected. The catalog a tombstone names is not used. */
+  catalogUri: string;
   /** Authenticated Solid fetch. */
   fetch: FetchFn;
   /** How to proceed if the original location turns out to be occupied. Omit to stop and report the conflict instead. */
@@ -261,6 +265,7 @@ async function describeOccupant(
  */
 async function replaceOccupant(
   tombstone: Tombstone,
+  catalogUri: string,
   occupantIndexUri: string,
   occupantBinaryUri: string,
   occupantEntry: CatalogEntry | null,
@@ -294,7 +299,7 @@ async function replaceOccupant(
   const result = await softDeleteFile({
     containerUri: tombstone.originalContainerUri,
     storageRootUri,
-    catalogUri: tombstone.originalCatalogUri,
+    catalogUri,
     entry: occupantAsSharedEntry,
     ownerWebId,
     fetch,
@@ -309,7 +314,7 @@ async function replaceOccupant(
  * @public
  */
 export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<RestoreTrashedFileResult> {
-  const { trashItemContainerUri, storageRootUri, entry, ownerWebId, fetch, resolution } = args;
+  const { trashItemContainerUri, storageRootUri, entry, ownerWebId, catalogUri, fetch, resolution } = args;
   const refused = (detail: string): RestoreTrashedFileResult => ({ ok: false, reason: "failed", detail });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
@@ -329,7 +334,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   // or inside the Recycle Bin is refused at once. A container the Pod or
   // the app needs is refused as a target below, after "keep both" had its
   // chance to pick a location next to it.
-  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri: tombstone.originalCatalogUri };
+  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
   if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
   if (!isDirectChildOf(`${tombstone.originalContainerUri}${tombstone.originalBinaryName}`, tombstone.originalContainerUri)) {
@@ -359,7 +364,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
     const occupant = original.occupied && resolution !== "keepBoth"
       ? await describeOccupant(
-          tombstone.originalCatalogUri,
+          catalogUri,
           tombstone.originalInstanceUri,
           `${tombstone.originalContainerUri}${tombstone.originalBinaryName}`,
           fetch,
@@ -383,6 +388,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     if (occupant) {
       await replaceOccupant(
         tombstone,
+        catalogUri,
         `${tombstone.originalContainerUri}${INDEX_FILE}`,
         `${tombstone.originalContainerUri}${tombstone.originalBinaryName}`,
         occupant.occupantEntry,
@@ -403,7 +409,6 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
   const targetIndexUri = `${targetContainerUri}${INDEX_FILE}`;
   const targetBinaryUri = `${targetContainerUri}${tombstone.originalBinaryName}`;
-  const { originalCatalogUri } = tombstone;
   const writes: RestoreWrites = { createdContainerUri: null, resources: [], aclOfContainerUri: null };
   // Creates a copy only where nothing is, so it never writes over what
   // another client wrote since the check. Recorded before the write, since
@@ -441,7 +446,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     }
 
     await appendToCatalog({
-      catalogUri: originalCatalogUri,
+      catalogUri,
       instanceUri: targetInstanceUri,
       binaryUri: targetBinaryUri,
       classUri: entry.classUri || DEFAULT_FILE_TYPE_URI,
@@ -457,7 +462,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   } catch (error) {
     await rollbackRestoredCopy(writes, fetch);
     const occupied = error instanceof ResourceExistsError
-      ? await describeOccupant(originalCatalogUri, targetIndexUri, targetBinaryUri, fetch).catch(() => null)
+      ? await describeOccupant(catalogUri, targetIndexUri, targetBinaryUri, fetch).catch(() => null)
       : null;
     if (occupied) {
       // Another client wrote to the place after the check: ask again, with what is there now.
@@ -485,7 +490,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     metadataUri: entry.metadataUri,
   });
 
-  notifyCatalogChanged(originalCatalogUri);
+  notifyCatalogChanged(catalogUri);
   notifyAclChanged(targetContainerUri);
 
   return { ok: true, restoredContainerUri: targetContainerUri, aclRestored };

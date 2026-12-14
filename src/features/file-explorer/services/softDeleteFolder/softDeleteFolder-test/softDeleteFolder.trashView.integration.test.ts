@@ -114,7 +114,7 @@ describe('softDeleteFolder → useTrashEntries (integration)', () => {
     });
     expect(result.ok).toBe(true);
 
-    const { result: hookResult } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result: hookResult } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(hookResult.current.entries).toHaveLength(1));
 
     const [entry] = hookResult.current.entries;

@@ -2,7 +2,7 @@
 
 Recycle bin view for the OneDrive layout.
 
-Lists soft-deleted files through `useTrashEntries`, which purges expired rows before returning them. Owns the restore, purge, and empty-trash confirm prompts and toasts itself, mirroring `useOneDriveActions`'s delete wiring for the main file table.
+Lists soft-deleted files through `useTrashEntries`, which purges expired rows before returning them. Its `catalogUri` prop is the signed-in user's catalog, which `OneDriveLayout` resolves; it goes to `useTrashEntries`, so a restore puts its rows there. Owns the restore, purge, and empty-trash confirm prompts and toasts itself, mirroring `useOneDriveActions`'s delete wiring for the main file table.
 
 "Empty recycle bin" purges every entry through the same per-item `purge` the table's row actions use, behind one confirm that covers them all. Only shows up once there's something to empty.
 

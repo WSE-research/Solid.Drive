@@ -38,10 +38,13 @@ interface CraftedEntry {
   originalBinaryName?: string;
   hasAclSnapshot?: boolean;
   item?: string;
+  originalCatalogUri?: string;
 }
 
 /** A pod with a trash entry as any client with write access to trash/ can leave it. */
-async function seed({ originalContainerUri, originalBinaryName = 'note.txt', hasAclSnapshot = false, item = trashItem }: CraftedEntry): Promise<FakePod> {
+async function seed({
+  originalContainerUri, originalBinaryName = 'note.txt', hasAclSnapshot = false, item = trashItem, originalCatalogUri = catalogUri,
+}: CraftedEntry): Promise<FakePod> {
   const pod = new FakePod(root);
   await writeAcl(`${root}.acl`, root, owner, [], pod.fetch);
   pod.write(`${root}profile/card`, WEBID_DOCUMENT, 'text/turtle');
@@ -52,7 +55,7 @@ async function seed({ originalContainerUri, originalBinaryName = 'note.txt', has
   pod.write(`${item}payload`, PAYLOAD);
   pod.write(`${item}index.ttl`, `<> a <${DOCUMENT}> .`, 'text/turtle');
   await writeTombstone(`${item}tombstone.ttl`, {
-    kind: 'file', originalContainerUri, originalParentUri: root, originalCatalogUri: catalogUri,
+    kind: 'file', originalContainerUri, originalParentUri: root, originalCatalogUri,
     originalInstanceUri: `${originalContainerUri}index.ttl`, originalBinaryName, originalClassUri: DOCUMENT,
     hasAclSnapshot, deletedAt: '2026-11-01T00:00:00.000Z', expiresAt: '2027-11-01T00:00:00.000Z',
   }, pod.fetch);
@@ -68,7 +71,7 @@ const failCatalogWrites = (pod: FakePod) => {
 };
 
 const restore = (pod: FakePod, resolution?: RestoreResolution, item = trashItem) =>
-  restoreTrashedFile({ trashItemContainerUri: item, storageRootUri: root, entry: entryOf(item), ownerWebId: owner, fetch: pod.fetch, resolution });
+  restoreTrashedFile({ trashItemContainerUri: item, storageRootUri: root, catalogUri, entry: entryOf(item), ownerWebId: owner, fetch: pod.fetch, resolution });
 
 /** Everything on the pod outside the trash, to show that a refused restore changed nothing. */
 const outsideTrash = (pod: FakePod) => pod.descendants(root).filter((url) => !url.startsWith(`${root}trash/`));
@@ -260,5 +263,44 @@ describe('restoreTrashedFile into a location that already holds something', () =
     expect(result).toMatchObject({ ok: false, reason: 'failed' });
     expect(pod.descendants(`${root}docs/note.txt/`)).toEqual([stranger]);
     expect(pod.body(stranger)).toBe('written by another client');
+  });
+});
+
+describe('restoreTrashedFile with a tombstone that names another catalog', () => {
+  const sessionCatalog = `${root}settings/drive-catalog.ttl`;
+  const restoreWithSessionCatalog = (pod: FakePod, resolution?: RestoreResolution) =>
+    restoreTrashedFile({
+      trashItemContainerUri: trashItem, storageRootUri: root, catalogUri: sessionCatalog, entry: entryOf(trashItem), ownerWebId: owner,
+      fetch: pod.fetch, resolution,
+    });
+
+  it('puts the restored row into the signed-in user\'s catalog, and does not write to the one the tombstone names', async () => {
+    const named = `${root}docs/other-catalog.ttl`;
+    const pod = await seed({ originalContainerUri: `${root}notes/note.txt/`, originalCatalogUri: named });
+    pod.write(sessionCatalog, '', 'text/turtle');
+
+    const result = await restoreWithSessionCatalog(pod);
+
+    expect(result).toMatchObject({ ok: true });
+    expect(pod.body(sessionCatalog)).toContain(`${root}notes/note.txt/index.ttl`);
+    expect(pod.body(catalogUri)).toBe('');
+    expect(pod.has(named)).toBe(false);
+    expect(pod.requests.some(({ url }) => url === named)).toBe(false);
+  });
+
+  it('refuses to replace the folder that holds the signed-in user\'s catalog, wherever the profile puts it', async () => {
+    // The tombstone names the default catalog, so the folder of the real one looks like any other folder.
+    const pod = await seed({ originalContainerUri: `${root}settings/` });
+    pod.write(sessionCatalog, 'THE CATALOG', 'text/turtle');
+    const writesBefore = pod.writes().length;
+
+    expect(await restoreWithSessionCatalog(pod)).toMatchObject({ ok: false, reason: 'occupied' });
+    expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({
+      ok: false, reason: 'failed',
+      detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
+    });
+
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(sessionCatalog)).toBe('THE CATALOG');
   });
 });

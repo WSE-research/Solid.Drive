@@ -172,7 +172,7 @@ describe('softDeleteFolder when a container listing fails', () => {
     expect(pod.has(`${trashItem}payload/`)).toBe(true);
     expect(pod.has(`${trashItem}tombstone.ttl`)).toBe(false);
     expect(trashCatalogRows(pod)).toEqual([]);
-    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId, fetch: pod.fetch });
+    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch });
     expect(restored).toEqual({ ok: false, reason: 'missing-tombstone' });
   });
 });

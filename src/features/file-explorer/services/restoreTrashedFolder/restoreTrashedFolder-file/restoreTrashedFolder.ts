@@ -14,7 +14,9 @@
  * they name is checked before it is used (see `resourceBoundaries`): the
  * entry must be a container directly below `trash/`, and the target must
  * lie below the storage root, outside the Recycle Bin, and must not be a
- * container the Pod or the app needs.
+ * container the Pod or the app needs. The catalog a tombstone names is
+ * not used at all: the restored rows go to the signed-in user's own
+ * catalog, which the caller passes in.
  *
  * The restore never writes over or into what another client wrote: every
  * container and document of the folder is created with `If-None-Match: *`,
@@ -65,6 +67,8 @@ export interface RestoreTrashedFolderArgs {
   trashItemContainerUri: string;
   // Pod storage root containing the trash catalog.
   storageRootUri: string;
+  /** The signed-in user's catalog: the restored rows go there, and its folder counts as protected. The catalog a tombstone names is not used. */
+  catalogUri: string;
   // WebID of the current user. Needed to move a conflicting folder to the Recycle Bin when resolution is "replace", and to restore the saved ACL, which is only written if it leaves this user in control of the folder.
   ownerWebId?: string;
   /** Authenticated Solid fetch. */
@@ -205,6 +209,7 @@ async function describeOccupant(
  */
 async function replaceOccupant(
   tombstone: Tombstone,
+  catalogUri: string,
   storageRootUri: string,
   ownerWebId: string,
   fetch: FetchFn,
@@ -212,7 +217,7 @@ async function replaceOccupant(
   const result = await softDeleteFolder({
     containerUri: tombstone.originalContainerUri,
     storageRootUri,
-    catalogUri: tombstone.originalCatalogUri,
+    catalogUri,
     ownerWebId,
     fetch,
   });
@@ -312,7 +317,7 @@ async function restoreNestedRules(
  * @public
  */
 export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Promise<RestoreTrashedFolderResult> {
-  const { trashItemContainerUri, storageRootUri, ownerWebId, fetch, resolution, trashedModified } = args;
+  const { trashItemContainerUri, storageRootUri, catalogUri, ownerWebId, fetch, resolution, trashedModified } = args;
   const refused = (detail: string): RestoreTrashedFolderResult => ({ ok: false, reason: "failed", detail });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
@@ -333,7 +338,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
   // the app needs is refused as a target below, after "keep both" had its
   // chance to pick a location next to it; that keeps a folder restorable
   // that was moved to the Recycle Bin before such folders were protected.
-  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri: tombstone.originalCatalogUri };
+  const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
   if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
 
@@ -356,7 +361,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
       );
     }
     if (isOccupied && !resolution) {
-      const current = await describeOccupant(tombstone.originalCatalogUri, tombstone.originalContainerUri, fetch);
+      const current = await describeOccupant(catalogUri, tombstone.originalContainerUri, fetch);
       return { ok: false, reason: "occupied", conflict: { current, trashed: { modified: trashedModified || undefined } } };
     }
 
@@ -374,14 +379,14 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     if (isOccupied && resolution === "replace") {
       if (!ownerWebId) return refused("Not logged in");
-      await replaceOccupant(tombstone, storageRootUri, ownerWebId, fetch);
+      await replaceOccupant(tombstone, catalogUri, storageRootUri, ownerWebId, fetch);
       occupantMovedToTrash = true;
     }
   } catch (error) {
     return { ok: false, reason: "failed", detail: error instanceof Error ? error.message : "Unknown error" };
   }
 
-  const { originalContainerUri, originalCatalogUri } = tombstone;
+  const { originalContainerUri } = tombstone;
   const accessRulesNotRestored: string[] = [];
   // Recorded before each write, since a write that failed half-way may
   // still have created the resource; not when the server said that
@@ -429,12 +434,12 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
             parentUri: entry.parentUri ? rebase(entry.parentUri, originalContainerUri, targetContainerUri) : entry.parentUri,
             accessURL: entry.accessURL ? rebase(entry.accessURL, originalContainerUri, targetContainerUri) : entry.accessURL,
           };
-      await writeCatalogEntry(originalCatalogUri, target, fetch);
+      await writeCatalogEntry(catalogUri, target, fetch);
     }
   } catch (error) {
-    await rollbackRestoredCopy(targetContainerUri, writes, originalCatalogUri, fetch);
+    await rollbackRestoredCopy(targetContainerUri, writes, catalogUri, fetch);
     const current = error instanceof ResourceExistsError
-      ? await describeOccupant(originalCatalogUri, targetContainerUri, fetch).catch(() => null)
+      ? await describeOccupant(catalogUri, targetContainerUri, fetch).catch(() => null)
       : null;
     if (current) {
       // Another client wrote to the place after the check: ask again, with what is there now.
@@ -462,7 +467,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     metadataUri: trashItemContainerUri,
   });
 
-  notifyCatalogChanged(originalCatalogUri);
+  notifyCatalogChanged(catalogUri);
   notifyAclChanged(targetContainerUri);
 
   const hadSavedRules = tombstone.hasAclSnapshot || savedNestedRules.length > 0;

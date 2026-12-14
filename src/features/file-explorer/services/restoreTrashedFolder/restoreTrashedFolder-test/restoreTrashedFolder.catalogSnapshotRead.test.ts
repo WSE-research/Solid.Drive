@@ -44,7 +44,7 @@ async function seedTrashedDocs(): Promise<FakePod> {
 }
 
 const restoreDocs = (pod: FakePod) =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch });
 
 const rows = (pod: FakePod) => parseCatalogRecovering(pod.body(catalogUri) ?? '', catalogUri).entries;
 

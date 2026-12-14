@@ -152,7 +152,7 @@ describe('softDeleteFolder and the access rules inside the folder', () => {
     expect(pod.has(folder)).toBe(false);
     expect(pod.has(saved)).toBe(false);
 
-    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch });
+    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch });
 
     expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
     expect(pod.urlsWithBody('confidential')).toEqual([salary]);
