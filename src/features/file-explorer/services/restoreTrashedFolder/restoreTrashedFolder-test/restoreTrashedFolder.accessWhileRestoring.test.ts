@@ -116,6 +116,26 @@ describe('restoreTrashedFolder and who can read the folder while it is restored'
     expect(pod.body(`${trashItem}payload/a.txt/a.txt`)).toBe('A');
     expect(pod.has(`${trashItem}tombstone.ttl`)).toBe(true);
   });
+
+  it('fails before it copies anything into the folder when the server announces no access rule for it', async () => {
+    const { pod } = await seedPrivateFolder();
+    const since = pod.requests.length;
+    // Once the folder is created, the server sends no link to its access rule.
+    let created = false;
+    pod.intercept = (request) => {
+      if (request.method === 'PUT' && request.url === folder) created = true;
+      return created && request.method === 'HEAD' && request.url === folder ? new Response(null, { status: 200 }) : undefined;
+    };
+
+    const result = await restore(pod);
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed' });
+    const writesInto = pod.requests.slice(since).filter(({ method, url }) => method === 'PUT' && url.startsWith(folder) && url !== folder);
+    expect(writesInto).toEqual([]);
+    expect(pod.has(folder)).toBe(false);
+    expect(pod.body(`${trashItem}payload/a.txt/a.txt`)).toBe('A');
+    expect(pod.has(`${trashItem}tombstone.ttl`)).toBe(true);
+  });
 });
 
 describe('restoreTrashedFolder with a folder that had no rule of its own but held private items', () => {

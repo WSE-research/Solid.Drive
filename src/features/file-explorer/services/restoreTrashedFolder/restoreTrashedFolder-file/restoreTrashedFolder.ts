@@ -42,7 +42,7 @@ import {
 } from "@/infrastructure/solid/trashPaths";
 import { readTrashCatalogSnapshot, writeCatalogEntry, type TrashCatalogSnapshot } from "@/infrastructure/solid/catalogSnapshot";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
-import { AclLinkMissingError, discoverAclUri } from "@/infrastructure/wac/aclManager";
+import { discoverAclUri } from "@/infrastructure/wac/aclManager";
 import { restoreAclOrKeepPrivate, writeOwnerOnlyAcl } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
@@ -173,33 +173,9 @@ async function rollbackRestoredCopy(
 }
 
 /**
- * Gives a folder the restore just created a rule that admits only the
- * signed-in user, before anything is copied into it.
- *
- * @remarks
- * The rules saved in the trash entry are written after the copy, and the
- * folder's own one last. Until then, without this rule, the restored
- * content would fall under the rule of the folder above, which can admit
- * people its own rules did not.
- *
- * @returns Whether the rule was written; false on a server that announces
- * no access rules for the folder.
- * @internal
- */
-async function keepPrivateWhileRestoring(containerUri: string, ownerWebId: string | undefined, fetch: FetchFn): Promise<boolean> {
-  try {
-    await writeOwnerOnlyAcl(containerUri, ownerWebId, fetch);
-    return true;
-  } catch (error) {
-    if (error instanceof AclLinkMissingError) return false;
-    throw error;
-  }
-}
-
-/**
- * Removes the owner-only rule of {@link keepPrivateWhileRestoring} from a
- * folder that had no rule of its own, so that it is again under the rule
- * of the folder above, as before it was deleted.
+ * Removes the owner-only rule that a folder got while it was restored
+ * from a folder that had no rule of its own, so that it is again under
+ * the rule of the folder above, as before it was deleted.
  *
  * @returns Whether the rule is gone.
  * @internal
@@ -464,15 +440,18 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
   // something is there, which is not this restore's.
   const writes: RestoreWrite[] = [];
   const hadSavedRules = tombstone.hasAclSnapshot || savedNestedRules.length > 0;
-  let keptPrivate = false;
   try {
     await copyContainerTree(getTrashFolderPayloadContainerUri(trashItemContainerUri), targetContainerUri, fetch, {
       createOnly: true,
       onWrite: (uri, sourceUri) => writes.push({ uri, sourceUri }),
       // A folder with saved rules is private to its owner until they are
       // back, so that nothing in it is under the rule of the folder above.
+      // The rules saved in the trash entry are written after the copy, and
+      // the folder's own one last. A server that announces no rule for the
+      // folder stops the restore here, before anything is copied into it:
+      // the saved rules could not be written back either.
       onContainer: async (uri) => {
-        if (uri === targetContainerUri && hadSavedRules) keptPrivate = await keepPrivateWhileRestoring(uri, ownerWebId, fetch);
+        if (uri === targetContainerUri && hadSavedRules) await writeOwnerOnlyAcl(uri, ownerWebId, fetch);
       },
     }).catch((error: unknown) => {
       if (error instanceof ResourceExistsError) writes.pop();
@@ -501,7 +480,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
         fetch,
       });
       if (!folderRuleRestored) accessRulesNotRestored.push(targetContainerUri);
-    } else if (keptPrivate && !(await removeRestoringRule(targetContainerUri, fetch))) {
+    } else if (hadSavedRules && !(await removeRestoringRule(targetContainerUri, fetch))) {
       // The folder had no rule of its own; it stays private to its owner instead.
       accessRulesNotRestored.push(targetContainerUri);
     }
