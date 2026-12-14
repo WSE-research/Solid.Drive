@@ -363,6 +363,32 @@ describe('copyContainerTree with createOnly', () => {
     expect(puts.map(([, init]) => new Headers(init?.headers).get('If-None-Match'))).toEqual(['*', '*']);
   });
 
+  it('lets the caller act on each container once it exists and before anything is copied into it', async () => {
+    const events: string[] = [];
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'PUT') {
+        events.push(`PUT ${String(input)}`);
+        return new Response(null, { status: 201 });
+      }
+      if (String(input) === sourceRoot) return new Response(turtleWithChildren(sourceRoot, [`${sourceRoot}sub/`]), { status: 200 });
+      if (String(input) === `${sourceRoot}sub/`) return new Response(turtleWithChildren(`${sourceRoot}sub/`, [`${sourceRoot}sub/a.txt`]), { status: 200 });
+      return new Response('leaf-body', { status: 200 });
+    });
+
+    await copyContainerTree(sourceRoot, targetRoot, fetchFn, {
+      createOnly: true,
+      onContainer: async (uri) => {
+        events.push(`container ${uri}`);
+      },
+    });
+
+    expect(events).toEqual([
+      `PUT ${targetRoot}`, `container ${targetRoot}`,
+      `PUT ${targetRoot}sub/`, `container ${targetRoot}sub/`,
+      `PUT ${targetRoot}sub/a.txt`,
+    ]);
+  });
+
   it('throws a ResourceExistsError, before it writes anything, when the target root exists', async () => {
     const fetchFn = vi.fn<FetchFn>(async (_input, init) =>
       init?.method === 'PUT' ? new Response(null, { status: 409 }) : new Response('', { status: 200 }),

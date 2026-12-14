@@ -159,6 +159,12 @@ export interface CopyTreeOptions extends CopyOptions {
    * write that throws a `ResourceExistsError` wrote nothing.
    */
   onWrite?: (targetUri: string, sourceUri: string) => void;
+  /**
+   * Awaited once a target container is in place, before anything is
+   * copied into it, the target root included: for example to give it an
+   * access rule before any content lands under it.
+   */
+  onContainer?: (targetUri: string) => Promise<void>;
 }
 
 /**
@@ -235,6 +241,7 @@ async function copyContainerTreeRecursive(
   options.onWrite?.(targetRootUri, sourceRootUri);
   if (!options.createOnly) await ensureContainer(targetRootUri, fetch);
   else if (!(await createContainerIfAbsent(targetRootUri, fetch))) throw new ResourceExistsError(targetRootUri);
+  await options.onContainer?.(targetRootUri);
 
   const children = await listContainerChildren(sourceRootUri, fetch);
   for (const childUri of children) {

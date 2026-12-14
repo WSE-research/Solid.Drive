@@ -219,6 +219,33 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/recycle bin/i));
   });
 
+  it('says that restored items were left at the original location when the rollback of a failed restore could not remove them', async () => {
+    mockRestore.mockResolvedValueOnce({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/left at the original location.*Recycle Bin still holds the complete copy/i));
+  });
+
+  it('asks about the place again, and says that restored items were left there, when another client took it half-way through', async () => {
+    mockRestore.mockResolvedValueOnce({ ...occupiedResult, restoredCopiesLeft: true });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/left at the original location/i));
+
+    mockRestore.mockResolvedValueOnce({ ...occupiedResult, occupantMovedToTrash: true, restoredCopiesLeft: true });
+    await user.click(screen.getByRole('button', { name: 'Keep both' }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockShowError).toHaveBeenCalledTimes(3);
+    expect(mockShowError).toHaveBeenLastCalledWith(expect.stringMatching(/left at the original location/i));
+  });
+
   it('asks again, and allows a different choice, the next time the same item hits a conflict', async () => {
     mockRestore.mockResolvedValueOnce(occupiedResult);
     const user = userEvent.setup();

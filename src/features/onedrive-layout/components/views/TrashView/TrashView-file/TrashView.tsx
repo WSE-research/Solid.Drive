@@ -20,6 +20,7 @@ import { PurgeIcon } from '@/features/onedrive-layout/icons';
 import { RestoreConflictDialog } from '@/features/onedrive-layout/components/RestoreConflictDialog';
 import type {
   RestoreConflict,
+  RestoreFailureNotes,
   RestoreResolution,
   RestoreTrashedFileResult,
 } from '@/features/file-explorer/services/restoreTrashedFile';
@@ -70,6 +71,36 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
   const [conflict, setConflict] = useState<{ item: TrashEntry; conflict: RestoreConflict } | null>(null);
   const [resolvingConflict, setResolvingConflict] = useState(false);
 
+  /**
+   * What a failed restore also changed: a "replace" that moved the item
+   * in the way, and restored items that the rollback could not remove.
+   * Shown for "occupied" too, which can follow either.
+   */
+  const reportFailureNotes = useCallback(
+    (result: RestoreFailureNotes): boolean => {
+      const notes: string[] = [];
+      if (result.occupantMovedToTrash) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
+            'Restore failed, but the file that was in the way is now in the Recycle Bin',
+          ),
+        );
+      }
+      if (result.restoredCopiesLeft) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoredCopiesLeft',
+            'Some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.',
+          ),
+        );
+      }
+      notes.forEach((note) => showError(note));
+      return notes.length > 0;
+    },
+    [showError, translate],
+  );
+
   const reportRestoreOutcome = useCallback(
     (item: TrashEntry, result: RestoreTrashedFileResult | RestoreTrashedFolderResult) => {
       if (result.ok) {
@@ -107,18 +138,10 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
         return;
       }
       if (result.reason === 'occupied') return;
-      if (result.occupantMovedToTrash) {
-        showError(
-          translate(
-            'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
-            'Restore failed, but the file that was in the way is now in the Recycle Bin',
-          ),
-        );
-        return;
-      }
+      if (reportFailureNotes(result)) return;
       showError(translate('oneDriveLayout.trashView.toast.restoreFail', 'Restore failed'));
     },
-    [showSuccess, showError, translate],
+    [showSuccess, showError, translate, reportFailureNotes],
   );
 
   const handleRestore = useCallback(
@@ -128,11 +151,12 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
 
       if (!result.ok && result.reason === 'occupied') {
         setConflict({ item, conflict: result.conflict });
+        reportFailureNotes(result);
         return;
       }
       reportRestoreOutcome(item, result);
     },
-    [restore, reportRestoreOutcome],
+    [restore, reportRestoreOutcome, reportFailureNotes],
   );
 
   const handleResolveConflict = useCallback(
@@ -145,14 +169,7 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
         if (!result.ok && result.reason === 'occupied') {
           // Another client took the place after the check: ask again, with what is there now.
           setConflict({ item, conflict: result.conflict });
-          if (result.occupantMovedToTrash) {
-            showError(
-              translate(
-                'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
-                'Restore failed, but the file that was in the way is now in the Recycle Bin',
-              ),
-            );
-          }
+          reportFailureNotes(result);
           return;
         }
         setConflict(null);
@@ -164,7 +181,7 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
         setResolvingConflict(false);
       }
     },
-    [conflict, restore, reportRestoreOutcome, showError, translate],
+    [conflict, restore, reportRestoreOutcome, reportFailureNotes, showError, translate],
   );
 
   const handleCancelConflict = useCallback(() => setConflict(null), []);

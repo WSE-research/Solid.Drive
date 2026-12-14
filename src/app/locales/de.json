@@ -491,6 +491,7 @@
         "restoreSuccess": "„{{name}}\" wiederhergestellt",
         "restoreFail": "Wiederherstellung fehlgeschlagen",
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
+        "restoredCopiesLeft": "Einige wiederhergestellte Elemente sind am ursprünglichen Ort geblieben, weil gleichzeitig jemand anderes dort geschrieben hat oder ein Schritt fehlgeschlagen ist. Prüfen Sie diesen Ordner; der Papierkorb enthält weiterhin die vollständige Kopie.",
         "purgeSuccess": "„{{name}}\" endgültig gelöscht",
         "purgeFail": "Löschen fehlgeschlagen",
         "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",

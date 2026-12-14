@@ -23,7 +23,8 @@ vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
 }));
 
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
   deleteResourceQuietly: (...args: unknown[]) => mockDeleteResource(...args).catch(() => {}),
 }));
@@ -87,8 +88,9 @@ function makeFetch(overrides: Record<string, Response> = {}, tombstone: Tombston
     const url = String(input);
     const method = init?.method ?? 'GET';
     const key = `${method} ${url}`;
-    if (overrides[key]) return overrides[key];
-    if (overrides[url]) return overrides[url];
+    // A clone, so that a response the restore asks for twice can be read twice.
+    if (overrides[key]) return overrides[key].clone();
+    if (overrides[url]) return overrides[url].clone();
     if (url === tombstoneUri) {
       return tombstone ? okResponse(buildTombstoneTurtle(tombstoneUri, tombstone), 'text/turtle') : errorResponse(404, 'Not Found');
     }
@@ -96,6 +98,8 @@ function makeFetch(overrides: Record<string, Response> = {}, tombstone: Tombston
     if (method === 'PUT') return okResponse('', undefined);
     if (url === trashPayloadUri) return okResponse('binary-data', 'image/jpeg');
     if (url === `${trashItemContainerUri}index.ttl`) return okResponse('<> a <#Dataset> .', 'text/turtle');
+    // The restore lists the container it writes into: as the server lists an empty one.
+    if (method === 'GET' && url.endsWith('/')) return okResponse('', 'text/turtle');
     return errorResponse(404, 'Not Found');
   });
 }
@@ -650,13 +654,13 @@ describe('restoreTrashedFile', () => {
       expect(aclWrites(fetchFn).map(([, init]) => [init?.method, init?.body])).toEqual([['PUT', ownRule]]);
     });
 
-    it('still reports the failure when putting that rule back fails', async () => {
+    it('still reports the failure, and that something was left, when putting that rule back fails', async () => {
       mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
       const fetchFn = existingWithRule({ [`PUT ${aclUri}`]: errorResponse(503, 'Service Unavailable') });
 
       const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
-      expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+      expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
       expect(aclWrites(fetchFn)).toHaveLength(1);
     });
 
@@ -673,7 +677,7 @@ describe('restoreTrashedFile', () => {
     });
   });
 
-  it('keeps the access rule it wrote while the container it created cannot be removed', async () => {
+  it('keeps the access rule it wrote while the container it created cannot be removed, and says that something was left', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     mockDeleteResource.mockRejectedValueOnce(new Error('network down'));
     const aclUri = `${originalContainerUri}.acl`;
@@ -684,7 +688,7 @@ describe('restoreTrashedFile', () => {
 
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
-    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
     expect(deletesOf(fetchFn)).not.toContain(aclUri);
   });
 
