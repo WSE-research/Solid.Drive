@@ -2,8 +2,9 @@
  * @packageDocumentation
  * Moves a whole folder to the Recycle Bin instead of deleting it
  * immediately. The folder's subtree, preserving its relative structure,
- * and a snapshot of its catalog entries are copied to trash before the
- * original is removed.
+ * a snapshot of its catalog entries, and the access rules of the folder
+ * and of everything in it are copied to trash before the original is
+ * removed.
  *
  * If the catalog cannot be read completely, nothing is moved. If
  * preparation fails, the partial trash copy is rolled back and the
@@ -25,6 +26,7 @@ import {
   getTrashFolderPayloadContainerUri,
   getTrashItemContainerUri,
   getTrashCatalogSnapshotUri,
+  getTrashNestedAclSnapshotUri,
 } from "@/infrastructure/solid/trashPaths";
 import { computeExpiry, writeTombstone } from "@/infrastructure/solid/tombstone";
 import { snapshotAcl } from "@/infrastructure/wac/aclSnapshot";
@@ -155,7 +157,16 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
       hasAclSnapshot = false;
     }
 
-    await copyContainerTree(containerUri, trashPayloadContainerUri, fetch);
+    const copiedPaths = await copyContainerTree(containerUri, trashPayloadContainerUri, fetch);
+
+    // The delete below removes the access rules of everything in the
+    // folder with it. A resource restored without its own rule falls under
+    // the folder's, which may admit people the resource never admitted, so
+    // unlike the folder's own rule above, a rule that cannot be read stops
+    // the move.
+    for (const relativePath of copiedPaths) {
+      await snapshotAcl(`${containerUri}${relativePath}`, getTrashNestedAclSnapshotUri(trashItemContainerUri, relativePath), fetch);
+    }
 
     for (const entry of subtreeEntries) {
       await writeCatalogEntry(catalogSnapshotUri, entry, fetch);

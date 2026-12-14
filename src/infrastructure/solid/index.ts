@@ -23,6 +23,10 @@ export {
   getTrashCatalogSnapshotUri,
   getTombstoneUri,
   getAclSnapshotUri,
+  getTrashNestedAclSnapshotsContainerUri,
+  getTrashNestedAclSnapshotUri,
+  getNestedAclSnapshotRelativePath,
+  isNestedAclSnapshotsSubcontainer,
 } from "./trashPaths";
 export {
   buildTombstoneTurtle,

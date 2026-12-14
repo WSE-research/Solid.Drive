@@ -391,6 +391,36 @@ describe('softDeleteFolder', () => {
     expect(mockAppendToCatalog).not.toHaveBeenCalled();
   });
 
+  it('keeps the own access rule of every resource inside the folder under acl-snapshots/, by its path in the folder', async () => {
+    await softDeleteFolder(softDeleteArgs());
+
+    const nested = mockSnapshotAcl.mock.calls.slice(1).map(([resourceUri, snapshotUri]) => [resourceUri, snapshotUri]);
+    const saved = `${trashItemContainerUri}acl-snapshots/`;
+    expect(nested).toEqual([
+      [fileContainerUri, `${saved}beach.jpg/acl-snapshot.ttl`],
+      [fileInstanceUri, `${saved}beach.jpg/index.ttl.acl-snapshot.ttl`],
+      [fileBinaryUri, `${saved}beach.jpg/beach.jpg.acl-snapshot.ttl`],
+      [subFolderUri, `${saved}vacation/acl-snapshot.ttl`],
+      [subFileContainerUri, `${saved}vacation/sunset.jpg/acl-snapshot.ttl`],
+      [subFileInstanceUri, `${saved}vacation/sunset.jpg/index.ttl.acl-snapshot.ttl`],
+      [subFileBinaryUri, `${saved}vacation/sunset.jpg/sunset.jpg.acl-snapshot.ttl`],
+    ]);
+  });
+
+  it('rolls back the trash copy and does not touch the original when the rule of a resource inside the folder cannot be read', async () => {
+    mockSnapshotAcl.mockImplementation(async (resourceUri: string) => {
+      if (resourceUri === subFolderUri) throw new Error(`GET ${subFolderUri}.acl returned 503 Service Unavailable`);
+      return false;
+    });
+    const fetchFn = makeFetch();
+
+    const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: `GET ${subFolderUri}.acl returned 503 Service Unavailable` });
+    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: trashItemContainerUri, fetch: fetchFn });
+  });
+
   it('rolls back the trash copy and does not touch the original when the subtree copy fails', async () => {
     const fetchFn = makeFetch({ [`GET ${fileBinaryUri}`]: errorResponse(500, 'Server Error') });
     const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));

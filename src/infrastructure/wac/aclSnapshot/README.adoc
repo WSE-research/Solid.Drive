@@ -21,7 +21,8 @@ Known limits: control that comes only through an `acl:agentGroup` is not recogni
 == See also
 
 * link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] snapshots the ACL as part of moving a file to trash. It's best-effort, so a snapshot failure does not block the delete.
-* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] and link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder] restore it, also best-effort. A failed or skipped restore of the rule brings the item back without its sharing grants rather than failing the whole restore.
+* link:../../../features/file-explorer/services/softDeleteFolder/[softDeleteFolder] snapshots the folder's own ACL the same best-effort way, and the ACL of every resource inside the folder strictly: a snapshot of one of those that fails stops the move, since deleting the folder deletes that ACL.
+* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] and link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder] restore it, also best-effort. A failed or skipped restore of the rule brings the item back without its sharing grants rather than failing the whole restore; `restoreTrashedFolder` names every resource for which that happened.
 
 == Navigation
 

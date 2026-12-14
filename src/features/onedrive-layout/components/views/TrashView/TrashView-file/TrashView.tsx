@@ -25,7 +25,24 @@ import type {
 } from '@/features/file-explorer/services/restoreTrashedFile';
 import type { RestoreTrashedFolderResult } from '@/features/file-explorer/services/restoreTrashedFolder';
 import { NOT_A_TRASH_ENTRY } from '@/features/file-explorer/services/resourceBoundaries';
+import { containerUriFromCatalogUri, safeDecodeUriTail } from '@/features/onedrive-layout/formatting';
 import { TrashTable } from './TrashTable';
+
+/** How many items a toast names before it cuts the list short. */
+const MAX_NAMED_ITEMS = 3;
+
+/**
+ * The names of the restored items whose access rule was not written back,
+ * the first few of them, for a toast. A file's description document and
+ * its binary count as the file.
+ *
+ * @internal
+ */
+function namesOfItems(uris: readonly string[]): string {
+  const names = [...new Set(uris.map((uri) => safeDecodeUriTail(containerUriFromCatalogUri(uri))))];
+  const shown = names.slice(0, MAX_NAMED_ITEMS).join(', ');
+  return names.length > MAX_NAMED_ITEMS ? `${shown}, …` : shown;
+}
 
 /**
  * Renders the Recycle bin view body.
@@ -51,7 +68,15 @@ export const TrashView: FunctionComponent = () => {
             name: item.entry.title,
           }),
         );
-        if (!result.aclRestored && item.tombstone?.hasAclSnapshot) {
+        const accessRulesNotRestored = 'accessRulesNotRestored' in result ? result.accessRulesNotRestored ?? [] : [];
+        if (accessRulesNotRestored.length > 0) {
+          showError(
+            translate('oneDriveLayout.trashView.toast.accessRulesNotRestored', {
+              defaultValue: 'Restored, but the sharing settings of these items could not be restored: {{names}}. Check who has access to them.',
+              names: namesOfItems(accessRulesNotRestored),
+            }),
+          );
+        } else if (!result.aclRestored && item.tombstone?.hasAclSnapshot) {
           showError(
             translate(
               'oneDriveLayout.trashView.toast.aclNotRestored',

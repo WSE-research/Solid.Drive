@@ -1,8 +1,9 @@
 /**
  * @packageDocumentation
  * Restores a soft-deleted folder:
- * recreates its subtree, replays its
- * catalog snapshot, then removes the trash copy via {@link deleteResource}.
+ * recreates its subtree, writes back the access rules of the folder and of
+ * everything in it, replays its catalog snapshot, then removes the trash
+ * copy via {@link deleteResource}.
  *
  * When something already lives at that location, the restore stops and
  * describes both instead of guessing. A caller can then ask again with a
@@ -17,8 +18,18 @@
  */
 
 import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
+import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyContainerTree } from "@/infrastructure/solid/resourceCopy";
-import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashFolderPayloadContainerUri } from "@/infrastructure/solid/trashPaths";
+import {
+  getAclSnapshotUri,
+  getNestedAclSnapshotRelativePath,
+  getTombstoneUri,
+  getTrashCatalogUri,
+  getTrashFolderPayloadContainerUri,
+  getTrashNestedAclSnapshotUri,
+  getTrashNestedAclSnapshotsContainerUri,
+  isNestedAclSnapshotsSubcontainer,
+} from "@/infrastructure/solid/trashPaths";
 import { readTrashCatalogSnapshot, writeCatalogEntry } from "@/infrastructure/solid/catalogSnapshot";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { restoreAclFromSnapshot } from "@/infrastructure/wac/aclSnapshot";
@@ -60,10 +71,17 @@ export interface RestoreTrashedFolderArgs {
 /**
  * Result envelope, mirroring `restoreTrashedFile`'s `RestoreTrashedFileResult`.
  *
+ * On success, `aclRestored` is true when the trash entry kept at least one
+ * access rule (of the folder or of anything in it) and every one of them
+ * was written back. `accessRulesNotRestored` is present when some were
+ * not: it names, at the restored location, the folder and the items
+ * inside it that are now under the access they inherit instead of their
+ * own rule.
+ *
  * @public
  */
 export type RestoreTrashedFolderResult =
-  | { ok: true; restoredContainerUri: string; aclRestored: boolean }
+  | { ok: true; restoredContainerUri: string; aclRestored: boolean; accessRulesNotRestored?: string[] }
   | { ok: false; reason: "occupied"; conflict: RestoreConflict }
   | { ok: false; reason: "missing-tombstone" | "failed"; detail?: string; occupantMovedToTrash?: boolean };
 
@@ -165,6 +183,80 @@ function rebase(uri: string, oldPrefix: string, newPrefix: string): string {
 }
 
 /**
+ * Lists the paths, relative to the trashed folder, of every resource
+ * inside it whose own access rule the trash entry keeps under
+ * `acl-snapshots/` (see `getTrashNestedAclSnapshotUri`).
+ *
+ * @remarks
+ * An entry without that container keeps none: it was written before such
+ * rules were kept, or by another client. Every other failed listing
+ * throws, and so does a listing that names a child outside its container:
+ * a restore that went on without a rule would leave the resource under
+ * the folder's rule, which may admit people the resource did not. A
+ * document that is not a snapshot is ignored, and so is a container whose
+ * path has a `.` or `..` segment, which a request would resolve to
+ * another place.
+ *
+ * @internal
+ */
+async function listSavedNestedRules(trashItemContainerUri: string, fetch: FetchFn): Promise<string[]> {
+  const rootUri = getTrashNestedAclSnapshotsContainerUri(trashItemContainerUri);
+  const relativePaths: string[] = [];
+  const visited = new Set([rootUri]);
+  const pending = [rootUri];
+  for (let containerUri = pending.shift(); containerUri !== undefined; containerUri = pending.shift()) {
+    const children = await listContainerChildren(containerUri, fetch, { missingAsEmpty: containerUri === rootUri });
+    for (const childUri of children) {
+      if (!childUri.startsWith(containerUri) || childUri === containerUri) {
+        throw new Error(`${containerUri} lists a child (${childUri}) that isn't nested under it`);
+      }
+      if (!childUri.endsWith("/")) {
+        const relativePath = getNestedAclSnapshotRelativePath(trashItemContainerUri, childUri);
+        if (relativePath !== null) relativePaths.push(relativePath);
+      } else if (isNestedAclSnapshotsSubcontainer(trashItemContainerUri, childUri) && !visited.has(childUri)) {
+        visited.add(childUri);
+        pending.push(childUri);
+      }
+    }
+  }
+  return relativePaths;
+}
+
+/**
+ * Writes the saved access rule of every resource in `relativePaths` back
+ * to the same resource below `targetContainerUri`, each as
+ * `restoreAclFromSnapshot` decides.
+ *
+ * @returns The target URIs whose rule was not written, because it was
+ * skipped or failed. The restore goes on without them, as it does for the
+ * folder's own rule, and names them in its result.
+ *
+ * @internal
+ */
+async function restoreNestedRules(
+  trashItemContainerUri: string,
+  relativePaths: readonly string[],
+  locations: { originalContainerUri: string; targetContainerUri: string },
+  ownerWebId: string | undefined,
+  fetch: FetchFn,
+): Promise<string[]> {
+  const notRestored: string[] = [];
+  for (const relativePath of relativePaths) {
+    const targetResourceUri = `${locations.targetContainerUri}${relativePath}`;
+    const restored = await restoreAclFromSnapshot({
+      snapshotUri: getTrashNestedAclSnapshotUri(trashItemContainerUri, relativePath),
+      originalResourceUri: `${locations.originalContainerUri}${relativePath}`,
+      targetResourceUri,
+      ownerWebId,
+      fetch,
+    }).catch(() => false);
+    if (restored) notifyAclChanged(targetResourceUri);
+    else notRestored.push(targetResourceUri);
+  }
+  return notRestored;
+}
+
+/**
  * Restores a soft-deleted folder, to its exact original location by
  * default.
  *
@@ -199,6 +291,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
   let targetContainerUri = tombstone.originalContainerUri;
   let occupantMovedToTrash = false;
   let snapshotEntries: CatalogEntry[];
+  let savedNestedRules: string[];
 
   try {
     const isOccupied = await isContainerOccupied(tombstone.originalContainerUri, fetch);
@@ -222,10 +315,11 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
     if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
 
-    // Also before the first write: the catalog rows the entry keeps. The
-    // restore deletes the entry when it is done, so rows it could not read
-    // would be lost; it stops instead.
+    // Also before the first write: what the entry keeps besides the
+    // payload. The restore deletes the entry when it is done, so rows or
+    // rules it could not read would be lost; it stops instead.
     snapshotEntries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+    savedNestedRules = await listSavedNestedRules(trashItemContainerUri, fetch);
 
     if (isOccupied && resolution === "replace") {
       if (!ownerWebId) return refused("Not logged in");
@@ -237,16 +331,27 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
   }
 
   const { originalContainerUri, originalCatalogUri } = tombstone;
-  let aclRestored = false;
+  const accessRulesNotRestored: string[] = [];
   try {
     await copyContainerTree(getTrashFolderPayloadContainerUri(trashItemContainerUri), targetContainerUri, fetch);
 
+    // The rules inside the folder go first: until the folder's own rule is
+    // back, the folder's contacts cannot reach anything in it.
+    const nestedNotRestored = await restoreNestedRules(
+      trashItemContainerUri,
+      savedNestedRules,
+      { originalContainerUri, targetContainerUri },
+      ownerWebId,
+      fetch,
+    );
+
     if (tombstone.hasAclSnapshot) {
+      let folderRuleRestored: boolean;
       try {
         // False when the rule was skipped because it would leave the
         // owner without control over the target; the folder then keeps
         // the access it inherits.
-        aclRestored = await restoreAclFromSnapshot({
+        folderRuleRestored = await restoreAclFromSnapshot({
           snapshotUri: getAclSnapshotUri(trashItemContainerUri),
           originalResourceUri: originalContainerUri,
           targetResourceUri: targetContainerUri,
@@ -255,9 +360,11 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
         });
       } catch {
         // Best-effort: the folder is back even if its sharing grants are not.
-        aclRestored = false;
+        folderRuleRestored = false;
       }
+      if (!folderRuleRestored) accessRulesNotRestored.push(targetContainerUri);
     }
+    accessRulesNotRestored.push(...nestedNotRestored);
 
     for (const entry of snapshotEntries) {
       const target = targetContainerUri === originalContainerUri
@@ -292,5 +399,11 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
   notifyCatalogChanged(originalCatalogUri);
   notifyAclChanged(targetContainerUri);
 
-  return { ok: true, restoredContainerUri: targetContainerUri, aclRestored };
+  const hadSavedRules = tombstone.hasAclSnapshot || savedNestedRules.length > 0;
+  return {
+    ok: true,
+    restoredContainerUri: targetContainerUri,
+    aclRestored: hadSavedRules && accessRulesNotRestored.length === 0,
+    ...(accessRulesNotRestored.length > 0 && { accessRulesNotRestored }),
+  };
 }
