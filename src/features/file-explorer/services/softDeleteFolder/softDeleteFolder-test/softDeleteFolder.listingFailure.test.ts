@@ -136,6 +136,21 @@ describe('softDeleteFolder when a container listing fails', () => {
     expect(trashCatalogRows(pod)).toEqual([]);
   });
 
+  it('does not say that part of the folder was moved when the listing of the folder fails before anything of it is deleted', async () => {
+    const pod = await seedFolderWithSubfolder();
+    // The copy lists docs/ first, the check before the delete second, and the delete of the original a third time.
+    pod.intercept = (request, nth) =>
+      request.method === 'GET' && request.url === folder && nth === 3
+        ? new Response(null, { status: 503, statusText: 'Service Unavailable' })
+        : undefined;
+
+    const result = await moveDocsToBin(pod);
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${folder}: 503 Service Unavailable` });
+    expect(pod.requests.filter(({ method, url }) => method === 'DELETE' && url.startsWith(folder))).toEqual([]);
+    expect(pod.urlsWithBody(TOP)).toEqual([`${root}trash/item-1/payload/report.txt/report.txt`, topFile].sort());
+  });
+
   it('keeps what was not deleted, and the complete trash copy, when a listing fails during the delete of the original', async () => {
     const pod = await seedFolderWithSubfolder();
     // The copy lists docs/sub/ first, the check before the delete second, and the delete of the original a third time.

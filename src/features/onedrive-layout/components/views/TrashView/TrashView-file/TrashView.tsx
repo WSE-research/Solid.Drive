@@ -98,7 +98,7 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
         notes.push(
           translate(
             'oneDriveLayout.trashView.toast.restoredCopiesLeft',
-            'Some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.',
+            'Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.',
           ),
         );
       }

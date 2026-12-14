@@ -492,7 +492,7 @@
         "restoreFail": "Wiederherstellung fehlgeschlagen",
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
         "restoreFailAfterPartialReplace": "Wiederherstellung fehlgeschlagen: Das Element, das im Weg war, konnte nur teilweise in den Papierkorb verschoben werden, weil jemand anderes es inzwischen geändert hat oder ein Schritt fehlgeschlagen ist. Was nicht verschoben wurde, liegt weiter an seinem Platz, und der Papierkorb enthält eine Kopie des ganzen Elements im vorherigen Zustand.",
-        "restoredCopiesLeft": "Einige wiederhergestellte Elemente sind am ursprünglichen Ort geblieben, weil gleichzeitig jemand anderes dort geschrieben hat oder ein Schritt fehlgeschlagen ist. Prüfen Sie diesen Ordner; der Papierkorb enthält weiterhin die vollständige Kopie.",
+        "restoredCopiesLeft": "Wiederherstellung fehlgeschlagen, und einige wiederhergestellte Elemente sind am ursprünglichen Ort geblieben, weil gleichzeitig jemand anderes dort geschrieben hat oder ein Schritt fehlgeschlagen ist. Prüfen Sie diesen Ordner; der Papierkorb enthält weiterhin die vollständige Kopie.",
         "purgeSuccess": "„{{name}}\" endgültig gelöscht",
         "purgeFail": "Löschen fehlgeschlagen",
         "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",

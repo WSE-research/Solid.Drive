@@ -461,10 +461,39 @@ describe('softDeleteFolder', () => {
     mockDeleteResource.mockResolvedValueOnce({ ok: false, reason: '403 Forbidden' });
     const result = await softDeleteFolder(softDeleteArgs());
 
-    expect(result).toEqual({ ok: false, reason: '403 Forbidden', partlyMoved: true });
+    // Nothing of the original was deleted: the folder is not partly moved.
+    expect(result).toEqual({ ok: false, reason: '403 Forbidden' });
     expect(mockDeleteResource).toHaveBeenCalledTimes(1);
     // The entry is in the Recycle Bin, so the Recycle Bin view has to show it.
     expect(mockNotifyCatalogChanged).toHaveBeenCalledTimes(1);
     expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(trashCatalogUri);
+  });
+
+  it.each([
+    ['succeeded', async () => new Response(null, { status: 205 })],
+    ['got a 5xx answer', async () => new Response(null, { status: 503 })],
+    ['got no answer', async () => { throw new TypeError('network down'); }],
+  ])('says that the folder is partly moved when a delete of the original %s before the delete failed', async (_kind, answer) => {
+    mockDeleteResource.mockImplementationOnce(async ({ fetch }: { fetch: FetchFn }) => {
+      await fetch(`${containerUri}a.txt/a.txt`, { method: 'DELETE' }).catch(() => undefined);
+      await fetch(`${containerUri}b.txt/b.txt`, { method: 'DELETE' });
+      return { ok: false, reason: '403 Forbidden' };
+    });
+    const base = makeFetch();
+    let first = true;
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'DELETE') {
+        if (first) {
+          first = false;
+          return answer();
+        }
+        return new Response(null, { status: 403, statusText: 'Forbidden' });
+      }
+      return base(input, init);
+    });
+
+    const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: '403 Forbidden', partlyMoved: true });
   });
 });

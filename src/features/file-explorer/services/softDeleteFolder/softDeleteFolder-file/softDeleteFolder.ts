@@ -100,9 +100,9 @@ export type SoftDeleteFolderResult =
       reason: string;
       /**
        * Set when the failure came after the trash entry was complete and
-       * the delete of the original had begun: the Recycle Bin holds the
-       * folder, and part or all of the original is gone. What was not
-       * deleted yet is still in place.
+       * something of the original was deleted, or may have been: the
+       * Recycle Bin holds the folder, and part or all of the original is
+       * gone. What was not deleted yet is still in place.
        */
       partlyMoved?: true;
     };
@@ -166,6 +166,29 @@ async function undoTrashEntry(trashCatalogUri: string, trashItemContainerUri: st
     return;
   }
   await rollbackTrashCopy(trashItemContainerUri, fetch);
+}
+
+/**
+ * Wraps `fetch` to note whether a `DELETE` may have removed something:
+ * one that succeeded, or whose outcome is unknown (a 5xx answer or no
+ * answer). A refused one (4xx, "not found" included) removed nothing.
+ *
+ * @internal
+ */
+function noticingDeletes(fetch: FetchFn): { fetch: FetchFn; deletedAny: () => boolean } {
+  let deletedAny = false;
+  const noticing: FetchFn = async (input, init) => {
+    const isDelete = init?.method === "DELETE";
+    try {
+      const response = await fetch(input, init);
+      if (isDelete && (response.ok || response.status >= 500)) deletedAny = true;
+      return response;
+    } catch (error) {
+      if (isDelete) deletedAny = true;
+      throw error;
+    }
+  };
+  return { fetch: noticing, deletedAny: () => deletedAny };
 }
 
 /**
@@ -330,19 +353,22 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
     return { ok: false, reason: FOLDER_CHANGED_DURING_DELETE };
   }
 
+  const deletes = noticingDeletes(fetch);
   const deleteResult = await deleteResource({
     containerUri,
     metadataUri: containerUri,
     catalogUri,
-    fetch,
+    fetch: deletes.fetch,
     onlyCopied: copiedResourcesIn(containerUri, copied),
   });
   // The entry is in the Recycle Bin from here on, whatever the delete reports.
   notifyCatalogChanged(trashCatalogUri);
+  // Only once something of the original is gone, or may be, is the folder partly moved.
+  const moved = deletes.deletedAny() ? { partlyMoved: true as const } : {};
   if (!deleteResult.ok && deleteResult.reason === RESOURCE_CHANGED_DURING_DELETE) {
-    return { ok: false, reason: FOLDER_CHANGED_WHILE_MOVED, partlyMoved: true };
+    return { ok: false, reason: FOLDER_CHANGED_WHILE_MOVED, ...moved };
   }
-  if (!deleteResult.ok) return { ok: false, reason: deleteResult.reason, partlyMoved: true };
+  if (!deleteResult.ok) return { ok: false, reason: deleteResult.reason, ...moved };
 
   return { ok: true, trashItemContainerUri };
 }

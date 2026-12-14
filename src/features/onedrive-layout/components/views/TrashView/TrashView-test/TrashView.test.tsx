@@ -235,14 +235,14 @@ describe('TrashView', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('says that restored items were left at the original location when the rollback of a failed restore could not remove them', async () => {
+  it('says that the restore failed, and that restored items were left at the original location, when the rollback could not remove them', async () => {
     mockRestore.mockResolvedValueOnce({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
     const user = userEvent.setup();
     render(<TrashView />);
     await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
 
     expect(mockShowError).toHaveBeenCalledTimes(1);
-    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/left at the original location.*Recycle Bin still holds the complete copy/i));
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/^Restore failed.*left at the original location.*Recycle Bin still holds the complete copy/i));
   });
 
   it('asks about the place again, and says that restored items were left there, when another client took it half-way through', async () => {
