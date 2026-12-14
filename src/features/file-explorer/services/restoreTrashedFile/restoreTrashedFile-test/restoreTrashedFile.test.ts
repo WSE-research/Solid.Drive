@@ -528,17 +528,38 @@ describe('restoreTrashedFile', () => {
   const deletesOf = (fetchFn: ReturnType<typeof makeFetch>): string[] =>
     fetchFn.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE').map(([url]) => String(url));
 
-  it('rolls back only what it wrote, and leaves the trash copy intact, when the binary copy fails', async () => {
+  /**
+   * Serves what the restore wrote, with an entity tag, the way a pod does,
+   * so that the rollback can tell its own copies; everything else goes to `base`.
+   */
+  const servingWrites = (base: FetchFn) => {
+    const written = new Map<string, string>();
+    return vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const response = await base(input, init);
+      if (method === 'PUT' && response.ok) written.set(url, await new Response(init?.body).text());
+      if (method === 'GET' && written.has(url)) return new Response(written.get(url), { status: 200, headers: { ETag: '"w1"' } });
+      return response;
+    });
+  };
+
+  it('removes the container it created, only while it is empty, and leaves the trash copy intact, when the binary copy fails', async () => {
     const fetchFn = makeFetch({ [`GET ${trashPayloadUri}`]: errorResponse(500, 'Server Error') });
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: expect.stringContaining('500') });
-    // The binary it was about to write, then the container it had created; nothing recursive.
-    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}photo.jpg`, originalContainerUri]);
-    expect(mockDeleteResource).not.toHaveBeenCalled();
+    // The binary was never written, so there is nothing of its own to delete but the container.
+    expect(deletesOf(fetchFn)).toEqual([]);
+    expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    expect(mockDeleteResource).toHaveBeenCalledWith({
+      containerUri: originalContainerUri,
+      fetch: fetchFn,
+      onlyCopied: { uris: new Set(), versions: new Map() },
+    });
   });
 
-  it('rolls back the binary, index.ttl, the access rule it wrote, and the container it created when saving the catalog entry fails', async () => {
+  it('rolls back the binary, index.ttl, the container it created, and then the access rule it wrote, when saving the catalog entry fails', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     const aclUri = `${originalContainerUri}.acl`;
     const fetchFn = makeFetch({
@@ -546,7 +567,7 @@ describe('restoreTrashedFile', () => {
     });
     // The container answers once it has been created, and names its access rule.
     let created = false;
-    const stateful = vi.fn<FetchFn>(async (input, init) => {
+    const stateful = servingWrites(async (input, init) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
       if (method === 'PUT' && url === originalContainerUri) created = true;
@@ -558,23 +579,69 @@ describe('restoreTrashedFile', () => {
     const result = await restoreTrashedFile(restoreArgs({ fetch: stateful }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
-    const deletes = stateful.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
-    expect(deletes).toEqual([aclUri, `${originalContainerUri}index.ttl`, `${originalContainerUri}photo.jpg`, originalContainerUri]);
-    expect(mockDeleteResource).not.toHaveBeenCalled();
+    const deletes = stateful.mock.calls.filter(([, init]) => init?.method === 'DELETE');
+    expect(deletes.map(([url]) => String(url))).toEqual([`${originalContainerUri}photo.jpg`, `${originalContainerUri}index.ttl`, aclUri]);
+    // Each copy only as the version the restore wrote.
+    expect(deletes.slice(0, 2).map(([, init]) => new Headers(init?.headers).get('If-Match'))).toEqual(['"w1"', '"w1"']);
+    expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: originalContainerUri }));
   });
 
   it('leaves a container that existed before in place when it rolls back', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
     // An empty container that the server left behind: free to restore into, but not this restore's to delete.
-    const fetchFn = makeFetch({
+    const fetchFn = servingWrites(makeFetch({
       [`HEAD ${originalContainerUri}`]: okResponse(''),
       [`GET ${originalContainerUri}`]: okResponse('', 'text/turtle'),
-    });
+      [`PUT ${originalContainerUri}`]: errorResponse(409, 'Conflict'),
+    }));
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
-    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}index.ttl`, `${originalContainerUri}photo.jpg`]);
+    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}photo.jpg`, `${originalContainerUri}index.ttl`]);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  it('keeps the access rule it wrote while the container it created cannot be removed', async () => {
+    mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+    mockDeleteResource.mockRejectedValueOnce(new Error('network down'));
+    const aclUri = `${originalContainerUri}.acl`;
+    const fetchFn = makeFetch({
+      [`HEAD ${originalContainerUri}`]: new Response('', { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } }),
+      [`GET ${originalContainerUri}`]: okResponse('', 'text/turtle'),
+    });
+
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+    expect(deletesOf(fetchFn)).not.toContain(aclUri);
+  });
+
+  it('still rolls back its copies when the access rule it wrote cannot be found', async () => {
+    mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+    // The container announces no access rule.
+    const fetchFn = servingWrites(makeFetch({ [`HEAD ${originalContainerUri}`]: errorResponse(404, 'Not Found') }));
+
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}photo.jpg`, `${originalContainerUri}index.ttl`]);
+  });
+
+  it('reports a failure, and writes nothing over it, when the place is taken after the check and what is there cannot be read', async () => {
+    const binaryUri = `${originalContainerUri}photo.jpg`;
+    let taken = false;
+    const base = makeFetch({ [`PUT ${binaryUri}`]: errorResponse(412, 'Precondition Failed') });
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'PUT' && String(input) === binaryUri) taken = true;
+      if (taken && init?.method === 'HEAD' && String(input) === binaryUri) throw new TypeError('network down');
+      return base(input, init);
+    });
+
+    const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: `${binaryUri} already exists.` });
+    expect(deletesOf(fetchFn)).not.toContain(binaryUri);
   });
 
   it('ignores a failing rollback delete so the failure result still surfaces', async () => {

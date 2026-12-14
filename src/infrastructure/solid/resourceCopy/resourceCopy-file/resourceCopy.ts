@@ -9,7 +9,7 @@
 import type { FetchFn } from "@/types";
 import { CONTENT_TYPES } from "@/config";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
-import { versionOf, type ResourceVersion } from "@/infrastructure/solid/preconditions";
+import { ResourceExistsError, putIfAbsent, versionOf, type ResourceVersion } from "@/infrastructure/solid/preconditions";
 
 /**
  * Validators of the source representation that {@link copyResource}
@@ -22,11 +22,26 @@ import { versionOf, type ResourceVersion } from "@/infrastructure/solid/precondi
 export type CopiedRepresentation = ResourceVersion;
 
 /**
+ * Options of {@link copyResource} and {@link copyContainerTree}.
+ *
+ * @public
+ */
+export interface CopyOptions {
+  /**
+   * Write only where nothing exists yet (`If-None-Match: *`), so that a
+   * copy never overwrites what another client wrote at the target. A
+   * target that exists throws a `ResourceExistsError`.
+   */
+  createOnly?: boolean;
+}
+
+/**
  * Copies a resource from `sourceUri` to `targetUri` via GET then PUT.
  *
  * @param fallbackContentType - Used when the source response carries no
  * `Content-Type` header.
  * @returns The validators of the representation that was copied.
+ * @throws ResourceExistsError if `createOnly` is set and the target exists.
  * @throws Error if the GET or the PUT fails.
  *
  * @public
@@ -36,6 +51,7 @@ export async function copyResource(
   targetUri: string,
   fetch: FetchFn,
   fallbackContentType: string = CONTENT_TYPES.OCTET_STREAM,
+  options: CopyOptions = {},
 ): Promise<CopiedRepresentation> {
   // no-store: the returned validators may guard a later write or delete,
   // so they must describe the server's current version, not a cached one.
@@ -46,6 +62,12 @@ export async function copyResource(
   const contentType = getResponse.headers.get("Content-Type") ?? fallbackContentType;
   const body = await getResponse.blob();
 
+  if (options.createOnly) {
+    const outcome = await putIfAbsent(targetUri, { body, contentType }, fetch);
+    if (outcome.kind === "exists") throw new ResourceExistsError(targetUri);
+    if (outcome.kind === "failed") throw new Error(`Failed to write ${targetUri}: ${outcome.status}`);
+    return versionOf(getResponse);
+  }
   const putResponse = await fetch(targetUri, {
     method: "PUT",
     headers: { "Content-Type": contentType },
@@ -77,6 +99,69 @@ export async function ensureContainer(containerUri: string, fetch: FetchFn): Pro
 }
 
 /**
+ * Creates a container at `containerUri` only if nothing exists there yet
+ * (`If-None-Match: *`).
+ *
+ * @returns True when this call created it, false when it existed.
+ * @throws Error if the PUT fails for any other reason.
+ *
+ * @public
+ */
+export async function createContainerIfAbsent(containerUri: string, fetch: FetchFn): Promise<boolean> {
+  const outcome = await putIfAbsent(containerUri, { body: "", contentType: CONTENT_TYPES.TURTLE }, fetch);
+  if (outcome.kind === "failed") throw new Error(`Failed to create container ${containerUri}: ${outcome.status}`);
+  return outcome.kind === "created";
+}
+
+/**
+ * Reads a copy that this client wrote, and tells whether it still holds
+ * exactly the bytes of its source.
+ *
+ * @remarks
+ * For a rollback that must remove only its own writes: a server need not
+ * send an entity tag with its answer to a `PUT` (the Community Solid
+ * Server sends none), so the version of the copy is only known by reading
+ * it, and only the bytes tell that nobody wrote over it since.
+ *
+ * @returns The validators of the copy when it holds the source's bytes;
+ * null when it is gone, differs, or either side cannot be read.
+ *
+ * @public
+ */
+export async function versionOfOwnCopy(sourceUri: string, targetUri: string, fetch: FetchFn): Promise<ResourceVersion | null> {
+  try {
+    const [target, source] = await Promise.all([
+      fetch(targetUri, { cache: "no-store" }),
+      fetch(sourceUri, { cache: "no-store" }),
+    ]);
+    if (!target.ok || !source.ok) return null;
+    const [targetBytes, sourceBytes] = await Promise.all([target.arrayBuffer(), source.arrayBuffer()]);
+    if (!sameBytes(new Uint8Array(targetBytes), new Uint8Array(sourceBytes))) return null;
+    return versionOf(target);
+  } catch {
+    return null;
+  }
+}
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((byte, i) => byte === b[i]);
+}
+
+/**
+ * Options of {@link copyContainerTree}.
+ *
+ * @public
+ */
+export interface CopyTreeOptions extends CopyOptions {
+  /**
+   * Called before each write with the target and its source, the target
+   * root included, so that a caller can later remove what it wrote. A
+   * write that throws a `ResourceExistsError` wrote nothing.
+   */
+  onWrite?: (targetUri: string, sourceUri: string) => void;
+}
+
+/**
  * Recursively copies everything under `sourceRootUri` to the same
  * relative path under `targetRootUri`, creating containers as needed.
  *
@@ -94,15 +179,24 @@ export async function ensureContainer(containerUri: string, fetch: FetchFn): Pro
  * Turtle). The callers delete the source after a successful copy, so a
  * listing that failed must never count as an empty folder.
  *
+ * With `createOnly`, every container and document is created only where
+ * nothing exists yet, the target root included.
+ *
  * @returns What was copied, see {@link CopiedTree}.
+ * @throws ResourceExistsError if `createOnly` is set and a target exists.
  * @throws Error if a listing, a copy, or a container creation fails, a
  * child isn't nested under its own container, or the listing cycles.
  *
  * @public
  */
-export async function copyContainerTree(sourceRootUri: string, targetRootUri: string, fetch: FetchFn): Promise<CopiedTree> {
+export async function copyContainerTree(
+  sourceRootUri: string,
+  targetRootUri: string,
+  fetch: FetchFn,
+  options: CopyTreeOptions = {},
+): Promise<CopiedTree> {
   const copied: CopiedTree = { paths: [], versions: new Map() };
-  await copyContainerTreeRecursive(sourceRootUri, targetRootUri, fetch, new Set([sourceRootUri]), (childUri, version) => {
+  await copyContainerTreeRecursive(sourceRootUri, targetRootUri, fetch, new Set([sourceRootUri]), options, (childUri, version) => {
     const path = childUri.slice(sourceRootUri.length);
     copied.paths.push(path);
     if (version) copied.versions.set(path, version);
@@ -135,9 +229,12 @@ async function copyContainerTreeRecursive(
   targetRootUri: string,
   fetch: FetchFn,
   visitedContainers: Set<string>,
+  options: CopyTreeOptions,
   onCopied: (childUri: string, version: CopiedRepresentation | null) => void,
 ): Promise<void> {
-  await ensureContainer(targetRootUri, fetch);
+  options.onWrite?.(targetRootUri, sourceRootUri);
+  if (!options.createOnly) await ensureContainer(targetRootUri, fetch);
+  else if (!(await createContainerIfAbsent(targetRootUri, fetch))) throw new ResourceExistsError(targetRootUri);
 
   const children = await listContainerChildren(sourceRootUri, fetch);
   for (const childUri of children) {
@@ -154,9 +251,10 @@ async function copyContainerTreeRecursive(
       }
       visitedContainers.add(childUri);
       onCopied(childUri, null);
-      await copyContainerTreeRecursive(childUri, targetUri, fetch, visitedContainers, onCopied);
+      await copyContainerTreeRecursive(childUri, targetUri, fetch, visitedContainers, options, onCopied);
     } else {
-      onCopied(childUri, await copyResource(childUri, targetUri, fetch));
+      options.onWrite?.(targetUri, childUri);
+      onCopied(childUri, await copyResource(childUri, targetUri, fetch, CONTENT_TYPES.OCTET_STREAM, options));
     }
   }
 }

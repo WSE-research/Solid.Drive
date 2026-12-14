@@ -131,6 +131,19 @@ export const TrashView: FunctionComponent = () => {
       setResolvingConflict(true);
       try {
         const result = await restore(item, resolution);
+        if (!result.ok && result.reason === 'occupied') {
+          // Another client took the place after the check: ask again, with what is there now.
+          setConflict({ item, conflict: result.conflict });
+          if (result.occupantMovedToTrash) {
+            showError(
+              translate(
+                'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
+                'Restore failed, but the file that was in the way is now in the Recycle Bin',
+              ),
+            );
+          }
+          return;
+        }
         setConflict(null);
         reportRestoreOutcome(item, result);
       } catch {

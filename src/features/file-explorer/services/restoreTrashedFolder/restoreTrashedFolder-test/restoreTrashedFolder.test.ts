@@ -493,17 +493,27 @@ describe('restoreTrashedFolder', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
+  const allRestoredContainers = new Set([
+    originalContainerUri,
+    `${originalContainerUri}beach.jpg/`,
+    subFolderUri,
+    `${subFolderUri}sunset.jpg/`,
+  ]);
+
   it('rolls back the partial restore and leaves the trash copy intact when the subtree copy fails', async () => {
     const fetchFn = makeFetch({ [`GET ${trashFileBinaryUri}`]: errorResponse(500, 'Server Error') });
     const result = await restoreTrashedFolder(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: expect.stringContaining('500') });
     expect(mockDeleteResource).toHaveBeenCalledTimes(1);
+    // Only what the restore created: the containers so far. This mock pod
+    // does not serve the documents written, so none counts as the restore's own.
     expect(mockDeleteResource).toHaveBeenCalledWith({
       containerUri: originalContainerUri,
       catalogUri: originalCatalogUri,
       metadataUri: originalContainerUri,
       fetch: fetchFn,
+      onlyCopied: { uris: new Set([originalContainerUri, `${originalContainerUri}beach.jpg/`]), versions: new Map() },
     });
   });
 
@@ -521,6 +531,7 @@ describe('restoreTrashedFolder', () => {
       catalogUri: originalCatalogUri,
       metadataUri: originalContainerUri,
       fetch: fetchFn,
+      onlyCopied: { uris: allRestoredContainers, versions: new Map() },
     });
   });
 
@@ -540,7 +551,24 @@ describe('restoreTrashedFolder', () => {
       catalogUri: originalCatalogUri,
       metadataUri: originalContainerUri,
       fetch: fetchFn,
+      onlyCopied: { uris: allRestoredContainers, versions: new Map() },
     });
+  });
+
+  it('writes nothing, removes nothing, and reports a failure when the place is taken after the check and what is there cannot be read', async () => {
+    let taken = false;
+    const base = makeFetch({ [`PUT ${originalContainerUri}`]: errorResponse(409, 'Conflict') });
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'PUT' && String(input) === originalContainerUri) taken = true;
+      if (taken && init?.method === 'HEAD' && String(input) === originalContainerUri) throw new TypeError('network down');
+      return base(input, init);
+    });
+
+    const result = await restoreTrashedFolder(restoreArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: false, reason: 'failed', detail: `${originalContainerUri} already exists.` });
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
+    expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
   it('ignores a failing rollback delete so the failure result still surfaces', async () => {

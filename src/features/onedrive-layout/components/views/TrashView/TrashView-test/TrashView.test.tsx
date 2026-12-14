@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TrashEntry } from '@/features/file-explorer/hooks/useTrashEntries';
 import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
+import { formatBytes } from '@/shared/utils/formatBytes';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [
@@ -172,6 +173,40 @@ describe('TrashView', () => {
 
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/recycle bin/i));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks again, with what is there now, when another client takes the place while a resolution is restored', async () => {
+    mockRestore.mockResolvedValueOnce(occupiedResult);
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    const takenAgain = { ...occupiedResult, conflict: { ...occupiedResult.conflict, current: { modified: '2026-03-01T00:00:00.000Z', byteSize: 4096 } } };
+    mockRestore.mockResolvedValueOnce(takenAgain);
+    await user.click(screen.getByRole('button', { name: 'Keep both' }));
+
+    expect(screen.getByRole('dialog')).toHaveTextContent(formatBytes('4096'));
+    expect(mockShowError).not.toHaveBeenCalled();
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+
+    mockRestore.mockResolvedValueOnce({ ok: true, restoredContainerUri: 'x', aclRestored: true });
+    await user.click(screen.getByRole('button', { name: 'Keep both' }));
+
+    expect(mockRestore).toHaveBeenCalledTimes(3);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('asks again, and says that the file that was in the way is in the Recycle Bin, when another client takes the place after "replace" moved it', async () => {
+    mockRestore.mockResolvedValueOnce(occupiedResult);
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    mockRestore.mockResolvedValueOnce({ ...occupiedResult, occupantMovedToTrash: true });
+    await user.click(screen.getByRole('button', { name: 'Replace current version' }));
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/recycle bin/i));
   });
 
   it('asks again, and allows a different choice, the next time the same item hits a conflict', async () => {

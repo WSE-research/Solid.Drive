@@ -15,11 +15,19 @@
  * entry must be a container directly below `trash/`, and the target must
  * lie below the storage root, outside the Recycle Bin, and must not be a
  * container the Pod or the app needs.
+ *
+ * The restore never writes over or into what another client wrote: every
+ * container and document of the folder is created with `If-None-Match: *`,
+ * the folder itself included. If something took the place after the
+ * check, the restore stops with "occupied" and describes what is there
+ * now. A failed restore removes only what it wrote itself, and of that
+ * only what still holds the bytes it wrote.
  */
 
 import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
-import { copyContainerTree } from "@/infrastructure/solid/resourceCopy";
+import { ResourceExistsError, type ResourceVersion } from "@/infrastructure/solid/preconditions";
+import { copyContainerTree, versionOfOwnCopy } from "@/infrastructure/solid/resourceCopy";
 import {
   getAclSnapshotUri,
   getNestedAclSnapshotRelativePath,
@@ -90,14 +98,31 @@ export type RestoreTrashedFolderResult =
       accessRulesNotRestored?: string[];
       catalogSnapshotDamaged?: true;
     }
-  | { ok: false; reason: "occupied"; conflict: RestoreConflict }
+  | { ok: false; reason: "occupied"; conflict: RestoreConflict; occupantMovedToTrash?: boolean }
   | { ok: false; reason: "missing-tombstone" | "failed"; detail?: string; occupantMovedToTrash?: boolean };
 
 /**
- * Removes a partially restored copy, leaving the trash item intact so the
- * restore can be retried.
+ * A resource that a restore wrote, with the trash resource it is a copy of.
+ *
+ * @internal
+ */
+interface RestoreWrite {
+  uri: string;
+  sourceUri: string;
+}
+
+/**
+ * Removes what a failed restore wrote, and nothing else, leaving the
+ * trash item intact so the restore can be retried.
  *
  * @remarks
+ * Nothing is removed unless the restore created the folder itself. Then
+ * `deleteResource` with `onlyCopied` removes what the restore wrote: each
+ * document only while it still holds the bytes the restore wrote, and
+ * only as that version, and nothing more of a container that holds
+ * something else. Another client's writes stay, and so does what holds
+ * them.
+ *
  * `catalogUri`/`metadataUri` matter here: if the snapshot replay failed
  * partway through, some entries already landed in the main catalog.
  * `deleteResource` strips those as it deletes the subtree, the same
@@ -106,12 +131,26 @@ export type RestoreTrashedFolderResult =
  *
  * @internal
  */
-function rollbackRestoredCopy(originalContainerUri: string, catalogUri: string, fetch: FetchFn): Promise<void> {
-  return deleteResourceQuietly({
-    containerUri: originalContainerUri,
+async function rollbackRestoredCopy(
+  targetContainerUri: string,
+  writes: readonly RestoreWrite[],
+  catalogUri: string,
+  fetch: FetchFn,
+): Promise<void> {
+  if (writes[0]?.uri !== targetContainerUri) return;
+  const versions = new Map<string, ResourceVersion>();
+  for (const { uri, sourceUri } of writes) {
+    if (uri.endsWith("/")) continue;
+    const version = await versionOfOwnCopy(sourceUri, uri, fetch);
+    if (version) versions.set(uri, version);
+  }
+  const uris = new Set(writes.map(({ uri }) => uri).filter((uri) => uri.endsWith("/") || versions.has(uri)));
+  await deleteResourceQuietly({
+    containerUri: targetContainerUri,
     catalogUri,
-    metadataUri: originalContainerUri,
+    metadataUri: targetContainerUri,
     fetch,
+    onlyCopied: { uris, versions },
   });
 }
 
@@ -342,8 +381,18 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
   const { originalContainerUri, originalCatalogUri } = tombstone;
   const accessRulesNotRestored: string[] = [];
+  // Recorded before each write, since a write that failed half-way may
+  // still have created the resource; not when the server said that
+  // something is there, which is not this restore's.
+  const writes: RestoreWrite[] = [];
   try {
-    await copyContainerTree(getTrashFolderPayloadContainerUri(trashItemContainerUri), targetContainerUri, fetch);
+    await copyContainerTree(getTrashFolderPayloadContainerUri(trashItemContainerUri), targetContainerUri, fetch, {
+      createOnly: true,
+      onWrite: (uri, sourceUri) => writes.push({ uri, sourceUri }),
+    }).catch((error: unknown) => {
+      if (error instanceof ResourceExistsError) writes.pop();
+      throw error;
+    });
 
     // The rules inside the folder go first: until the folder's own rule is
     // back, the folder's contacts cannot reach anything in it.
@@ -388,7 +437,19 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
       await writeCatalogEntry(originalCatalogUri, target, fetch);
     }
   } catch (error) {
-    await rollbackRestoredCopy(targetContainerUri, originalCatalogUri, fetch);
+    await rollbackRestoredCopy(targetContainerUri, writes, originalCatalogUri, fetch);
+    const current = error instanceof ResourceExistsError
+      ? await describeOccupant(originalCatalogUri, targetContainerUri, fetch).catch(() => null)
+      : null;
+    if (current) {
+      // Another client wrote to the place after the check: ask again, with what is there now.
+      return {
+        ok: false,
+        reason: "occupied",
+        conflict: { current, trashed: { modified: trashedModified || undefined } },
+        ...(occupantMovedToTrash && { occupantMovedToTrash: true }),
+      };
+    }
     return {
       ok: false,
       reason: "failed",

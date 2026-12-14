@@ -1,5 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { copyResource, ensureContainer, copyContainerTree } from '../resourceCopy-file/resourceCopy';
+import {
+  copyResource,
+  ensureContainer,
+  copyContainerTree,
+  createContainerIfAbsent,
+  versionOfOwnCopy,
+} from '../resourceCopy-file/resourceCopy';
+import { ResourceExistsError } from '@/infrastructure/solid/preconditions';
 import type { FetchFn } from '@/types/solid';
 
 const turtleWithChildren = (containerUri: string, children: string[]): string =>
@@ -247,5 +254,121 @@ describe('copyContainerTree', () => {
     });
 
     await expect(copyContainerTree(sourceRoot, targetRoot, fetchFn)).rejects.toThrow(/nested under it/);
+  });
+});
+
+describe('copyResource with createOnly', () => {
+  const sourceUri = 'https://pod.example/trash/abc/payload';
+  const targetUri = 'https://pod.example/app/photo.jpg/photo.jpg';
+  const answering = (putStatus: number) =>
+    vi.fn<FetchFn>(async (_input, init) =>
+      (init?.method ?? 'GET') === 'GET' ? new Response('bytes', { status: 200, headers: { ETag: '"s1"' } }) : new Response(null, { status: putStatus }),
+    );
+
+  it('writes only where nothing exists, and returns the validators of the source', async () => {
+    const fetchFn = answering(201);
+
+    await expect(copyResource(sourceUri, targetUri, fetchFn, undefined, { createOnly: true })).resolves.toMatchObject({ etag: '"s1"' });
+
+    const [, put] = fetchFn.mock.calls[1];
+    expect(new Headers(put?.headers).get('If-None-Match')).toBe('*');
+  });
+
+  it.each([412, 409])('throws a ResourceExistsError, and writes nothing over it, when the target exists (%i)', async (status) => {
+    await expect(copyResource(sourceUri, targetUri, answering(status), undefined, { createOnly: true })).rejects.toBeInstanceOf(ResourceExistsError);
+  });
+
+  it('throws when the write fails for another reason', async () => {
+    await expect(copyResource(sourceUri, targetUri, answering(500), undefined, { createOnly: true })).rejects.toThrow(`Failed to write ${targetUri}: 500`);
+  });
+});
+
+describe('createContainerIfAbsent', () => {
+  const containerUri = 'https://pod.example/app/new/';
+
+  it('tells that it created the container, which it creates only where nothing exists', async () => {
+    const fetchFn = vi.fn<FetchFn>(async () => new Response(null, { status: 201 }));
+
+    await expect(createContainerIfAbsent(containerUri, fetchFn)).resolves.toBe(true);
+    expect(new Headers(fetchFn.mock.calls[0][1]?.headers).get('If-None-Match')).toBe('*');
+  });
+
+  it('tells that the container existed when the server says so', async () => {
+    await expect(createContainerIfAbsent(containerUri, async () => new Response(null, { status: 409 }))).resolves.toBe(false);
+  });
+
+  it('throws on other failures', async () => {
+    await expect(createContainerIfAbsent(containerUri, async () => new Response(null, { status: 403 }))).rejects.toThrow('403');
+  });
+});
+
+describe('versionOfOwnCopy', () => {
+  const sourceUri = 'https://pod.example/trash/abc/payload';
+  const targetUri = 'https://pod.example/app/photo.jpg/photo.jpg';
+  const serving = (target: Response, source: Response): FetchFn => async (input) => (String(input) === targetUri ? target : source);
+
+  it('returns the validators of a copy that still holds the bytes of its source', async () => {
+    const fetchFn = serving(new Response('bytes', { headers: { ETag: '"t1"' } }), new Response('bytes'));
+
+    await expect(versionOfOwnCopy(sourceUri, targetUri, fetchFn)).resolves.toMatchObject({ etag: '"t1"' });
+  });
+
+  it('returns null for a copy that someone wrote over', async () => {
+    const fetchFn = serving(new Response('their bytes', { headers: { ETag: '"t2"' } }), new Response('bytes'));
+
+    await expect(versionOfOwnCopy(sourceUri, targetUri, fetchFn)).resolves.toBeNull();
+  });
+
+  it('returns null for a copy of the same length with other bytes', async () => {
+    const fetchFn = serving(new Response('BYTES'), new Response('bytes'));
+
+    await expect(versionOfOwnCopy(sourceUri, targetUri, fetchFn)).resolves.toBeNull();
+  });
+
+  it('returns null when the copy is gone', async () => {
+    const fetchFn = serving(new Response(null, { status: 404 }), new Response('bytes'));
+
+    await expect(versionOfOwnCopy(sourceUri, targetUri, fetchFn)).resolves.toBeNull();
+  });
+
+  it('returns null when a read fails', async () => {
+    await expect(versionOfOwnCopy(sourceUri, targetUri, async () => { throw new TypeError('network down'); })).resolves.toBeNull();
+  });
+
+  it('reads both past the HTTP cache', async () => {
+    const fetchFn = vi.fn<FetchFn>(async () => new Response('bytes'));
+
+    await versionOfOwnCopy(sourceUri, targetUri, fetchFn);
+
+    expect(fetchFn.mock.calls.map(([, init]) => init?.cache)).toEqual(['no-store', 'no-store']);
+  });
+});
+
+describe('copyContainerTree with createOnly', () => {
+  const sourceRoot = 'https://pod.example/trash/abc/payload/';
+  const targetRoot = 'https://pod.example/app/folder/';
+
+  it('creates every container and document only where nothing exists, and reports each write before it is made', async () => {
+    const written: string[] = [];
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      if (init?.method === 'PUT') return new Response(null, { status: 201 });
+      if (String(input) === sourceRoot) return new Response(turtleWithChildren(sourceRoot, [`${sourceRoot}a.txt`]), { status: 200 });
+      return new Response('leaf-body', { status: 200 });
+    });
+
+    await copyContainerTree(sourceRoot, targetRoot, fetchFn, { createOnly: true, onWrite: (uri) => written.push(uri) });
+
+    expect(written).toEqual([targetRoot, `${targetRoot}a.txt`]);
+    const puts = fetchFn.mock.calls.filter(([, init]) => init?.method === 'PUT');
+    expect(puts.map(([, init]) => new Headers(init?.headers).get('If-None-Match'))).toEqual(['*', '*']);
+  });
+
+  it('throws a ResourceExistsError, before it writes anything, when the target root exists', async () => {
+    const fetchFn = vi.fn<FetchFn>(async (_input, init) =>
+      init?.method === 'PUT' ? new Response(null, { status: 409 }) : new Response('', { status: 200 }),
+    );
+
+    await expect(copyContainerTree(sourceRoot, targetRoot, fetchFn, { createOnly: true })).rejects.toEqual(new ResourceExistsError(targetRoot));
+    expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
   });
 });
