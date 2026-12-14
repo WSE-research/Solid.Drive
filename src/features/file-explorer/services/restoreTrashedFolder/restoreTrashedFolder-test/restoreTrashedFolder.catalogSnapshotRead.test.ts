@@ -1,7 +1,9 @@
 /**
  * A restore that cannot read the catalog snapshot of a trashed folder
  * stops and keeps the trash entry, instead of restoring the files without
- * their rows and then deleting the only copy of the rows. Runs
+ * their rows and then deleting the only copy of the rows. A snapshot of
+ * which part is not valid Turtle will not read better later, so the
+ * restore goes on with the rows that can be read and says so. Runs
  * softDeleteFolder and restoreTrashedFolder against an in-memory pod with
  * the real copy, delete, and catalog code.
  */
@@ -67,15 +69,31 @@ describe('restoreTrashedFolder when the catalog snapshot cannot be read', () => 
     expect(pod.urlsWithBody(REPORT)).toEqual([binary]);
   });
 
-  it('fails and keeps the trash entry when part of the snapshot is not valid Turtle', async () => {
+  it('restores the folder with the rows that can be read when part of the snapshot is not valid Turtle, and says so', async () => {
     const pod = await seedTrashedDocs();
-    pod.write(snapshotUri, `${pod.body(snapshotUri)}\n<https://pod.example/broken row> a <http://www.w3.org/ns/dcat#Dataset> .\n`, 'text/turtle');
+    const snapshot = pod.body(snapshotUri)!;
+    const reportRow = snapshot.indexOf(`\n<${index}> a `) + 1;
+    expect(reportRow).toBeGreaterThan(0);
+    // The line before the report's row is broken: the folder's row parses, the report's does not.
+    pod.write(snapshotUri, `${snapshot.slice(0, reportRow)}<https://pod.example/broken row> a <http://www.w3.org/ns/dcat#Dataset> .\n${snapshot.slice(reportRow)}`, 'text/turtle');
 
     const restored = await restoreDocs(pod);
 
-    expect(restored).toMatchObject({ ok: false, reason: 'failed', detail: expect.stringContaining(`${snapshotUri} contains invalid Turtle`) });
-    expect(pod.has(folder)).toBe(false);
-    expect(pod.urlsWithBody(REPORT)).toEqual([`${trashItem}payload/report.txt/report.txt`]);
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, catalogSnapshotDamaged: true });
+    expect(pod.urlsWithBody(REPORT)).toEqual([binary]);
+    expect(rows(pod).find((row) => row.uri === folder)).toMatchObject({ title: 'Documents' });
+    // The report's title and description were after the damaged line.
+    expect(rows(pod).find((row) => row.uri === index)).not.toMatchObject({ title: 'Quarterly report' });
+    expect(rows(pod).find((row) => row.uri === index)).not.toMatchObject({ description: 'Q3 numbers' });
+    expect(pod.has(trashItem)).toBe(false);
+  });
+
+  it('does not say that rows are missing when the snapshot reads completely', async () => {
+    const pod = await seedTrashedDocs();
+
+    const restored = await restoreDocs(pod);
+
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
   });
 
   it('restores the files without rows when the entry has no snapshot at all', async () => {

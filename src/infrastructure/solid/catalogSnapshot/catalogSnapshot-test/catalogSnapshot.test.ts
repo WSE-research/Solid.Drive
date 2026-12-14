@@ -35,16 +35,17 @@ describe('readTrashCatalogSnapshot', () => {
     `;
     const fetch = vi.fn().mockResolvedValue({ ok: true, text: async () => turtle });
 
-    const entries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+    const { entries, damaged } = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
 
     expect(fetch).toHaveBeenCalledWith(snapshotUri, { cache: 'no-store', headers: { Accept: 'text/turtle' } });
     expect(entries).toHaveLength(1);
     expect(entries[0].title).toBe('beach.jpg');
+    expect(damaged).toBe(false);
   });
 
   it.each([404, 410])('returns an empty list when the entry has no snapshot (%i)', async (status) => {
     const fetch = vi.fn().mockResolvedValue({ ok: false, status });
-    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual([]);
+    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false });
   });
 
   it.each([
@@ -61,21 +62,43 @@ describe('readTrashCatalogSnapshot', () => {
     await expect(read).rejects.toMatchObject({ failure: 'unreadable', documentUri: snapshotUri });
   });
 
-  it('throws when the snapshot has a line that is not valid Turtle, even after rows that parse', async () => {
+  it('gives the rows before a line that is not valid Turtle, and says that the snapshot is damaged', async () => {
     const turtle = [
       `<${snapshotUri}> <http://www.w3.org/ns/dcat#dataset> <https://pod.example/photos/> .`,
       '<https://pod.example/photos/> <http://purl.org/dc/terms/title> "Photos" .',
       '<https://pod.example/broken row> a <http://www.w3.org/ns/dcat#Dataset> .',
+      `<${snapshotUri}> <http://www.w3.org/ns/dcat#dataset> <https://pod.example/photos/later/> .`,
+      '<https://pod.example/photos/later/> <http://purl.org/dc/terms/title> "Later" .',
     ].join('\n');
     const fetch = vi.fn<FetchFn>(async () => new Response(turtle, { status: 200 }));
 
-    await expect(readTrashCatalogSnapshot(trashItemContainerUri, fetch)).rejects.toBeInstanceOf(CatalogReadError);
-    await expect(readTrashCatalogSnapshot(trashItemContainerUri, fetch)).rejects.toMatchObject({ failure: 'damaged' });
+    const { entries, damaged } = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+
+    expect(damaged).toBe(true);
+    expect(entries.map((entry) => entry.title)).toEqual(['Photos']);
   });
 });
 
 describe('readWholeCatalog', () => {
   const catalogUri = 'https://pod.example/catalog.ttl';
+
+  it('throws when a line of the catalog is not valid Turtle, even after rows that parse', async () => {
+    const turtle = [
+      `<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <https://pod.example/photos/> .`,
+      '<https://pod.example/photos/> <http://purl.org/dc/terms/title> "Photos" .',
+      '<https://pod.example/broken row> a <http://www.w3.org/ns/dcat#Dataset> .',
+    ].join('\n');
+    const fetch = vi.fn<FetchFn>(async () => new Response(turtle, { status: 200 }));
+
+    await expect(readWholeCatalog(catalogUri, fetch)).rejects.toBeInstanceOf(CatalogReadError);
+    await expect(readWholeCatalog(catalogUri, fetch)).rejects.toMatchObject({ failure: 'damaged', documentUri: catalogUri });
+  });
+
+  it.each([404, 410])('has no rows when the catalog is not there (%i)', async (status) => {
+    const fetch = vi.fn<FetchFn>(async () => new Response(null, { status }));
+
+    expect(await readWholeCatalog(catalogUri, fetch)).toEqual([]);
+  });
 
   it('bypasses the HTTP cache and asks for Turtle, since a stored copy may lack rows written since', async () => {
     const fetch = vi.fn<FetchFn>(async () => new Response('', { status: 200 }));
@@ -253,6 +276,20 @@ describe('readTrashFolderContents', () => {
 
     expect(result.entries).toEqual([expect.objectContaining({ uri: `${catalogued}index.ttl` })]);
     expect(result).toMatchObject({ fileCount: 1, folderCount: 0 });
+  });
+
+  it('counts the rows of a damaged snapshot that parse, and adds what the payload holds beyond them', async () => {
+    const catalogued = `${originalRootUri}beach.jpg/`;
+    const damaged = `${snapshotTurtle(originalRootUri, [{ uri: `${catalogued}index.ttl`, title: 'beach.jpg' }])}\n<https://pod.example/broken row> a <http://www.w3.org/ns/dcat#Dataset> .`;
+    const fetch = makeRouter({
+      [snapshotUri]: () => new Response(damaged),
+      [payloadRootUri]: () => new Response(turtleWithChildren(payloadRootUri, [`${payloadRootUri}beach.jpg/`, `${payloadRootUri}sunset.jpg`])),
+    });
+
+    const result = await readTrashFolderContents(trashItemContainerUri, originalRootUri, fetch);
+
+    expect(result.entries.map((entry) => entry.uri).sort()).toEqual([`${catalogued}index.ttl`, `${originalRootUri}sunset.jpg`]);
+    expect(result).toMatchObject({ fileCount: 2, folderCount: 0 });
   });
 
   it('throws when the snapshot cannot be read, so the Recycle bin shows the contents as unknown rather than empty', async () => {

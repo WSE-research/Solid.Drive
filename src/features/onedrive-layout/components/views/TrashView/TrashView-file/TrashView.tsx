@@ -84,6 +84,14 @@ export const TrashView: FunctionComponent = () => {
             ),
           );
         }
+        if ('catalogSnapshotDamaged' in result && result.catalogSnapshotDamaged) {
+          showError(
+            translate(
+              'oneDriveLayout.trashView.toast.catalogSnapshotDamaged',
+              'Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.',
+            ),
+          );
+        }
         return;
       }
       if (result.reason === 'occupied') return;

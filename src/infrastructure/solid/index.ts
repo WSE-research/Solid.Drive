@@ -41,6 +41,6 @@ export { listContainerChildren } from "./containerListing";
 export { copyResource, ensureContainer, copyContainerTree } from "./resourceCopy";
 export { collectSubtreeCatalogEntries } from "./catalogSubtree";
 export { CatalogReadError, readWholeCatalog, readTrashCatalogSnapshot, summarizeTrashFolder, readTrashFolderContents, writeCatalogEntry } from "./catalogSnapshot";
-export type { CatalogReadFailure, TrashFolderContents } from "./catalogSnapshot";
+export type { CatalogReadFailure, TrashCatalogSnapshot, TrashFolderContents } from "./catalogSnapshot";
 // Re-export storage config for convenience
 export { APP_CONTAINER_PATH, SHARED_CATALOG_PREFIX } from "@/config";

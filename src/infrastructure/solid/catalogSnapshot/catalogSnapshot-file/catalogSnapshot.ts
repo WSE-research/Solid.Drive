@@ -45,6 +45,31 @@ export class CatalogReadError extends Error {
 }
 
 /**
+ * Fetches a catalog document's Turtle past the HTTP cache, since a stored
+ * copy may lack rows written since.
+ *
+ * @returns The text, or `null` when the document is not there (404 or 410).
+ * @throws {@link CatalogReadError} with `failure: "unreadable"` when the
+ * request is rejected or the server answers with any other error.
+ *
+ * @internal
+ */
+async function fetchCatalogText(documentUri: string, fetch: FetchFn): Promise<string | null> {
+  let response: Response;
+  try {
+    response = await fetch(documentUri, { cache: "no-store", headers: { Accept: CONTENT_TYPES.TURTLE } });
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${detail}`);
+  }
+  if (response.status === 404 || response.status === 410) return null;
+  if (!response.ok) {
+    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${response.status} ${response.statusText}`);
+  }
+  return response.text();
+}
+
+/**
  * Reads every row of a catalog document, for a caller that removes or
  * replaces rows based on what it read.
  *
@@ -62,36 +87,49 @@ export class CatalogReadError extends Error {
  * @public
  */
 export async function readWholeCatalog(documentUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
-  let response: Response;
-  try {
-    response = await fetch(documentUri, { cache: "no-store", headers: { Accept: CONTENT_TYPES.TURTLE } });
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${detail}`);
-  }
-  if (response.status === 404 || response.status === 410) return [];
-  if (!response.ok) {
-    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${response.status} ${response.statusText}`);
-  }
-  const { entries, error } = parseCatalogRecovering(await response.text(), documentUri);
+  const text = await fetchCatalogText(documentUri, fetch);
+  if (text === null) return [];
+  const { entries, error } = parseCatalogRecovering(text, documentUri);
   if (error) throw new CatalogReadError("damaged", documentUri, error.message);
   return entries;
+}
+
+/**
+ * A trashed folder's catalog snapshot as {@link readTrashCatalogSnapshot}
+ * read it.
+ *
+ * @public
+ */
+export interface TrashCatalogSnapshot {
+  /** The rows that could be read: all of them, or those before the first part that is not valid Turtle. */
+  entries: CatalogEntry[];
+  /** True when part of the snapshot is not valid Turtle, so rows after it are missing from `entries`. */
+  damaged: boolean;
 }
 
 /**
  * Fetches and parses a trashed folder's catalog snapshot: its own catalog
  * row and every descendant's, taken at soft-delete time.
  *
- * @returns The parsed entries, or `[]` when the entry has no snapshot
- * (404 or 410).
- * @throws {@link CatalogReadError} when the snapshot cannot be read or is
- * damaged (see {@link readWholeCatalog}). A restore that replayed nothing
- * would then delete the trash entry, and with it the only copy of the rows.
+ * @remarks
+ * A snapshot that is not there (404 or 410) has no rows. A snapshot of
+ * which part is not valid Turtle gives the rows before that part, marked
+ * `damaged`: such a snapshot stays damaged, so failing on it would keep
+ * the files in the Recycle Bin until they expire.
+ *
+ * @throws {@link CatalogReadError} with `failure: "unreadable"` when the
+ * request is rejected or the server answers with another error. That may
+ * pass, and a restore that went on would delete the trash entry, and with
+ * it the only copy of the rows.
  *
  * @public
  */
-export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
-  return readWholeCatalog(getTrashCatalogSnapshotUri(trashItemContainerUri), fetch);
+export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<TrashCatalogSnapshot> {
+  const snapshotUri = getTrashCatalogSnapshotUri(trashItemContainerUri);
+  const text = await fetchCatalogText(snapshotUri, fetch);
+  if (text === null) return { entries: [], damaged: false };
+  const { entries, error } = parseCatalogRecovering(text, snapshotUri);
+  return { entries, damaged: error !== null };
 }
 
 /**
@@ -249,7 +287,8 @@ async function collectBarePayloadEntries(
  * did parse fine. That is safe because the result is only shown, never
  * used to decide what to delete. A snapshot that cannot be read throws
  * (see {@link readTrashCatalogSnapshot}), so a caller can show the
- * contents as unknown instead of as empty.
+ * contents as unknown instead of as empty. Of a damaged snapshot, the
+ * rows that parse are used, and the payload walk adds the rest.
  *
  * @param trashItemContainerUri - The trash item's own container URI
  * @param originalContainerUri - The trashed folder's original URI, from its tombstone
@@ -261,7 +300,7 @@ export async function readTrashFolderContents(
   originalContainerUri: string,
   fetch: FetchFn,
 ): Promise<TrashFolderContents> {
-  const snapshotEntries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+  const { entries: snapshotEntries } = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
   const catalogued = summarizeTrashFolder(snapshotEntries, originalContainerUri);
 
   // A file's own snapshot entry is keyed by its index.ttl, one level

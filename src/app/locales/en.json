@@ -489,6 +489,7 @@
         "notATrashEntry": "This is not an item of the Recycle bin, so it was left alone.",
         "aclNotRestored": "Restored, but sharing permissions could not be restored",
         "accessRulesNotRestored": "Restored, but the sharing settings of these items could not be restored: {{names}}. Check who has access to them.",
+        "catalogSnapshotDamaged": "Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"
       },

@@ -30,7 +30,7 @@ import {
   getTrashNestedAclSnapshotsContainerUri,
   isNestedAclSnapshotsSubcontainer,
 } from "@/infrastructure/solid/trashPaths";
-import { readTrashCatalogSnapshot, writeCatalogEntry } from "@/infrastructure/solid/catalogSnapshot";
+import { readTrashCatalogSnapshot, writeCatalogEntry, type TrashCatalogSnapshot } from "@/infrastructure/solid/catalogSnapshot";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { restoreAclFromSnapshot } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
@@ -45,7 +45,6 @@ import {
 } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type { RestoreConflict, RestoreConflictVersion, RestoreResolution } from "@/features/file-explorer/services/restoreTrashedFile";
-import type { CatalogEntry } from "@/types";
 import type { FetchFn } from "@/types/solid";
 
 /**
@@ -76,12 +75,21 @@ export interface RestoreTrashedFolderArgs {
  * was written back. `accessRulesNotRestored` is present when some were
  * not: it names, at the restored location, the folder and the items
  * inside it that are now under the access they inherit instead of their
- * own rule.
+ * own rule. `catalogSnapshotDamaged` is present when part of the saved
+ * catalog rows could not be read: the folder is back with the rows that
+ * could, and the files of the others are back without their titles and
+ * descriptions.
  *
  * @public
  */
 export type RestoreTrashedFolderResult =
-  | { ok: true; restoredContainerUri: string; aclRestored: boolean; accessRulesNotRestored?: string[] }
+  | {
+      ok: true;
+      restoredContainerUri: string;
+      aclRestored: boolean;
+      accessRulesNotRestored?: string[];
+      catalogSnapshotDamaged?: true;
+    }
   | { ok: false; reason: "occupied"; conflict: RestoreConflict }
   | { ok: false; reason: "missing-tombstone" | "failed"; detail?: string; occupantMovedToTrash?: boolean };
 
@@ -290,7 +298,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
   let targetContainerUri = tombstone.originalContainerUri;
   let occupantMovedToTrash = false;
-  let snapshotEntries: CatalogEntry[];
+  let snapshot: TrashCatalogSnapshot;
   let savedNestedRules: string[];
 
   try {
@@ -317,8 +325,10 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     // Also before the first write: what the entry keeps besides the
     // payload. The restore deletes the entry when it is done, so rows or
-    // rules it could not read would be lost; it stops instead.
-    snapshotEntries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+    // rules it could not read would be lost; it stops instead. A snapshot
+    // of which part is not valid Turtle will never read better, so its
+    // readable rows are restored and the result says that the rest are not.
+    snapshot = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
     savedNestedRules = await listSavedNestedRules(trashItemContainerUri, fetch);
 
     if (isOccupied && resolution === "replace") {
@@ -366,7 +376,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     }
     accessRulesNotRestored.push(...nestedNotRestored);
 
-    for (const entry of snapshotEntries) {
+    for (const entry of snapshot.entries) {
       const target = targetContainerUri === originalContainerUri
         ? entry
         : {
@@ -405,5 +415,6 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     restoredContainerUri: targetContainerUri,
     aclRestored: hadSavedRules && accessRulesNotRestored.length === 0,
     ...(accessRulesNotRestored.length > 0 && { accessRulesNotRestored }),
+    ...(snapshot.damaged && { catalogSnapshotDamaged: true as const }),
   };
 }
