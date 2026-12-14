@@ -1,36 +1,97 @@
 /**
  * @packageDocumentation
- * Reads a trashed folder's catalog snapshot, reconciles it against what's
+ * Reads a whole catalog, or a trashed folder's catalog snapshot, without
+ * losing a row to a failed read, reconciles a snapshot against what's
  * actually in the trash payload so an uncatalogued file or folder isn't
  * invisible, and writes one entry back into a target catalog. The shared
  * piece between snapshotting a folder's subtree at delete time and
  * replaying that snapshot back into the original catalog on restore.
  */
 
-import { FOLDER_CLASS_URI, appendFolderToCatalog, appendToCatalog, isFolderEntry, parseCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { FOLDER_CLASS_URI, appendFolderToCatalog, appendToCatalog, isFolderEntry, parseCatalogRecovering, resourceFileName } from "@/infrastructure/solid/catalog";
 import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubtree";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { getTrashFolderPayloadContainerUri, getTrashCatalogSnapshotUri } from "@/infrastructure/solid/trashPaths";
-import { INDEX_FILE, RDF_NAMESPACES } from "@/config";
+import { CONTENT_TYPES, INDEX_FILE, RDF_NAMESPACES } from "@/config";
 import type { CatalogEntry } from "@/types";
 import type { FetchFn } from "@/types/solid";
+
+/**
+ * Why {@link readWholeCatalog} could not read a catalog: the server did
+ * not answer with it (`unreadable`), or part of it is not valid Turtle
+ * (`damaged`).
+ *
+ * @public
+ */
+export type CatalogReadFailure = "unreadable" | "damaged";
+
+/**
+ * Thrown by {@link readWholeCatalog} when it cannot vouch for every row of
+ * a catalog.
+ *
+ * @public
+ */
+export class CatalogReadError extends Error {
+  readonly failure: CatalogReadFailure;
+  readonly documentUri: string;
+
+  constructor(failure: CatalogReadFailure, documentUri: string, message: string) {
+    super(message);
+    this.name = "CatalogReadError";
+    this.failure = failure;
+    this.documentUri = documentUri;
+  }
+}
+
+/**
+ * Reads every row of a catalog document, for a caller that removes or
+ * replaces rows based on what it read.
+ *
+ * @remarks
+ * Only a document that is not there (404 or 410) has no rows. Every other
+ * failed read throws, instead of counting as an empty catalog: a rejected
+ * request, any other answer, and a document of which any part is not
+ * valid Turtle. The views list such a document with the recovering
+ * parser, but rows after the damaged part may be missing from what was
+ * read. The request bypasses the HTTP cache, since a stored copy may lack
+ * rows written since.
+ *
+ * @throws {@link CatalogReadError} when not every row could be read.
+ *
+ * @public
+ */
+export async function readWholeCatalog(documentUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
+  let response: Response;
+  try {
+    response = await fetch(documentUri, { cache: "no-store", headers: { Accept: CONTENT_TYPES.TURTLE } });
+  } catch (cause) {
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${detail}`);
+  }
+  if (response.status === 404 || response.status === 410) return [];
+  if (!response.ok) {
+    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${response.status} ${response.statusText}`);
+  }
+  const { entries, error } = parseCatalogRecovering(await response.text(), documentUri);
+  if (error) throw new CatalogReadError("damaged", documentUri, error.message);
+  return entries;
+}
 
 /**
  * Fetches and parses a trashed folder's catalog snapshot: its own catalog
  * row and every descendant's, taken at soft-delete time.
  *
- * @returns The parsed entries, or `[]` if the snapshot can't be read. A
- * missing or unreadable snapshot degrades to "nothing to show" rather than
- * throwing, since the trash item itself is still valid without it.
+ * @returns The parsed entries, or `[]` when the entry has no snapshot
+ * (404 or 410).
+ * @throws {@link CatalogReadError} when the snapshot cannot be read or is
+ * damaged (see {@link readWholeCatalog}). A restore that replayed nothing
+ * would then delete the trash entry, and with it the only copy of the rows.
  *
  * @public
  */
 export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
-  const snapshotUri = getTrashCatalogSnapshotUri(trashItemContainerUri);
-  const response = await fetch(snapshotUri);
-  if (!response.ok) return [];
-  return parseCatalog(await response.text(), snapshotUri);
+  return readWholeCatalog(getTrashCatalogSnapshotUri(trashItemContainerUri), fetch);
 }
 
 /**
@@ -186,7 +247,9 @@ async function collectBarePayloadEntries(
  * The payload walk is best-effort: a listing failure anywhere in it
  * degrades to the snapshot-only result rather than hiding entries that
  * did parse fine. That is safe because the result is only shown, never
- * used to decide what to delete.
+ * used to decide what to delete. A snapshot that cannot be read throws
+ * (see {@link readTrashCatalogSnapshot}), so a caller can show the
+ * contents as unknown instead of as empty.
  *
  * @param trashItemContainerUri - The trash item's own container URI
  * @param originalContainerUri - The trashed folder's original URI, from its tombstone

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { softDeleteFolder } from '../softDeleteFolder-file/softDeleteFolder';
+import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
 import type { FetchFn } from '@/types/solid';
 
 const mockAppendToCatalog = vi.fn().mockResolvedValue(undefined);
@@ -336,12 +337,58 @@ describe('softDeleteFolder', () => {
     expect(mockAppendFolderToCatalog).toHaveBeenCalledWith(expect.objectContaining({ catalogUri: trashCatalogUri, title: 'Photos' }));
   });
 
-  it('still deletes when the main catalog cannot be read at all', async () => {
-    const fetchFn = makeFetch({ [`GET ${catalogUri}`]: errorResponse(500, 'Server Error') });
+  describe('when the main catalog cannot be read completely', () => {
+    const writesOf = (fetchFn: ReturnType<typeof makeFetch>) =>
+      fetchFn.mock.calls.filter(([, init]) => ['PUT', 'DELETE', 'PATCH'].includes((init as RequestInit | undefined)?.method ?? 'GET'));
+
+    it.each([
+      [500, 'Server Error'],
+      [503, 'Service Unavailable'],
+      [401, 'Unauthorized'],
+    ])('moves nothing and says the catalog could not be read when it answers %i', async (status, statusText) => {
+      const fetchFn = makeFetch({ [`GET ${catalogUri}`]: errorResponse(status, statusText) });
+
+      const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: CATALOG_NOT_READ_REASONS.unreadable });
+      expect(writesOf(fetchFn)).toEqual([]);
+      expect(mockSnapshotAcl).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it('moves nothing when the catalog request is rejected', async () => {
+      const base = makeFetch();
+      const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+        if (String(input) === catalogUri) throw new TypeError('Failed to fetch');
+        return base(input, init);
+      });
+
+      const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: CATALOG_NOT_READ_REASONS.unreadable });
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it('moves nothing and says the catalog is damaged when a line of it is not valid Turtle', async () => {
+      const damaged = `${catalogTurtle([rootEntry, fileEntry])}\n<https://pod.example/broken row> a <${DCAT}Dataset> .`;
+      const fetchFn = makeFetch({ [`GET ${catalogUri}`]: okResponse(damaged, 'text/turtle') });
+
+      const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: CATALOG_NOT_READ_REASONS.damaged });
+      expect(writesOf(fetchFn)).toEqual([]);
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+  });
+
+  it('moves the folder with an empty catalog snapshot when the Pod has no catalog', async () => {
+    const fetchFn = makeFetch({ [`GET ${catalogUri}`]: errorResponse(404, 'Not Found') });
     const result = await softDeleteFolder(softDeleteArgs({ fetch: fetchFn }));
 
     expect(result.ok).toBe(true);
+    expect(mockAppendFolderToCatalog).toHaveBeenCalledTimes(1);
     expect(mockAppendFolderToCatalog).toHaveBeenCalledWith(expect.objectContaining({ catalogUri: trashCatalogUri, title: 'photos' }));
+    expect(mockAppendToCatalog).not.toHaveBeenCalled();
   });
 
   it('rolls back the trash copy and does not touch the original when the subtree copy fails', async () => {

@@ -34,6 +34,7 @@ import {
 } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type { RestoreConflict, RestoreConflictVersion, RestoreResolution } from "@/features/file-explorer/services/restoreTrashedFile";
+import type { CatalogEntry } from "@/types";
 import type { FetchFn } from "@/types/solid";
 
 /**
@@ -197,6 +198,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
   let targetContainerUri = tombstone.originalContainerUri;
   let occupantMovedToTrash = false;
+  let snapshotEntries: CatalogEntry[];
 
   try {
     const isOccupied = await isContainerOccupied(tombstone.originalContainerUri, fetch);
@@ -219,6 +221,11 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     // Before the first write: the place the restore is about to write to.
     const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
     if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
+
+    // Also before the first write: the catalog rows the entry keeps. The
+    // restore deletes the entry when it is done, so rows it could not read
+    // would be lost; it stops instead.
+    snapshotEntries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
 
     if (isOccupied && resolution === "replace") {
       if (!ownerWebId) return refused("Not logged in");
@@ -251,8 +258,6 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
         aclRestored = false;
       }
     }
-
-    const snapshotEntries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
 
     for (const entry of snapshotEntries) {
       const target = targetContainerUri === originalContainerUri

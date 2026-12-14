@@ -8,7 +8,9 @@ Refuses a folder the Pod or the app needs, before anything is read or written: t
 
 Checks the agent has write+control on the folder and write on its parent, derived lexically so it works even for a folder with no catalog entry of its own.
 
-Collects the folder's own catalog entry (if any) plus every entry nested under it, via link:../../../../infrastructure/solid/catalogSubtree/[catalogSubtree]. That subtree list, not the physical pod tree, is what gets replayed into the trash snapshot; see Notes for why the physical copy is a separate step.
+Reads the whole catalog with `readWholeCatalog` (link:../../../../infrastructure/solid/catalogSnapshot/[catalogSnapshot]), past the HTTP cache, and collects the folder's own catalog entry (if any) plus every entry nested under it, via link:../../../../infrastructure/solid/catalogSubtree/[catalogSubtree]. That subtree list, not the physical pod tree, is what gets replayed into the trash snapshot; see Notes for why the physical copy is a separate step.
+
+If the catalog cannot be read completely, nothing is moved and nothing is written: the request fails, the server answers with an error other than 404 or 410, or a line of the catalog is not valid Turtle. The snapshot would otherwise lack the rows of the folder's files, the delete would still remove those rows from the catalog, and the restored files would come back without their titles and descriptions. The result is `{ ok: false, reason }` with an entry of `CATALOG_NOT_READ_REASONS` (link:../catalogReadFailure/[catalogReadFailure]), which the UI shows in the user's language. A Pod without a catalog (404 or 410) has no rows to lose, so the folder is moved with an empty snapshot.
 
 Then, after a best-effort ACL snapshot (a failure just records `hasAclSnapshot: false`): mirrors the subtree into `trash/<id>/payload/` via `copyContainerTree`, replays every collected entry into `trash/<id>/catalog-snapshot.ttl`, and writes a `tombstone.ttl` with `kind: "folder"` and an empty `originalBinaryName` (a folder's payload is a tree, not one named file).
 
@@ -44,4 +46,5 @@ link:../[file-explorer/services]
 * link:../../../../infrastructure/wac/wacAllow/[wacAllow]
 * link:../deleteResource/[deleteResource]
 * link:../deleteProtection/[deleteProtection]
+* link:../catalogReadFailure/[catalogReadFailure]
 * link:../../../../types/[types]

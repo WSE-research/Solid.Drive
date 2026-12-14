@@ -5,17 +5,18 @@
  * and a snapshot of its catalog entries are copied to trash before the
  * original is removed.
  *
- * If preparation fails, the partial trash copy is rolled back and the
+ * If the catalog cannot be read completely, nothing is moved. If
+ * preparation fails, the partial trash copy is rolled back and the
  * original folder remains untouched.
  *
  * A folder the Pod or the app needs (see `deleteProtection`) is refused
  * before anything is read or written.
  */
 
-import { FOLDER_CLASS_URI, appendFolderToCatalog, parseCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { FOLDER_CLASS_URI, appendFolderToCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubtree";
 import { copyContainerTree, ensureContainer } from "@/infrastructure/solid/resourceCopy";
-import { writeCatalogEntry } from "@/infrastructure/solid/catalogSnapshot";
+import { readWholeCatalog, writeCatalogEntry } from "@/infrastructure/solid/catalogSnapshot";
 import {
   getAclSnapshotUri,
   getTombstoneUri,
@@ -32,6 +33,8 @@ import { TRASH_RETENTION_DAYS } from "@/config";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
 import { DELETE_PROTECTION_REASONS, findDeleteProtection } from "@/features/file-explorer/services/deleteProtection";
+import { catalogNotReadReason } from "@/features/file-explorer/services/catalogReadFailure";
+import type { CatalogEntry } from "@/types";
 import type { FetchFn } from "@/types/solid";
 
 /**
@@ -117,9 +120,17 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
     return { ok: false, reason: "Missing permission to delete this folder" };
   }
 
-  const catalogResponse = await fetch(catalogUri).catch(() => null);
-  const catalogText = catalogResponse?.ok ? await catalogResponse.text() : "";
-  const subtreeEntries = collectSubtreeCatalogEntries(parseCatalog(catalogText, catalogUri), containerUri);
+  // The folder's rows are kept in the trash entry and then removed from the
+  // catalog with the folder. A catalog read that failed, or that left rows
+  // out, would lose them for good, so nothing is moved then. Only a Pod
+  // without a catalog (404 or 410) has no rows to keep.
+  let catalogEntries: CatalogEntry[];
+  try {
+    catalogEntries = await readWholeCatalog(catalogUri, fetch);
+  } catch (error) {
+    return { ok: false, reason: catalogNotReadReason(error) };
+  }
+  const subtreeEntries = collectSubtreeCatalogEntries(catalogEntries, containerUri);
   const rootEntry = subtreeEntries.find((entry) => entry.uri === containerUri);
 
   const title = rootEntry?.title || args.title || resourceFileName(containerUri.replace(/\/$/, ""));

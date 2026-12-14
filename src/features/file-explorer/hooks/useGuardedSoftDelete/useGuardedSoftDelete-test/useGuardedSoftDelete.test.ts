@@ -3,6 +3,7 @@ import { renderHook } from '@testing-library/react';
 import { useGuardedSoftDelete } from '../useGuardedSoftDelete-file/useGuardedSoftDelete';
 import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/deleteProtection';
 import { HOLDS_MORE_THAN_ONE_FILE } from '@/features/file-explorer/services/resourceBoundaries';
+import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => `translated:${key}`],
@@ -126,6 +127,21 @@ describe('useGuardedSoftDelete', () => {
     expect(mockShowError).toHaveBeenCalledTimes(1);
     expect(mockShowError).toHaveBeenCalledWith('translated:fileExplorer.deleteHoldsMoreThanOneFile');
   });
+
+  it.each(Object.entries(CATALOG_NOT_READ_REASONS))(
+    'explains in the user\'s language that a folder was not moved because the catalog is %s',
+    async (failure, reason) => {
+      const onSuccess = vi.fn();
+      const run = vi.fn().mockResolvedValue({ ok: false, reason });
+      const { result } = renderHook(() => useGuardedSoftDelete());
+
+      await result.current.runGuardedDelete({ resourceUri, confirmMessage: 'Delete it?', failedMessage: 'Delete failed', onSuccess, run });
+
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+      expect(mockShowError).toHaveBeenCalledWith(`translated:fileExplorer.deleteCatalogNotRead.${failure}`);
+      expect(onSuccess).not.toHaveBeenCalled();
+    },
+  );
 
   it('reports a thrown Error the same way as an { ok: false } result', async () => {
     const run = vi.fn().mockRejectedValue(new Error('network down'));

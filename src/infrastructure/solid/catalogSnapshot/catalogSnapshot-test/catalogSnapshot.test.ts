@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readTrashCatalogSnapshot, readTrashFolderContents, summarizeTrashFolder, writeCatalogEntry } from '../catalogSnapshot-file/catalogSnapshot';
+import { CatalogReadError, readTrashCatalogSnapshot, readTrashFolderContents, readWholeCatalog, summarizeTrashFolder, writeCatalogEntry } from '../catalogSnapshot-file/catalogSnapshot';
 import { FOLDER_CLASS_URI, parseCatalog } from '@/infrastructure/solid/catalog';
 import type { CatalogEntry } from '@/types';
 import type { FetchFn } from '@/types/solid';
@@ -37,14 +37,71 @@ describe('readTrashCatalogSnapshot', () => {
 
     const entries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
 
-    expect(fetch).toHaveBeenCalledWith(snapshotUri);
+    expect(fetch).toHaveBeenCalledWith(snapshotUri, { cache: 'no-store', headers: { Accept: 'text/turtle' } });
     expect(entries).toHaveLength(1);
     expect(entries[0].title).toBe('beach.jpg');
   });
 
-  it('returns an empty list when the snapshot can\'t be fetched', async () => {
-    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+  it.each([404, 410])('returns an empty list when the entry has no snapshot (%i)', async (status) => {
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status });
     expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual([]);
+  });
+
+  it.each([
+    [401, 'Unauthorized'],
+    [403, 'Forbidden'],
+    [500, 'Internal Server Error'],
+    [503, 'Service Unavailable'],
+  ])('throws instead of returning no rows when the snapshot answers %i', async (status, statusText) => {
+    const fetch = vi.fn<FetchFn>(async () => new Response(null, { status, statusText }));
+
+    const read = readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+
+    await expect(read).rejects.toThrow(`Could not read ${snapshotUri}: ${status} ${statusText}`);
+    await expect(read).rejects.toMatchObject({ failure: 'unreadable', documentUri: snapshotUri });
+  });
+
+  it('throws when the snapshot has a line that is not valid Turtle, even after rows that parse', async () => {
+    const turtle = [
+      `<${snapshotUri}> <http://www.w3.org/ns/dcat#dataset> <https://pod.example/photos/> .`,
+      '<https://pod.example/photos/> <http://purl.org/dc/terms/title> "Photos" .',
+      '<https://pod.example/broken row> a <http://www.w3.org/ns/dcat#Dataset> .',
+    ].join('\n');
+    const fetch = vi.fn<FetchFn>(async () => new Response(turtle, { status: 200 }));
+
+    await expect(readTrashCatalogSnapshot(trashItemContainerUri, fetch)).rejects.toBeInstanceOf(CatalogReadError);
+    await expect(readTrashCatalogSnapshot(trashItemContainerUri, fetch)).rejects.toMatchObject({ failure: 'damaged' });
+  });
+});
+
+describe('readWholeCatalog', () => {
+  const catalogUri = 'https://pod.example/catalog.ttl';
+
+  it('bypasses the HTTP cache and asks for Turtle, since a stored copy may lack rows written since', async () => {
+    const fetch = vi.fn<FetchFn>(async () => new Response('', { status: 200 }));
+
+    expect(await readWholeCatalog(catalogUri, fetch)).toEqual([]);
+    expect(fetch).toHaveBeenCalledWith(catalogUri, { cache: 'no-store', headers: { Accept: 'text/turtle' } });
+  });
+
+  it('counts a rejected request as unreadable', async () => {
+    const fetch = vi.fn<FetchFn>(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    await expect(readWholeCatalog(catalogUri, fetch)).rejects.toMatchObject({
+      name: 'CatalogReadError',
+      failure: 'unreadable',
+      message: `Could not read ${catalogUri}: Failed to fetch`,
+    });
+  });
+
+  it('names a rejection that is not an Error', async () => {
+    const fetch = vi.fn<FetchFn>(async () => {
+      throw 'offline';
+    });
+
+    await expect(readWholeCatalog(catalogUri, fetch)).rejects.toThrow(`Could not read ${catalogUri}: offline`);
   });
 });
 
@@ -196,6 +253,15 @@ describe('readTrashFolderContents', () => {
 
     expect(result.entries).toEqual([expect.objectContaining({ uri: `${catalogued}index.ttl` })]);
     expect(result).toMatchObject({ fileCount: 1, folderCount: 0 });
+  });
+
+  it('throws when the snapshot cannot be read, so the Recycle bin shows the contents as unknown rather than empty', async () => {
+    const fetch = makeRouter({
+      [snapshotUri]: () => new Response('', { status: 503, statusText: 'Service Unavailable' }),
+      [payloadRootUri]: () => new Response(turtleWithChildren(payloadRootUri, [`${payloadRootUri}beach.jpg/`])),
+    });
+
+    await expect(readTrashFolderContents(trashItemContainerUri, originalRootUri, fetch)).rejects.toBeInstanceOf(CatalogReadError);
   });
 });
 

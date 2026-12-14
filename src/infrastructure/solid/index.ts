@@ -36,7 +36,7 @@ export type { Tombstone } from "./tombstone";
 export { listContainerChildren } from "./containerListing";
 export { copyResource, ensureContainer, copyContainerTree } from "./resourceCopy";
 export { collectSubtreeCatalogEntries } from "./catalogSubtree";
-export { readTrashCatalogSnapshot, summarizeTrashFolder, readTrashFolderContents, writeCatalogEntry } from "./catalogSnapshot";
-export type { TrashFolderContents } from "./catalogSnapshot";
+export { CatalogReadError, readWholeCatalog, readTrashCatalogSnapshot, summarizeTrashFolder, readTrashFolderContents, writeCatalogEntry } from "./catalogSnapshot";
+export type { CatalogReadFailure, TrashFolderContents } from "./catalogSnapshot";
 // Re-export storage config for convenience
 export { APP_CONTAINER_PATH, SHARED_CATALOG_PREFIX } from "@/config";

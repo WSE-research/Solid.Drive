@@ -1,0 +1,13 @@
+= catalogReadFailure
+
+The failure reasons that the Recycle bin services return when they stopped because the catalog could not be read completely, and the lookup that lets the UI show them in the user's language.
+
+A folder goes to the Recycle bin together with the catalog rows of everything inside it (titles, descriptions, sizes), saved in the entry's `catalog-snapshot.ttl`. If that copy were taken from a catalog that could not be read, or from the part of a catalog that parses, the rows would be missing from the snapshot, then removed from the catalog, and the restored files would come back without them. So link:../softDeleteFolder/[softDeleteFolder] reads the catalog with `readWholeCatalog` from link:../../../../infrastructure/solid/catalogSnapshot/[catalogSnapshot] and moves nothing when that fails. A Pod without a catalog (404 or 410) is not a failure: the folder is moved with an empty snapshot.
+
+== Functions
+
+`CATALOG_NOT_READ_REASONS`:: The failure reason per kind of failure: `unreadable` when the request failed or the server answered with an error, `damaged` when part of the catalog is not valid Turtle.
+`catalogNotReadReason(error)`:: The reason for an error thrown by `readWholeCatalog`. Any other error counts as `unreadable`.
+`catalogReadFailureOfReason(reason)`:: Maps a reason back to its kind, or `null` for any other reason, so that link:../../hooks/useGuardedSoftDelete/[useGuardedSoftDelete] can show the translated text (`fileExplorer.deleteCatalogNotRead.*` in the locale files).
+
+The reasons live in a module of their own, not in `softDeleteFolder`, because the UI tests mock that service and its module would then lack these exports.
