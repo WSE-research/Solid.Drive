@@ -601,20 +601,67 @@ describe('restoreTrashedFile', () => {
     expect(mockDeleteResource).toHaveBeenCalledWith(expect.objectContaining({ containerUri: originalContainerUri }));
   });
 
-  it('leaves a container that existed before in place when it rolls back', async () => {
+  it('leaves a container that existed before in place, without the access rule it wrote onto it, when it rolls back', async () => {
     mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
-    // An empty container that the server left behind: free to restore into, but not this restore's to delete.
+    const aclUri = `${originalContainerUri}.acl`;
+    // An empty container that the server left behind, without a rule of its own: free to restore into, but not this restore's to delete.
     const fetchFn = servingWrites(makeFetch({
-      [`HEAD ${originalContainerUri}`]: okResponse(''),
+      [`HEAD ${originalContainerUri}`]: new Response('', { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } }),
       [`GET ${originalContainerUri}`]: okResponse('', 'text/turtle'),
       [`PUT ${originalContainerUri}`]: errorResponse(409, 'Conflict'),
     }));
     const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
 
     expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
-    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}photo.jpg`, `${originalContainerUri}index.ttl`]);
+    expect(deletesOf(fetchFn)).toEqual([`${originalContainerUri}photo.jpg`, `${originalContainerUri}index.ttl`, aclUri]);
     expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  describe('into a container that existed before with an access rule of its own', () => {
+    const aclUri = `${originalContainerUri}.acl`;
+    const ownRule = '<#owner> a <http://www.w3.org/ns/auth/acl#Authorization> .';
+    const existingWithRule = (overrides: Record<string, Response> = {}) => servingWrites(makeFetch({
+      [`HEAD ${originalContainerUri}`]: new Response('', { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } }),
+      [`GET ${originalContainerUri}`]: okResponse('', 'text/turtle'),
+      [`PUT ${originalContainerUri}`]: errorResponse(409, 'Conflict'),
+      [`GET ${aclUri}`]: okResponse(ownRule, 'text/turtle'),
+      ...overrides,
+    }));
+    const aclWrites = (fetchFn: ReturnType<typeof makeFetch>) =>
+      fetchFn.mock.calls.filter(([url, init]) => String(url) === aclUri && init?.method && init.method !== 'GET' && init.method !== 'HEAD');
+
+    it('puts that rule back, instead of deleting the one it wrote, when it rolls back', async () => {
+      mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+      const fetchFn = existingWithRule();
+
+      const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+      expect(aclWrites(fetchFn).map(([, init]) => [init?.method, init?.body])).toEqual([['PUT', ownRule]]);
+    });
+
+    it('still reports the failure when putting that rule back fails', async () => {
+      mockAppendToCatalog.mockRejectedValueOnce(new Error('catalog offline'));
+      const fetchFn = existingWithRule({ [`PUT ${aclUri}`]: errorResponse(503, 'Service Unavailable') });
+
+      const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: 'failed', detail: 'catalog offline' });
+      expect(aclWrites(fetchFn)).toHaveLength(1);
+    });
+
+    it('fails before writing the saved rule while that rule cannot be read, and touches no rule in the rollback', async () => {
+      const fetchFn = existingWithRule({ [`GET ${aclUri}`]: errorResponse(503, 'Service Unavailable') });
+
+      const result = await restoreTrashedFile(restoreArgs({ fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: 'failed', detail: expect.stringContaining('503') });
+      expect(mockRestoreAclFromSnapshot).not.toHaveBeenCalled();
+      expect(mockWriteOwnerOnlyAcl).not.toHaveBeenCalled();
+      expect(aclWrites(fetchFn)).toEqual([]);
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps the access rule it wrote while the container it created cannot be removed', async () => {

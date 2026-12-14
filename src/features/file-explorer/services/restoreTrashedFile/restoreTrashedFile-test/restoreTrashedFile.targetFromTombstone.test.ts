@@ -235,6 +235,64 @@ describe('restoreTrashedFile into a location that already holds something', () =
     expect(pod.body(`${root}docs/note.txt/note.txt`)).toBe(PAYLOAD);
   });
 
+  it('puts back the access rule of an empty container that existed before, when it fails after writing the saved rule over it', async () => {
+    const container = `${root}docs/note.txt/`;
+    const bob = 'https://bob.example/profile/card#me';
+    const pod = await seed({ originalContainerUri: container, hasAclSnapshot: true });
+    pod.mkdir(container); // left behind empty, with a rule of its own that admits Bob
+    await writeAcl(`${container}.acl`, container, owner, [bob], pod.fetch);
+    const ownRule = pod.body(`${container}.acl`);
+    await writeAcl(getAclSnapshotUri(trashItem), container, owner, [mallory], pod.fetch);
+    failCatalogWrites(pod);
+    const writesBefore = pod.writes().length;
+
+    const result = await restore(pod);
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed' });
+    // The saved rule was written over the container's own, and the rollback put that one back.
+    expect(pod.writes().slice(writesBefore).filter((write) => write.endsWith(` ${container}.acl`))).toEqual([
+      `PUT ${container}.acl`, `PUT ${container}.acl`,
+    ]);
+    expect(pod.body(`${container}.acl`)).toBe(ownRule);
+    expect(pod.accessModes(bob, container)).toEqual(['Read']);
+    expect(pod.accessModes(mallory, container)).toEqual([]);
+  });
+
+  it('removes the saved rule it wrote onto an empty container that existed before without a rule of its own, when it fails', async () => {
+    const container = `${root}docs/note.txt/`;
+    const pod = await seed({ originalContainerUri: container, hasAclSnapshot: true });
+    pod.mkdir(container);
+    await writeAcl(getAclSnapshotUri(trashItem), container, owner, [mallory], pod.fetch);
+    failCatalogWrites(pod);
+
+    const result = await restore(pod);
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed' });
+    expect(pod.has(`${container}.acl`)).toBe(false);
+    expect(pod.has(container)).toBe(true);
+  });
+
+  it('writes no saved rule over the rule of an empty container that existed before while that rule cannot be read', async () => {
+    const container = `${root}docs/note.txt/`;
+    const bob = 'https://bob.example/profile/card#me';
+    const pod = await seed({ originalContainerUri: container, hasAclSnapshot: true });
+    pod.mkdir(container);
+    await writeAcl(`${container}.acl`, container, owner, [bob], pod.fetch);
+    const ownRule = pod.body(`${container}.acl`);
+    await writeAcl(getAclSnapshotUri(trashItem), container, owner, [mallory], pod.fetch);
+    pod.intercept = (request) =>
+      request.method === 'GET' && request.url === `${container}.acl` ? new Response(null, { status: 503 }) : undefined;
+    const writesBefore = pod.writes().length;
+
+    const result = await restore(pod);
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed', detail: expect.stringContaining('503') });
+    expect(pod.writes().slice(writesBefore).filter((write) => write.endsWith(` ${container}.acl`))).toEqual([]);
+    expect(pod.body(`${container}.acl`)).toBe(ownRule);
+    expect(pod.descendants(container)).toEqual([`${container}.acl`]);
+    expect(pod.body(`${trashItem}payload`)).toBe(PAYLOAD);
+  });
+
   it('removes the container it created, and the access rule it wrote, when it fails', async () => {
     const pod = await seed({ originalContainerUri: `${root}docs/note.txt/`, hasAclSnapshot: true });
     await writeAcl(getAclSnapshotUri(trashItem), `${root}docs/note.txt/`, owner, [mallory], pod.fetch);

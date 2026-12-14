@@ -35,7 +35,7 @@ import { ResourceExistsError, deleteIfUnchanged, type ResourceVersion } from "@/
 import { copyResource, createContainerIfAbsent, versionOfOwnCopy } from "@/infrastructure/solid/resourceCopy";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
-import { discoverAclUri } from "@/infrastructure/wac/aclManager";
+import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
 import { restoreAclOrKeepPrivate } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
@@ -133,6 +133,8 @@ interface RestoreWrites {
   resources: Array<{ uri: string; sourceUri: string }>;
   /** The container whose access rule this restore wrote, or null. */
   aclOfContainerUri: string | null;
+  /** The rule the container had before this restore wrote its own, to put back; null when it had none or this restore created it. */
+  priorRule: string | null;
 }
 
 /**
@@ -146,7 +148,9 @@ interface RestoreWrites {
  * `index.ttl`. A container the restore created is deleted only if it is
  * empty then (`deleteResource` with nothing copied: anything in it stops
  * the delete), and it keeps the access rule the restore wrote while it
- * stays. Best-effort: a failed step is skipped.
+ * stays. A container that existed before gets its own rule back, or loses
+ * the restore's rule if it had none, so that it is not left under the
+ * rule of its parent. Best-effort: a failed step is skipped.
  *
  * @internal
  */
@@ -163,7 +167,9 @@ async function rollbackRestoredCopy(writes: RestoreWrites, fetch: FetchFn): Prom
     );
     if (!removed) return;
   }
-  if (aclUri) await fetch(aclUri, { method: "DELETE" }).catch(() => undefined);
+  if (!aclUri) return;
+  if (writes.priorRule !== null) await writeAclDocument(aclUri, writes.priorRule, fetch).catch(() => undefined);
+  else await fetch(aclUri, { method: "DELETE" }).catch(() => undefined);
 }
 
 /** For a delete that must remove a container only while it is empty. */
@@ -409,7 +415,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
   const targetIndexUri = `${targetContainerUri}${INDEX_FILE}`;
   const targetBinaryUri = `${targetContainerUri}${tombstone.originalBinaryName}`;
-  const writes: RestoreWrites = { createdContainerUri: null, resources: [], aclOfContainerUri: null };
+  const writes: RestoreWrites = { createdContainerUri: null, resources: [], aclOfContainerUri: null, priorRule: null };
   // Creates a copy only where nothing is, so it never writes over what
   // another client wrote since the check. Recorded before the write, since
   // a write that failed half-way may still have created the resource; not
@@ -434,7 +440,13 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
       // The saved rule, or, when it cannot be written as saved, a rule
       // that admits only the owner: the file had a rule of its own, and
       // its folder's rule may admit more people. A failure rolls the
-      // restore back, so that the trash entry keeps the saved rule.
+      // restore back, so that the trash entry keeps the saved rule. A
+      // container that existed before may have a rule of its own, which
+      // this replaces: it is kept, so that a rollback can put it back.
+      if (!writes.createdContainerUri) {
+        writes.priorRule = await readAclDocument(await discoverAclUri(targetContainerUri, fetch), fetch);
+      }
+      writes.aclOfContainerUri = targetContainerUri;
       aclRestored = await restoreAclOrKeepPrivate({
         snapshotUri: getAclSnapshotUri(trashItemContainerUri),
         originalResourceUri: tombstone.originalContainerUri,
@@ -442,7 +454,6 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
         ownerWebId,
         fetch,
       });
-      writes.aclOfContainerUri = targetContainerUri;
     }
 
     await appendToCatalog({
