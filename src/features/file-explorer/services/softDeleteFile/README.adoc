@@ -20,7 +20,7 @@ A row is appended to the trash catalog. Then the original binary is deleted only
 
 == Conditional delete
 
-The copy's `GET` (sent with `cache: "no-store"`, so the tag is the server's current one) yields the binary's entity tag, and the binary's `DELETE` carries `If-Match: <that tag>`. If another client wrote the file between the copy and the delete, the server answers `412`: the original stays, the trash copy and its trash catalog row are removed, and the caller gets `FILE_CHANGED_DURING_DELETE` as the failure reason, which the existing delete-failure toast shows. A `412` is followed by a `HEAD`, because some servers answer `412` rather than `404` when the resource is gone: if another client deleted the original, the trash copy is the only copy left and is kept.
+The copy's `GET` (sent with `cache: "no-store"`, so the tag is the server's current one) yields the binary's entity tag, and the binary's `DELETE` carries `If-Match: <that tag>`. The conditional delete is `deleteIfUnchanged` of link:../../../../infrastructure/solid/preconditions/[preconditions], which the folder move and the restores use as well. If another client wrote the file between the copy and the delete, the server answers `412`: the original stays, the trash copy and its trash catalog row are removed, and the caller gets `FILE_CHANGED_DURING_DELETE` as the failure reason, which the existing delete-failure toast shows. A `412` is followed by a `HEAD`, because some servers answer `412` rather than `404` when the resource is gone: if another client deleted the original, the trash copy is the only copy left and is kept.
 
 RFC 9110 compares `If-Match` strongly, so a weak (`W/"…"`) or missing tag cannot guard the delete. For such servers the binary is re-checked with `HEAD` right before the `DELETE` (tag by weak comparison, `Last-Modified`, and `Content-Length` against the copy's `GET` header, so content coding does not matter), and the `DELETE` carries `If-Unmodified-Since`. A `404` on that `HEAD` means the original is already gone, which is treated like a successful delete. Residual window of this fallback: a write that lands between the re-check and the `DELETE`, within the same second as the copied `Last-Modified` (or on a server without `Last-Modified`), and keeps the same length and weak tag, is still lost.
 
@@ -60,6 +60,7 @@ link:../[file-explorer/services]
 .Uses
 * link:../../../../infrastructure/solid/catalog/[catalog]
 * link:../../../../infrastructure/solid/containerListing/[containerListing]
+* link:../../../../infrastructure/solid/preconditions/[preconditions]
 * link:../../../../infrastructure/solid/resourceCopy/[resourceCopy]
 * link:../../../../infrastructure/solid/trashPaths/[trashPaths]
 * link:../../../../infrastructure/solid/tombstone/[tombstone]

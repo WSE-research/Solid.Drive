@@ -2,7 +2,7 @@
 
 GET-then-PUT copy of a single Solid resource (`copyResource`), tolerant container creation (`ensureContainer`), and a recursive whole-tree copy (`copyContainerTree`). One implementation for both binaries and Turtle documents.
 
-`copyResource` takes the target's content type from the source response's `Content-Type` header, falling back to a caller-supplied default, then `application/octet-stream`.
+`copyResource` takes the target's content type from the source response's `Content-Type` header, falling back to a caller-supplied default, then `application/octet-stream`. It returns the validators of the source representation it copied (`versionOf` of link:../preconditions/[preconditions]), so that a caller can delete the source later only if it is still that version.
 
 `ensureContainer` PUTs an empty Turtle body and treats 409 (already exists) as success, matching how Community Solid Server creates containers.
 
@@ -21,4 +21,5 @@ link:../[infrastructure/solid]
 
 .Uses
 * link:../../../config/[config]
+* link:../preconditions/[preconditions]
 * link:../../../types/[types]

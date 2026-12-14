@@ -9,26 +9,17 @@
 import type { FetchFn } from "@/types";
 import { CONTENT_TYPES } from "@/config";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
+import { versionOf, type ResourceVersion } from "@/infrastructure/solid/preconditions";
 
 /**
  * Validators of the source representation that {@link copyResource}
  * copied, so a caller can later check that the source is still that
- * exact version (for example with `If-Match`) before acting on it.
+ * exact version (for example with `If-Match`, see `deleteIfUnchanged` in
+ * `preconditions`) before acting on it.
  *
  * @public
  */
-export interface CopiedRepresentation {
-  /** The source's `ETag` header as sent, possibly weak (`W/"…"`), or null when absent. */
-  etag: string | null;
-  /** The source's `Last-Modified` header, or null when absent. */
-  lastModified: string | null;
-  /**
-   * The source's `Content-Length` header as sent, or null when absent. It
-   * is the length on the wire, so compare it with another response's
-   * header, never with the decoded body size.
-   */
-  contentLength: string | null;
-}
+export type CopiedRepresentation = ResourceVersion;
 
 /**
  * Copies a resource from `sourceUri` to `targetUri` via GET then PUT.
@@ -63,11 +54,7 @@ export async function copyResource(
   if (!putResponse.ok) {
     throw new Error(`Failed to write ${targetUri}: ${putResponse.status} ${putResponse.statusText}`);
   }
-  return {
-    etag: getResponse.headers.get("ETag"),
-    lastModified: getResponse.headers.get("Last-Modified"),
-    contentLength: getResponse.headers.get("Content-Length"),
-  };
+  return versionOf(getResponse);
 }
 
 /**

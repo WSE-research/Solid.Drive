@@ -16,7 +16,8 @@
  * original remains untouched.
  *
  * The original binary is only deleted if it is still the version that was
- * copied. With a strong entity tag, the `DELETE` carries `If-Match`, so the
+ * copied (`deleteIfUnchanged` of `preconditions`, which the folder delete
+ * and the restores share). With a strong entity tag, the `DELETE` carries `If-Match`, so the
  * server refuses it (412) when another client wrote the file in between.
  * A 412 is followed by a `HEAD`: if the binary is gone (another client
  * deleted it), the trash copy is the only copy left and is kept.
@@ -58,6 +59,7 @@ import { appendToCatalog, parseCatalogRecovering, removeFromCatalog, resourceFil
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
 import type { CopiedRepresentation } from "@/infrastructure/solid/resourceCopy";
+import { deleteIfUnchanged } from "@/infrastructure/solid/preconditions";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashContainerUri, getTrashItemContainerUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { computeExpiry, readTombstone, writeTombstone } from "@/infrastructure/solid/tombstone";
 import type { Tombstone } from "@/infrastructure/solid/tombstone";
@@ -188,104 +190,8 @@ function rollbackTrashCopy(trashItemContainerUri: string, fetch: FetchFn): Promi
   return deleteResourceQuietly({ containerUri: trashItemContainerUri, fetch });
 }
 
-/** Opaque part of an entity tag, for weak comparison (RFC 9110, 8.8.3.2). */
-function opaqueTag(etag: string): string {
-  return etag.startsWith("W/") ? etag.slice(2) : etag;
-}
-
-/** A weak or missing tag cannot be used with `If-Match` (strong comparison). */
-function isStrongEtag(etag: string | null): etag is string {
-  return !!etag && !etag.startsWith("W/");
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown error";
-}
-
-/** The binary right now, compared with the copied version. */
-type BinaryState = "unchanged" | "changed" | "gone";
-
-/**
- * Reads the binary's current validators with `HEAD` and compares them
- * with the copied version: tag by weak comparison, `Last-Modified`, and
- * `Content-Length` (both as sent on the wire, so content coding does not
- * matter).
- *
- * @throws Error when the `HEAD` fails with anything but 404 or 410.
- * @internal
- */
-async function binaryStateSinceCopy(binaryUri: string, copied: CopiedRepresentation, fetch: FetchFn): Promise<BinaryState> {
-  const response = await fetch(binaryUri, { method: "HEAD", cache: "no-store" });
-  if (response.status === 404 || response.status === 410) return "gone";
-  if (!response.ok) throw new Error(`${binaryUri}: ${response.status} ${response.statusText}`);
-  const etag = response.headers.get("ETag");
-  if (copied.etag && etag && opaqueTag(copied.etag) !== opaqueTag(etag)) return "changed";
-  const lastModified = response.headers.get("Last-Modified");
-  if (copied.lastModified && lastModified && copied.lastModified !== lastModified) return "changed";
-  const contentLength = response.headers.get("Content-Length");
-  if (copied.contentLength !== null && contentLength !== null && copied.contentLength !== contentLength) return "changed";
-  return "unchanged";
-}
-
-/**
- * Outcome of the conditional delete of the binary:
- * - `deleted`: the binary is gone, deleted here or already by someone else.
- * - `changed`: someone else wrote it since the copy; it was kept.
- * - `kept`: it was not deleted for another reason (a refusal, a failed
- *   re-check), so it is certainly still in place.
- * - `uncertain`: the `DELETE` failed in a way that leaves its effect
- *   unknown (5xx, network error).
- */
-type BinaryDeleteOutcome =
-  | { kind: "deleted" }
-  | { kind: "changed" }
-  | { kind: "kept"; reason: string }
-  | { kind: "uncertain"; reason: string };
-
-/**
- * Deletes the original binary only if it is still the copied version.
- * See the file docs for the strong-tag path and the weak-tag fallback.
- * Never throws.
- *
- * @internal
- */
-async function deleteBinaryIfUnchanged(binaryUri: string, copied: CopiedRepresentation, fetch: FetchFn): Promise<BinaryDeleteOutcome> {
-  const headers: Record<string, string> = {};
-  if (isStrongEtag(copied.etag)) {
-    headers["If-Match"] = copied.etag;
-  } else {
-    let state: BinaryState;
-    try {
-      state = await binaryStateSinceCopy(binaryUri, copied, fetch);
-    } catch (error) {
-      return { kind: "kept", reason: errorMessage(error) };
-    }
-    if (state === "gone") return { kind: "deleted" };
-    if (state === "changed") return { kind: "changed" };
-    if (copied.lastModified) headers["If-Unmodified-Since"] = copied.lastModified;
-  }
-
-  let response: Response;
-  try {
-    response = await fetch(binaryUri, { method: "DELETE", headers });
-  } catch (error) {
-    return { kind: "uncertain", reason: errorMessage(error) };
-  }
-  if (response.status === 412) {
-    // Some servers answer 412 rather than 404 when the resource is gone.
-    try {
-      const state = await binaryStateSinceCopy(binaryUri, copied, fetch);
-      return state === "gone" ? { kind: "deleted" } : { kind: "changed" };
-    } catch (error) {
-      return { kind: "uncertain", reason: errorMessage(error) };
-    }
-  }
-  if (response.ok || response.status === 404 || response.status === 410) {
-    await fetch(`${binaryUri}.acl`, { method: "DELETE" }).catch(() => {});
-    return { kind: "deleted" };
-  }
-  const reason = `${binaryUri}: ${response.status} ${response.statusText}`;
-  return response.status < 500 ? { kind: "kept", reason } : { kind: "uncertain", reason };
 }
 
 /**
@@ -621,7 +527,8 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
 
   // The pivot: delete the binary first, and only if nobody wrote it since
   // the copy. The rest of the container (index.ttl) goes afterwards.
-  const binaryDelete = await deleteBinaryIfUnchanged(sourceBinaryUri, copied, fetch);
+  const binaryDelete = await deleteIfUnchanged(sourceBinaryUri, copied, fetch);
+  if (binaryDelete.kind === "deleted") await dropAccessRule(sourceBinaryUri, fetch);
   if (binaryDelete.kind === "changed") {
     await undoTrashEntry(trashCatalogUri, trashIndexUri, trashItemContainerUri, fetch);
     return { ok: false, reason: FILE_CHANGED_DURING_DELETE };
