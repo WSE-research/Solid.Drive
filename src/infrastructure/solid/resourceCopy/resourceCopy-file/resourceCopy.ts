@@ -94,20 +94,40 @@ export async function ensureContainer(containerUri: string, fetch: FetchFn): Pro
  * Turtle). The callers delete the source after a successful copy, so a
  * listing that failed must never count as an empty folder.
  *
- * @returns The path of every copied resource relative to `sourceRootUri`,
- * a container's with a trailing `/`, each container before its children.
- * The root itself is not included.
+ * @returns What was copied, see {@link CopiedTree}.
  * @throws Error if a listing, a copy, or a container creation fails, a
  * child isn't nested under its own container, or the listing cycles.
  *
  * @public
  */
-export async function copyContainerTree(sourceRootUri: string, targetRootUri: string, fetch: FetchFn): Promise<string[]> {
-  const copied: string[] = [];
-  await copyContainerTreeRecursive(sourceRootUri, targetRootUri, fetch, new Set([sourceRootUri]), (childUri) =>
-    copied.push(childUri.slice(sourceRootUri.length)),
-  );
+export async function copyContainerTree(sourceRootUri: string, targetRootUri: string, fetch: FetchFn): Promise<CopiedTree> {
+  const copied: CopiedTree = { paths: [], versions: new Map() };
+  await copyContainerTreeRecursive(sourceRootUri, targetRootUri, fetch, new Set([sourceRootUri]), (childUri, version) => {
+    const path = childUri.slice(sourceRootUri.length);
+    copied.paths.push(path);
+    if (version) copied.versions.set(path, version);
+  });
   return copied;
+}
+
+/**
+ * What {@link copyContainerTree} copied.
+ *
+ * @public
+ */
+export interface CopiedTree {
+  /**
+   * The path of every copied resource relative to the source root, a
+   * container's with a trailing `/`, each container before its children.
+   * The root itself is not included.
+   */
+  paths: string[];
+  /**
+   * The validators of each copied document's source representation, by
+   * its path, so that a caller can delete the source later only if it is
+   * still the version that was copied.
+   */
+  versions: Map<string, CopiedRepresentation>;
 }
 
 async function copyContainerTreeRecursive(
@@ -115,7 +135,7 @@ async function copyContainerTreeRecursive(
   targetRootUri: string,
   fetch: FetchFn,
   visitedContainers: Set<string>,
-  onCopied: (childUri: string) => void,
+  onCopied: (childUri: string, version: CopiedRepresentation | null) => void,
 ): Promise<void> {
   await ensureContainer(targetRootUri, fetch);
 
@@ -133,11 +153,10 @@ async function copyContainerTreeRecursive(
         throw new Error(`${sourceRootUri}'s listing cycles back to ${childUri} — refusing to copy forever`);
       }
       visitedContainers.add(childUri);
-      onCopied(childUri);
+      onCopied(childUri, null);
       await copyContainerTreeRecursive(childUri, targetUri, fetch, visitedContainers, onCopied);
     } else {
-      await copyResource(childUri, targetUri, fetch);
-      onCopied(childUri);
+      onCopied(childUri, await copyResource(childUri, targetUri, fetch));
     }
   }
 }

@@ -196,12 +196,15 @@ vi.mock('@/features/file-explorer/services/deleteResource', () => ({
 }));
 
 const mockSoftDeleteFile = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/doc/' });
-vi.mock('@/features/file-explorer/services/softDeleteFile', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFile', async (importOriginal) => ({
+  FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFile')>()).FILE_CHANGED_DURING_DELETE,
   softDeleteFile: (...args: unknown[]) => mockSoftDeleteFile(...args),
 }));
 
 const mockSoftDeleteFolder = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/folder/' });
-vi.mock('@/features/file-explorer/services/softDeleteFolder', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOriginal) => ({
+  FOLDER_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_DURING_DELETE,
+  FOLDER_CHANGED_WHILE_MOVED: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_WHILE_MOVED,
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 

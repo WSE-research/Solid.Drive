@@ -31,7 +31,7 @@ vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
 }));
 
 vi.mock('@/infrastructure/solid/resourceCopy', () => ({
-  copyContainerTree: vi.fn().mockResolvedValue([]),
+  copyContainerTree: vi.fn().mockResolvedValue({ paths: [], versions: new Map() }),
   ensureContainer: vi.fn().mockResolvedValue(undefined),
   copyResource: vi.fn().mockResolvedValue(undefined),
 }));

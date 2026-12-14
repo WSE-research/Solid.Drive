@@ -22,6 +22,7 @@
 
 import { removeFromCatalog } from '@/infrastructure/solid/catalog';
 import { listContainerChildren } from '@/infrastructure/solid/containerListing';
+import { deleteIfUnchanged, type ResourceVersion } from '@/infrastructure/solid/preconditions';
 import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import { INDEX_FILE } from '@/config';
 import { DELETE_PROTECTION_REASONS, findDeleteProtection } from '@/features/file-explorer/services/deleteProtection';
@@ -88,6 +89,29 @@ export interface DeleteResourceArgs {
    * `{ ok: false, reason: HOLDS_MORE_THAN_ONE_FILE }`.
    */
   singleFileOnly?: boolean;
+  /**
+   * What the caller copied below `containerUri` before this delete, for a
+   * move: only these resources are deleted, and each document only while
+   * it is still the version that was copied (`deleteIfUnchanged`). If a
+   * listing shows a child that was not copied (another client added it,
+   * or an earlier listing left it out), or a document was written since
+   * the copy, nothing more is deleted and the result is
+   * `{ ok: false, reason: RESOURCE_CHANGED_DURING_DELETE }`.
+   */
+  onlyCopied?: CopiedResources;
+}
+
+/**
+ * The resources below a container that a caller copied, for
+ * {@link DeleteResourceArgs.onlyCopied}.
+ *
+ * @public
+ */
+export interface CopiedResources {
+  /** The URI of every copied resource below the container, a container's with its trailing `/`. */
+  uris: ReadonlySet<string>;
+  /** The version of each copied document, by URI. */
+  versions: ReadonlyMap<string, ResourceVersion>;
 }
 
 /**
@@ -98,6 +122,16 @@ export interface DeleteResourceArgs {
  */
 export const RESOURCE_RECREATED_DURING_DELETE =
   'A resource was re-created by someone else while it was being deleted, so it was kept.';
+
+/**
+ * Failure reason when {@link DeleteResourceArgs.onlyCopied} is given and
+ * the container no longer holds exactly what was copied, so the delete
+ * stopped and kept the rest.
+ *
+ * @public
+ */
+export const RESOURCE_CHANGED_DURING_DELETE =
+  'Something was changed or added by someone else while it was being deleted, so the delete stopped and kept it.';
 
 /**
  * Failure reason when everything was deleted, or moved to the Recycle
@@ -137,6 +171,29 @@ function isGone(response: Response): boolean {
   return response.ok || response.status === 404;
 }
 
+/** Puts a container's `index.ttl` last, so a file whose binary is kept keeps its description too. */
+function withIndexLast(containerUri: string, children: string[]): string[] {
+  const indexUri = `${containerUri}${INDEX_FILE}`;
+  return [...children.filter((child) => child !== indexUri), ...children.filter((child) => child === indexUri)];
+}
+
+/**
+ * Deletes a document that the caller copied, only while it is still the
+ * copied version, and its access rule once it is gone.
+ *
+ * @returns Null when it is gone, or the failed result that stops the delete.
+ * @internal
+ */
+async function deleteCopiedDocument(uri: string, copied: CopiedResources, fetch: FetchFn): Promise<DeleteResourceResult | null> {
+  const version = copied.versions.get(uri);
+  if (!version) return { ok: false, reason: RESOURCE_CHANGED_DURING_DELETE };
+  const outcome = await deleteIfUnchanged(uri, version, fetch);
+  if (outcome.kind === 'changed') return { ok: false, reason: RESOURCE_CHANGED_DURING_DELETE };
+  if (outcome.kind !== 'deleted') return { ok: false, reason: outcome.reason };
+  await dropCompanionAcl(uri, fetch);
+  return null;
+}
+
 /**
  * Deletes a container that its listing showed empty, and its access rule
  * once it is gone.
@@ -149,19 +206,24 @@ function isGone(response: Response): boolean {
  * without its rule, for a server that refuses to delete a container while
  * its rule exists; the rule protects nothing but an empty container then.
  *
+ * @returns The answer to the last `DELETE`, and what the container held
+ * when a refused `DELETE` made it list again (empty otherwise).
  * @internal
  */
-async function deleteEmptyContainer(containerUri: string, fetch: FetchFn): Promise<Response> {
+async function deleteEmptyContainer(
+  containerUri: string,
+  fetch: FetchFn,
+): Promise<{ response: Response; remaining: string[] }> {
   const response = await fetch(containerUri, { method: 'DELETE' });
   if (isGone(response)) {
     await dropCompanionAcl(containerUri, fetch);
-    return response;
+    return { response, remaining: [] };
   }
-  if (response.status !== 409) return response;
+  if (response.status !== 409) return { response, remaining: [] };
   const remaining = await listContainerChildren(containerUri, fetch);
-  if (remaining.length > 0) return response;
+  if (remaining.length > 0) return { response, remaining };
   await dropCompanionAcl(containerUri, fetch);
-  return fetch(containerUri, { method: 'DELETE' });
+  return { response: await fetch(containerUri, { method: 'DELETE' }), remaining };
 }
 
 /**
@@ -236,17 +298,24 @@ async function deleteTree(
     if (args.singleFileOnly && !holdsAtMostOneFile(args.containerUri, children)) {
       return { ok: false, reason: HOLDS_MORE_THAN_ONE_FILE };
     }
-    for (const childUri of children) {
+    const { onlyCopied } = args;
+    if (onlyCopied && children.some((child) => !onlyCopied.uris.has(child))) {
+      return { ok: false, reason: RESOURCE_CHANGED_DURING_DELETE };
+    }
+    for (const childUri of onlyCopied ? withIndexLast(args.containerUri, children) : children) {
       const isContainer = childUri.endsWith('/');
       if (isContainer) {
         const childResult = await deleteTree(
-          { containerUri: childUri, catalogUri: args.catalogUri, fetch: args.fetch },
+          { containerUri: childUri, catalogUri: args.catalogUri, fetch: args.fetch, onlyCopied },
           cleanup,
         );
         if (!childResult.ok) return childResult;
         if (args.catalogUri) {
           await removeDescendantCatalogEntries(args.catalogUri, childUri, args.fetch, cleanup);
         }
+      } else if (onlyCopied) {
+        const failed = await deleteCopiedDocument(childUri, onlyCopied, args.fetch);
+        if (failed) return failed;
       } else {
         const response = await args.fetch(childUri, { method: 'DELETE' });
         if (!isGone(response)) {
@@ -259,9 +328,12 @@ async function deleteTree(
       }
     }
 
-    const response = args.containerUri.endsWith('/')
+    const { response, remaining } = args.containerUri.endsWith('/')
       ? await deleteEmptyContainer(args.containerUri, args.fetch)
-      : await args.fetch(args.containerUri, { method: 'DELETE' });
+      : { response: await args.fetch(args.containerUri, { method: 'DELETE' }), remaining: [] };
+    // Everything the listing showed was deleted, so what is there now was
+    // written since, by another client.
+    if (onlyCopied && remaining.length > 0) return { ok: false, reason: RESOURCE_CHANGED_DURING_DELETE };
     if (!isGone(response)) {
       return {
         ok: false,

@@ -30,7 +30,8 @@ vi.mock('@/features/file-explorer/services/deleteResource', async (importOrigina
   deleteResource: vi.fn(() => Promise.resolve({ ok: true })),
 }));
 
-vi.mock('@/features/file-explorer/services/softDeleteFile', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFile', async (importOriginal) => ({
+  FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFile')>()).FILE_CHANGED_DURING_DELETE,
   softDeleteFile: vi.fn(() => Promise.resolve({ ok: true, trashItemContainerUri: 'https://me.example/trash/doc1/' })),
 }));
 

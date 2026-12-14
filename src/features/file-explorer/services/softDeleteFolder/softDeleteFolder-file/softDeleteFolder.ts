@@ -10,13 +10,28 @@
  * preparation fails, the partial trash copy is rolled back and the
  * original folder remains untouched.
  *
+ * Nothing is deleted that was not copied, and no document is deleted
+ * unless it is still the version that was copied. Once the trash entry is
+ * complete, the original is checked first: every container must list
+ * only what was copied, and every document must still be the copied
+ * version. If another client changed or added something since the copy,
+ * or a listing left something out, nothing is deleted, the trash entry is
+ * removed again, and the result is {@link FOLDER_CHANGED_DURING_DELETE}.
+ * Then the copied resources are deleted, each document with
+ * `deleteIfUnchanged`. A change that lands after the check stops the
+ * delete there: what is not deleted yet stays in place, the trash entry
+ * stays with its complete copy, and the result is
+ * {@link FOLDER_CHANGED_WHILE_MOVED}.
+ *
  * A folder the Pod or the app needs (see `deleteProtection`) is refused
  * before anything is read or written.
  */
 
-import { FOLDER_CLASS_URI, appendFolderToCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { FOLDER_CLASS_URI, appendFolderToCatalog, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubtree";
-import { copyContainerTree, ensureContainer } from "@/infrastructure/solid/resourceCopy";
+import { listContainerChildren } from "@/infrastructure/solid/containerListing";
+import { versionStateSince } from "@/infrastructure/solid/preconditions";
+import { copyContainerTree, ensureContainer, type CopiedTree } from "@/infrastructure/solid/resourceCopy";
 import { readWholeCatalog, writeCatalogEntry } from "@/infrastructure/solid/catalogSnapshot";
 import {
   getAclSnapshotUri,
@@ -33,7 +48,12 @@ import { snapshotAcl } from "@/infrastructure/wac/aclSnapshot";
 import { checkHasPermission } from "@/infrastructure/wac/wacAllow";
 import { TRASH_RETENTION_DAYS } from "@/config";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
-import { deleteResource, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
+import {
+  RESOURCE_CHANGED_DURING_DELETE,
+  deleteResource,
+  deleteResourceQuietly,
+  type CopiedResources,
+} from "@/features/file-explorer/services/deleteResource";
 import { DELETE_PROTECTION_REASONS, findDeleteProtection } from "@/features/file-explorer/services/deleteProtection";
 import { catalogNotReadReason } from "@/features/file-explorer/services/catalogReadFailure";
 import type { CatalogEntry } from "@/types";
@@ -78,6 +98,28 @@ export type SoftDeleteFolderResult =
   | { ok: false; reason: string };
 
 /**
+ * Failure reason when another client changed or added something in the
+ * folder after it was copied, found before anything was deleted. The
+ * folder is kept as it is, and the Recycle Bin holds no copy of it.
+ *
+ * @public
+ */
+export const FOLDER_CHANGED_DURING_DELETE =
+  "Someone else changed the folder while it was being moved to the Recycle Bin, so it was kept. Check its current content.";
+
+/**
+ * Failure reason when another client changed or added something in the
+ * folder while its originals were being deleted. The delete stopped:
+ * what was not deleted yet, the other client's changes included, is still
+ * in the folder, and the Recycle Bin holds a copy of the whole folder as
+ * it was copied.
+ *
+ * @public
+ */
+export const FOLDER_CHANGED_WHILE_MOVED =
+  "Someone else changed the folder while it was being moved to the Recycle Bin, so the move stopped. What was not moved yet, their changes included, is still in the folder, and the Recycle Bin holds a copy of the whole folder as it was.";
+
+/**
  * Derives a container's parent container URI lexically, so permission
  * checking works even for a folder with no catalog entry of its own.
  *
@@ -95,6 +137,59 @@ function parentContainerUriOf(containerUri: string): string {
  */
 function rollbackTrashCopy(trashItemContainerUri: string, fetch: FetchFn): Promise<void> {
   return deleteResourceQuietly({ containerUri: trashItemContainerUri, fetch });
+}
+
+/**
+ * Undoes the trash side of a move whose original stayed in place: the
+ * trash catalog row, then the trash copy. If the row cannot be removed,
+ * the copy stays too, so that the Recycle Bin never lists an entry
+ * without its content: it then holds a complete copy of a folder that is
+ * still in place, which the user can delete.
+ *
+ * @internal
+ */
+async function undoTrashEntry(trashCatalogUri: string, trashItemContainerUri: string, fetch: FetchFn): Promise<void> {
+  try {
+    await removeFromCatalog(trashCatalogUri, trashItemContainerUri, fetch);
+  } catch {
+    notifyCatalogChanged(trashCatalogUri);
+    return;
+  }
+  await rollbackTrashCopy(trashItemContainerUri, fetch);
+}
+
+/**
+ * The copied resources of the folder, by their URIs in the folder.
+ *
+ * @internal
+ */
+function copiedResourcesIn(containerUri: string, copied: CopiedTree): CopiedResources {
+  return {
+    uris: new Set(copied.paths.map((path) => `${containerUri}${path}`)),
+    versions: new Map([...copied.versions].map(([path, version]) => [`${containerUri}${path}`, version])),
+  };
+}
+
+/**
+ * Tells whether the folder still holds exactly what was copied: every
+ * copied container lists only copied children, and every copied document
+ * is still the copied version. A resource that is gone counts as
+ * unchanged, since the trash entry holds its copy.
+ *
+ * @throws Error when a listing or a check fails: the state is unknown.
+ * @internal
+ */
+async function isStillAsCopied(containerUri: string, copied: CopiedTree, fetch: FetchFn): Promise<boolean> {
+  const { uris, versions } = copiedResourcesIn(containerUri, copied);
+  const containers = [containerUri, ...[...uris].filter((uri) => uri.endsWith("/"))];
+  for (const container of containers) {
+    const children = await listContainerChildren(container, fetch, { missingAsEmpty: true });
+    if (children.some((child) => !uris.has(child))) return false;
+  }
+  for (const [uri, version] of versions) {
+    if ((await versionStateSince(uri, version, fetch)) === "changed") return false;
+  }
+  return true;
 }
 
 /**
@@ -144,6 +239,7 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   const trashCatalogUri = getTrashCatalogUri(storageRootUri);
   const trashPayloadContainerUri = getTrashFolderPayloadContainerUri(trashItemContainerUri);
   const catalogSnapshotUri = getTrashCatalogSnapshotUri(trashItemContainerUri);
+  let copied: CopiedTree;
 
   try {
     await ensureContainer(trashContainerUri, fetch);
@@ -157,7 +253,7 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
       hasAclSnapshot = false;
     }
 
-    const copiedPaths = await copyContainerTree(containerUri, trashPayloadContainerUri, fetch);
+    copied = await copyContainerTree(containerUri, trashPayloadContainerUri, fetch);
 
     // The delete below removes the access rules of everything in the
     // folder with it. A resource restored without its own rule falls under
@@ -165,7 +261,7 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
     // unlike the folder's own rule above, a rule that cannot be read stops
     // the move. A server that announces no rule for a resource has none
     // to lose.
-    for (const relativePath of copiedPaths) {
+    for (const relativePath of copied.paths) {
       await snapshotAcl(
         `${containerUri}${relativePath}`,
         getTrashNestedAclSnapshotUri(trashItemContainerUri, relativePath),
@@ -209,9 +305,33 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
     return { ok: false, reason: error instanceof Error ? error.message : "Unknown error" };
   }
 
-  const deleteResult = await deleteResource({ containerUri, metadataUri: containerUri, catalogUri, fetch });
+  // The entry is complete. Before anything of the original is deleted:
+  // is it still what was copied? If not, or if that cannot be told, the
+  // original stays as it is and the trash entry goes again.
+  let unchanged: boolean;
+  try {
+    unchanged = await isStillAsCopied(containerUri, copied, fetch);
+  } catch (error) {
+    await undoTrashEntry(trashCatalogUri, trashItemContainerUri, fetch);
+    return { ok: false, reason: error instanceof Error ? error.message : "Unknown error" };
+  }
+  if (!unchanged) {
+    await undoTrashEntry(trashCatalogUri, trashItemContainerUri, fetch);
+    return { ok: false, reason: FOLDER_CHANGED_DURING_DELETE };
+  }
+
+  const deleteResult = await deleteResource({
+    containerUri,
+    metadataUri: containerUri,
+    catalogUri,
+    fetch,
+    onlyCopied: copiedResourcesIn(containerUri, copied),
+  });
   // The entry is in the Recycle Bin from here on, whatever the delete reports.
   notifyCatalogChanged(trashCatalogUri);
+  if (!deleteResult.ok && deleteResult.reason === RESOURCE_CHANGED_DURING_DELETE) {
+    return { ok: false, reason: FOLDER_CHANGED_WHILE_MOVED };
+  }
   if (!deleteResult.ok) return deleteResult;
 
   return { ok: true, trashItemContainerUri };

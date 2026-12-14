@@ -104,7 +104,8 @@ const softDeleteFile = vi.fn(async (args: Record<string, unknown>) => {
   void args;
   return { ok: true as const, trashItemContainerUri: `${STORAGE}trash/item/` };
 });
-vi.mock("@/features/file-explorer/services/softDeleteFile", () => ({
+vi.mock("@/features/file-explorer/services/softDeleteFile", async (importOriginal) => ({
+  FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import("@/features/file-explorer/services/softDeleteFile")>()).FILE_CHANGED_DURING_DELETE,
   softDeleteFile: (args: Record<string, unknown>) => softDeleteFile(args),
 }));
 

@@ -37,6 +37,19 @@ interface StoredResource {
   body: string;
   contentType: string;
   version: number;
+  /** When it was last written, in milliseconds; sent as `Last-Modified`. */
+  modified: number;
+}
+
+/** Options of {@link FakePod}. */
+export interface FakePodOptions {
+  /**
+   * Send weak entity tags (`W/"…"`), as some servers do. `If-Match`
+   * compares strongly (RFC 9110), so it then never matches, and a client
+   * has to fall back to `If-Unmodified-Since`, which the pod honours at
+   * one-second resolution.
+   */
+  weakTags?: boolean;
 }
 
 function parentOf(url: string): string {
@@ -57,10 +70,14 @@ export class FakePod {
   private readonly resources = new Map<string, StoredResource>();
   private readonly containers = new Set<string>();
   private readonly seen = new Map<string, number>();
+  private readonly weakTags: boolean;
+  /** Advances two seconds per write, so every version has its own `Last-Modified`. */
+  private clock = Date.UTC(2026, 0, 1);
 
-  constructor(root = 'https://pod.example/') {
+  constructor(root = 'https://pod.example/', options: FakePodOptions = {}) {
     this.root = root;
     this.containers.add(root);
+    this.weakTags = options.weakTags ?? false;
   }
 
   body(url: string): string | undefined {
@@ -74,7 +91,8 @@ export class FakePod {
   /** Stores a resource directly, creating its parent containers. */
   write(url: string, body: string, contentType = 'text/plain'): void {
     const version = (this.resources.get(url)?.version ?? 0) + 1;
-    this.resources.set(url, { body, contentType, version });
+    this.clock += 2000;
+    this.resources.set(url, { body, contentType, version, modified: this.clock });
     this.ensureParents(url);
   }
 
@@ -169,7 +187,13 @@ export class FakePod {
   }
 
   private etagOf(url: string): string {
-    return `"v${this.resources.get(url)?.version ?? 0}"`;
+    const tag = `"v${this.resources.get(url)?.version ?? 0}"`;
+    return this.weakTags ? `W/${tag}` : tag;
+  }
+
+  /** `If-Unmodified-Since` fails when the resource changed after that second. */
+  private modifiedSince(resource: StoredResource, since: string): boolean {
+    return Math.floor(resource.modified / 1000) > Math.floor(Date.parse(since) / 1000);
   }
 
   private commonHeaders(url: string): Record<string, string> {
@@ -200,13 +224,18 @@ export class FakePod {
           'Content-Type': resource.contentType,
           'Content-Length': String(new Blob([resource.body]).size),
           ETag: this.etagOf(url),
+          'Last-Modified': new Date(resource.modified).toUTCString(),
           ...this.commonHeaders(url),
         },
       });
     }
 
     const ifMatch = headers['if-match'];
-    if (ifMatch !== undefined && (!resource || ifMatch !== this.etagOf(url))) {
+    if (ifMatch !== undefined && (!resource || this.weakTags || ifMatch !== this.etagOf(url))) {
+      return new Response(null, { status: 412, statusText: 'Precondition Failed' });
+    }
+    const ifUnmodifiedSince = headers['if-unmodified-since'];
+    if (ifMatch === undefined && ifUnmodifiedSince !== undefined && resource && this.modifiedSince(resource, ifUnmodifiedSince)) {
       return new Response(null, { status: 412, statusText: 'Precondition Failed' });
     }
     if (headers['if-none-match'] === '*' && resource) {

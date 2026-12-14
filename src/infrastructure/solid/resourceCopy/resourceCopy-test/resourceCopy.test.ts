@@ -137,7 +137,7 @@ describe('copyContainerTree', () => {
     expect(putUrls).toEqual([targetRoot, `${targetRoot}sub/`, `${targetRoot}sub/nested.txt`]);
   });
 
-  it('returns the path of every copied resource inside the root, each container before its contents', async () => {
+  it('returns the path of every copied resource inside the root, each container before its contents, and the version of each document', async () => {
     const sub = `${sourceRoot}sub/`;
     const deeper = `${sub}deeper/`;
     const fetchFn = vi.fn<FetchFn>(async (input, init) => {
@@ -146,12 +146,14 @@ describe('copyContainerTree', () => {
       if (url === sourceRoot) return new Response(turtleWithChildren(sourceRoot, [`${sourceRoot}a.txt`, sub]), { status: 200 });
       if (url === sub) return new Response(turtleWithChildren(sub, [deeper, `${sub}nested.txt`]), { status: 200 });
       if (url === deeper) return new Response('', { status: 200 });
-      return new Response('leaf-body', { status: 200 });
+      return new Response('leaf-body', { status: 200, headers: { ETag: `"${url.length}"` } });
     });
 
     const copied = await copyContainerTree(sourceRoot, targetRoot, fetchFn);
 
-    expect(copied).toEqual(['a.txt', 'sub/', 'sub/deeper/', 'sub/nested.txt']);
+    expect(copied.paths).toEqual(['a.txt', 'sub/', 'sub/deeper/', 'sub/nested.txt']);
+    expect([...copied.versions.keys()]).toEqual(['a.txt', 'sub/nested.txt']);
+    expect(copied.versions.get('sub/nested.txt')?.etag).toBe(`"${`${sub}nested.txt`.length}"`);
   });
 
   it('creates just the target root when the source has no children', async () => {

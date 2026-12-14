@@ -25,7 +25,8 @@ vi.mock('@/infrastructure/wac/wacAllow', () => ({
 }));
 
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()),
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
   deleteResourceQuietly: (...args: unknown[]) => mockDeleteResource(...args).catch(() => {}),
 }));
@@ -123,8 +124,9 @@ function makeFetch(overrides: Record<string, Response> = {}, entries: FixtureEnt
     const url = String(input);
     const method = init?.method ?? 'GET';
     const key = `${method} ${url}`;
-    if (overrides[key]) return overrides[key];
-    if (overrides[url]) return overrides[url];
+    // A clone each time: the original is read before anything is deleted, and again for the delete.
+    if (overrides[key]) return overrides[key].clone();
+    if (overrides[url]) return overrides[url].clone();
     if (method === 'PUT') return okResponse('', undefined);
     if (url === catalogUri) return okResponse(catalogTurtle(entries), 'text/turtle');
     if (url === containerUri) return okResponse(turtleWithChildren(containerUri, [fileContainerUri, subFolderUri]), 'text/turtle');
@@ -284,14 +286,20 @@ describe('softDeleteFolder', () => {
     });
   });
 
-  it('removes the original folder using its own URI as both container and catalog key', async () => {
+  it('removes the original folder using its own URI as both container and catalog key, and only what it copied', async () => {
     await softDeleteFolder(softDeleteArgs());
     expect(mockDeleteResource).toHaveBeenCalledWith({
       containerUri,
       metadataUri: containerUri,
       catalogUri,
       fetch: expect.any(Function),
+      onlyCopied: {
+        uris: new Set([fileContainerUri, fileInstanceUri, fileBinaryUri, subFolderUri, subFileContainerUri, subFileInstanceUri, subFileBinaryUri]),
+        versions: expect.any(Map),
+      },
     });
+    const { onlyCopied } = mockDeleteResource.mock.calls[0][0] as { onlyCopied: { versions: Map<string, unknown> } };
+    expect([...onlyCopied.versions.keys()].sort()).toEqual([fileBinaryUri, fileInstanceUri, subFileBinaryUri, subFileInstanceUri].sort());
   });
 
   it('notifies listeners that the trash catalog changed, on success', async () => {

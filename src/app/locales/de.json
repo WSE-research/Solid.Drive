@@ -138,6 +138,11 @@
       "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben: Die Titel und Beschreibungen der enthaltenen Dateien gingen sonst verloren."
     },
     "deleteCatalogEntryLeft": "Es wurde entfernt, aber sein Katalogeintrag ließ sich nicht löschen und wird deshalb weiter angezeigt. Löschen Sie es erneut, um den Eintrag zu entfernen.",
+    "deleteChangedByOthers": {
+      "file": "Jemand anderes hat die Datei geändert, während sie in den Papierkorb verschoben wurde. Sie wurde deshalb behalten. Prüfen Sie die aktuelle Fassung.",
+      "folder": "Jemand anderes hat den Ordner geändert, während er in den Papierkorb verschoben wurde. Er wurde deshalb behalten. Prüfen Sie seinen aktuellen Inhalt.",
+      "folderWhileMoved": "Jemand anderes hat den Ordner geändert, während er in den Papierkorb verschoben wurde, deshalb wurde das Verschieben abgebrochen. Was noch nicht verschoben war, einschließlich dieser Änderungen, liegt weiter im Ordner, und der Papierkorb enthält eine Kopie des ganzen Ordners im vorherigen Zustand."
+    },
     "deleteProtected": {
       "storageRoot": "Dies ist das Wurzelverzeichnis Ihres Pod-Speichers. Es kann nicht gelöscht werden.",
       "profile": "Hier liegt Ihr WebID-Profil, das Sie zum Anmelden benötigen. Löschen ist deshalb nicht möglich.",
