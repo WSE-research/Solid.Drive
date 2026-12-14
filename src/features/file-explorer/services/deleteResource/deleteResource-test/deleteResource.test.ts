@@ -43,14 +43,14 @@ describe('deleteResource', () => {
 
     expect(result).toEqual({ ok: true });
     const deletes = calls.filter((call) => call.method === 'DELETE').map((call) => call.url);
-    // Each DELETE is preceded by a best-effort drop of the companion .acl.
+    // Each resource's companion .acl is dropped once the resource itself is gone.
     expect(deletes).toEqual([
-      `${childBinary}.acl`,
       childBinary,
-      `${childIndex}.acl`,
+      `${childBinary}.acl`,
       childIndex,
-      `${containerUri}.acl`,
+      `${childIndex}.acl`,
       containerUri,
+      `${containerUri}.acl`,
     ]);
   });
 
@@ -87,7 +87,7 @@ describe('deleteResource', () => {
     expect(result).toEqual({ ok: true });
   });
 
-  it('drops the companion .acl before the container DELETE', async () => {
+  it('drops the companion .acl only after the container DELETE succeeded', async () => {
     const containerUri = 'https://pod/app/file/';
     const aclUri = `${containerUri}.acl`;
     const deletes: string[] = [];
@@ -103,7 +103,7 @@ describe('deleteResource', () => {
     await deleteResource({ containerUri, fetch: fetchFn });
 
     expect(deletes).toContain(aclUri);
-    expect(deletes.indexOf(aclUri)).toBeLessThan(deletes.indexOf(containerUri));
+    expect(deletes.indexOf(aclUri)).toBeGreaterThan(deletes.indexOf(containerUri));
   });
 
   it('ignores a failing .acl DELETE so the resource DELETE still runs', async () => {
@@ -310,12 +310,12 @@ describe('deleteResource', () => {
       .filter(([, init]) => (init as RequestInit | undefined)?.method === 'DELETE')
       .map(([url]) => url);
     expect(deletes).toEqual([
-      `${leaf}.acl`,
       leaf,
-      `${sub}.acl`,
+      `${leaf}.acl`,
       sub,
-      `${root}.acl`,
+      `${sub}.acl`,
       root,
+      `${root}.acl`,
     ]);
   });
 
@@ -443,7 +443,7 @@ describe('deleteResource', () => {
     const result = await deleteResource({ containerUri: fileUri, fetch: fetchFn });
 
     expect(result).toEqual({ ok: true });
-    expect(calls).toEqual([`DELETE ${fileUri}.acl`, `DELETE ${fileUri}`]);
+    expect(calls).toEqual([`DELETE ${fileUri}`, `DELETE ${fileUri}.acl`]);
   });
 
   it('propagates a nested child container failure up to the top caller', async () => {

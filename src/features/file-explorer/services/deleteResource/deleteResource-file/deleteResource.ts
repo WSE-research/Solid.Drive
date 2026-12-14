@@ -4,6 +4,10 @@
  * A container whose listing cannot be read (any answer but 2xx or "not
  * found", or a body that is not valid Turtle) is not deleted: the
  * operation fails before it removes anything from that container.
+ * A resource's access rule is deleted only after the resource itself is
+ * gone, so a resource that stays (a container that still holds something,
+ * a refused delete) keeps its own rule instead of falling under the
+ * possibly wider rule of its parent.
  * When `catalogUri` is given, every descendant container's catalog entry
  * is cleaned up too, so deleting a folder doesn't leave its contents
  * orphaned in the catalog. A resource without a row is fine, since not
@@ -117,13 +121,47 @@ interface CatalogCleanup {
 }
 
 /**
- * Drops the companion `.acl` resource before deleting its resource.
- * Missing ACLs and deletion failures are ignored.
- * 
+ * Drops the companion `.acl` resource of a resource that is gone, for
+ * servers that do not delete it with the resource. Missing ACLs and
+ * deletion failures are ignored: the rule of a resource that no longer
+ * exists protects nothing.
+ *
  * @internal
  */
 async function dropCompanionAcl(uri: string, fetch: FetchFn): Promise<void> {
   await fetch(`${uri}.acl`, { method: 'DELETE' }).catch(() => {});
+}
+
+/** A `DELETE` answer after which the resource is gone. */
+function isGone(response: Response): boolean {
+  return response.ok || response.status === 404;
+}
+
+/**
+ * Deletes a container that its listing showed empty, and its access rule
+ * once it is gone.
+ *
+ * @remarks
+ * The rule stays while the container does. A container the server
+ * refuses with 409 is listed again: if it holds something after all (for
+ * example a listing answered 404 although the container exists), it stays
+ * with its rule. Only a container that is still empty is tried once more
+ * without its rule, for a server that refuses to delete a container while
+ * its rule exists; the rule protects nothing but an empty container then.
+ *
+ * @internal
+ */
+async function deleteEmptyContainer(containerUri: string, fetch: FetchFn): Promise<Response> {
+  const response = await fetch(containerUri, { method: 'DELETE' });
+  if (isGone(response)) {
+    await dropCompanionAcl(containerUri, fetch);
+    return response;
+  }
+  if (response.status !== 409) return response;
+  const remaining = await listContainerChildren(containerUri, fetch);
+  if (remaining.length > 0) return response;
+  await dropCompanionAcl(containerUri, fetch);
+  return fetch(containerUri, { method: 'DELETE' });
 }
 
 /**
@@ -185,10 +223,10 @@ async function deleteTree(
 ): Promise<DeleteResourceResult> {
   try {
     // Only a container has children. A missing container (404 or 410) has
-    // none either, and deleting it again is harmless. Any other failed
-    // listing stops the delete: taking it for "empty" would drop the
-    // container's ACL below and then fail on a container that still holds
-    // everything.
+    // none either, and deleting it again is harmless; if it exists after
+    // all, its DELETE is refused below and it keeps its access rule. Any
+    // other failed listing stops the delete before it touches anything in
+    // that container.
     const children = args.containerUri.endsWith('/')
       ? await listContainerChildren(args.containerUri, args.fetch, { missingAsEmpty: true })
       : [];
@@ -210,25 +248,27 @@ async function deleteTree(
           await removeDescendantCatalogEntries(args.catalogUri, childUri, args.fetch, cleanup);
         }
       } else {
-        await dropCompanionAcl(childUri, args.fetch);
         const response = await args.fetch(childUri, { method: 'DELETE' });
-        if (!response.ok && response.status !== 404) {
+        if (!isGone(response)) {
           return {
             ok: false,
             reason: `${childUri}: ${response.status} ${response.statusText}`,
           };
         }
+        await dropCompanionAcl(childUri, args.fetch);
       }
     }
 
-    await dropCompanionAcl(args.containerUri, args.fetch);
-    const response = await args.fetch(args.containerUri, { method: 'DELETE' });
-    if (!response.ok && response.status !== 404) {
+    const response = args.containerUri.endsWith('/')
+      ? await deleteEmptyContainer(args.containerUri, args.fetch)
+      : await args.fetch(args.containerUri, { method: 'DELETE' });
+    if (!isGone(response)) {
       return {
         ok: false,
         reason: `${response.status} ${response.statusText}`,
       };
     }
+    if (!args.containerUri.endsWith('/')) await dropCompanionAcl(args.containerUri, args.fetch);
 
     if (args.catalogUri && args.metadataUri) {
       await removeFromCatalog(
