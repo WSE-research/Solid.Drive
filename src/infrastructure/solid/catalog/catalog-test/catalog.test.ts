@@ -811,9 +811,15 @@ describe("removeFromCatalog", () => {
     expect(calls[0].method).toBe("HEAD");
   });
 
-  it("does nothing when the HEAD check fails for a reason other than 404", async () => {
-    const { fetch, calls } = mockWithHead(403);
+  it("does nothing when the catalog is gone for good (HEAD 410)", async () => {
+    const { fetch, calls } = mockWithHead(410);
     await removeFromCatalog(catalogUri, instanceUri, fetch);
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each([403, 503])("throws, writing nothing, when the HEAD check answers %i, since the row may still be there", async (status) => {
+    const { fetch, calls } = mockWithHead(status);
+    await expect(removeFromCatalog(catalogUri, instanceUri, fetch)).rejects.toThrow(`Failed to read ${catalogUri}: ${status}`);
     expect(calls).toHaveLength(1);
   });
 

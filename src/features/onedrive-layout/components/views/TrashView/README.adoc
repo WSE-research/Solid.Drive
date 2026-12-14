@@ -6,6 +6,8 @@ Lists soft-deleted files through `useTrashEntries`, which purges expired rows be
 
 "Empty recycle bin" purges every entry through the same per-item `purge` the table's row actions use, behind one confirm that covers them all. Only shows up once there's something to empty.
 
+A purge that deleted the entry but could not remove its row from the trash catalog is reported as `fileExplorer.deleteCatalogEntryLeft` (the entry is still listed; deleting it again removes the row), not as a success.
+
 == Internal pieces
 
 `TrashTable`:: Presentational: Name, Deleted, Expires, Size, Actions. Restore is disabled when a row has no readable tombstone (purge still works). Both actions disable for whichever row is mid-action, tracked via `busyContainerUri`. A folder's Size column shows its item count instead of a byte count, or an em-dash when the count couldn't be read.

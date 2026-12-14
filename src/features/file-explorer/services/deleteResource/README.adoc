@@ -8,7 +8,7 @@ A container whose listing cannot be read is not treated as empty. If the listing
 When `catalogUri` and `metadataUri` are both provided, the service removes the matching DCAT entry after the container delete succeeds.
 
 The same cleanup runs for descendant containers during recursion. Because a container may be cataloged either as a folder, keyed by its own URI, or as a file, keyed by its `index.ttl`, the service tries both forms. Cleanup only happens after that specific container has been deleted successfully. If a nested delete fails, anything still left on the pod keeps its catalog entry too.
-Catalog cleanup is non-blocking: a stale or already removed entry does not fail the user-facing delete.
+A resource without a catalog entry is fine; an entry that could not be removed is not. The delete goes on, and its result is `{ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED }`, so it is never reported as a plain success while the entry is still listed. `useGuardedSoftDelete` and the Recycle bin view show it translated (`fileExplorer.deleteCatalogEntryLeft`). Deleting again finishes the job, since a resource that is already gone counts as deleted and its entry is removed then. `softDeleteFile` reports the same reason when the row of a file it moved to the Recycle bin cannot be removed. A catalog that does not exist has no entry to remove, so that is no failure (see `removeFromCatalog` in link:../../../../infrastructure/solid/catalog/[catalog]).
 
 Returns a `{ ok: true } | { ok: false; reason }` envelope rather than throwing, so callers can show the server message in a toast.
 

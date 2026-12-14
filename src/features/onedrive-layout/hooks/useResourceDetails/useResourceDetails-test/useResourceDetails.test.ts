@@ -81,6 +81,18 @@ describe('useResourceDetails', () => {
     });
   });
 
+  it('names no description document for a file without a catalog row, such as a plain file another app wrote', () => {
+    const selection: NonNullable<SelectedResource> = {
+      kind: 'file',
+      uri: 'https://pod/notes/todo.txt',
+      name: 'todo.txt',
+    };
+    const { result } = renderHook(() =>
+      useResourceDetails({ selection, catalogByContainer: new Map([['https://pod/app/doc/', fileEntry]]) }),
+    );
+    expect(result.current).toMatchObject({ kind: 'file', uri: 'https://pod/notes/todo.txt', metadataUri: undefined });
+  });
+
   it('returns folder details with item count when the selection is a folder', () => {
     const selection: NonNullable<SelectedResource> = {
       kind: 'folder',

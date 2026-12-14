@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { softDeleteFile } from '../softDeleteFile-file/softDeleteFile';
+import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 import { parseTombstone } from '@/infrastructure/solid/tombstone';
 import type { FetchFn } from '@/types/solid';
 import type { SharedEntry } from '@/types/sharing';
@@ -27,7 +28,8 @@ vi.mock('@/infrastructure/wac/wacAllow', () => ({
 
 // Only the rollback of the trash copy still goes through the recursive delete.
 const mockDeleteResource = vi.fn().mockResolvedValue({ ok: true });
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
   deleteResourceQuietly: (...args: unknown[]) => mockDeleteResource(...args).catch(() => {}),
 }));
@@ -225,9 +227,15 @@ describe('softDeleteFile', () => {
     expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: true, trashItemContainerUri });
   });
 
-  it('still reports success when the catalog row cannot be removed', async () => {
+  it('does not report success, but that the file is still listed, when the catalog row cannot be removed', async () => {
     mockRemoveFromCatalog.mockRejectedValueOnce(new Error('catalog offline'));
-    expect(await softDeleteFile(softDeleteArgs())).toEqual({ ok: true, trashItemContainerUri });
+    const fetchFn = makeFetch();
+
+    expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    // The file itself was moved all the same, and both lists are told to refresh.
+    expect(deletesOf(fetchFn)).toContain(sourceBinaryUri);
+    expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(catalogUri);
+    expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(trashCatalogUri);
   });
 
   it('leaves the container, and its access rule, in place when something else appeared in it since the copy', async () => {
@@ -460,11 +468,12 @@ describe('softDeleteFile', () => {
       expect(deletesOf(fetchFn)).toEqual([]);
     });
 
-    it('still reports the move when the item\'s own catalog row cannot be removed afterwards', async () => {
+    it('reports that the item is still listed when its own catalog row cannot be removed after the move', async () => {
       mockRemoveFromCatalog.mockRejectedValueOnce(new Error('catalog offline'));
       const fetchFn = listing([`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`]);
 
-      expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: true, trashItemContainerUri });
+      expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+      expect(mockSoftDeleteFolder).toHaveBeenCalledTimes(1);
     });
   });
 

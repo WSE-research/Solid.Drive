@@ -548,7 +548,10 @@ export async function setCatalogEntryDescription(
  *  Removes a dataset and its distribution metadata from a DCAT catalog.
  *
  * @remarks
- * Returns without modification when the catalog is unavailable. The catalog
+ * Returns without modification when the catalog does not exist (`404` or
+ * `410`): there is no row to remove. Any other failed check (`401`,
+ * `403`, `5xx`) throws, like a failed read or write, so that a caller
+ * never takes a row that is still listed for removed. The catalog
  * is updated through a single read and write, so all related triples are
  * removed together. If the entry carried an OR-set tag, that tag is
  * tombstoned before the write completes, so a stale re-add of it gets
@@ -569,7 +572,10 @@ export async function removeFromCatalog(
   fetch: FetchFn
 ): Promise<void> {
   const headResponse = await fetch(catalogUri, { method: "HEAD" });
-  if (!headResponse.ok) return;
+  if (headResponse.status === 404 || headResponse.status === 410) return;
+  if (!headResponse.ok) {
+    throw new Error(`Failed to read ${catalogUri}: ${headResponse.status} ${headResponse.statusText}`);
+  }
 
   // The mutation runs again when a concurrent write forces a retry, so a
   // tag is tombstoned only once per call, not once per attempt.
