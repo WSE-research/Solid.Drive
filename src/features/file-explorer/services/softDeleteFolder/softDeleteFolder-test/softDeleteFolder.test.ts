@@ -395,6 +395,10 @@ describe('softDeleteFolder', () => {
     await softDeleteFolder(softDeleteArgs());
 
     const nested = mockSnapshotAcl.mock.calls.slice(1).map(([resourceUri, snapshotUri]) => [resourceUri, snapshotUri]);
+    // A resource the server announces no rule for has none to lose.
+    expect(mockSnapshotAcl.mock.calls.slice(1).every((call) => call[3]?.noAclLinkMeansNoAcl === true)).toBe(true);
+    // The folder's own rule stays best effort, as before.
+    expect(mockSnapshotAcl.mock.calls[0]).toHaveLength(3);
     const saved = `${trashItemContainerUri}acl-snapshots/`;
     expect(nested).toEqual([
       [fileContainerUri, `${saved}beach.jpg/acl-snapshot.ttl`],

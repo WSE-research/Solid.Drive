@@ -16,7 +16,7 @@ Known limits: control that comes only through an `acl:agentGroup` is not recogni
 
 == Return values
 
-`snapshotAcl` returns `false` when the resource has no ACL of its own. `restoreAclFromSnapshot` returns `false` when there is no snapshot at the given URI or when the rule was skipped as described above; callers report that as "sharing was not restored". A thrown error means something the caller asked for could not be done: a failed read, a snapshot that is not valid Turtle, or a refused write.
+`snapshotAcl` returns `false` when the resource has no ACL of its own. With `{ noAclLinkMeansNoAcl: true }` it also returns `false` when the server announces no ACL for the resource (no `rel="acl"` link, `AclLinkMissingError`): such a server has no ACL to lose. `softDeleteFolder` passes it for the resources inside a folder; a failed `HEAD` or ACL read still throws. `restoreAclFromSnapshot` returns `false` when there is no snapshot at the given URI or when the rule was skipped as described above; callers report that as "sharing was not restored". A thrown error means something the caller asked for could not be done: a failed read, a snapshot that is not valid Turtle, or a refused write.
 
 == See also
 

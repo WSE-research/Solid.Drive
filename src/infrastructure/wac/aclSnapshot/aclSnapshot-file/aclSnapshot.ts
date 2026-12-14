@@ -24,7 +24,7 @@ import type { Quad, Quad_Object, Quad_Subject } from "n3";
 import type { FetchFn } from "@/types";
 import { RDF_NAMESPACES } from "@/config";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
-import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
+import { AclLinkMissingError, discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
 
 const { namedNode, quad } = DataFactory;
 
@@ -43,19 +43,45 @@ const FOAF_AGENT = `${RDF_NAMESPACES.FOAF}Agent`;
 const ACL_PREFIXES = { acl: RDF_NAMESPACES.ACL };
 
 /**
+ * Options for {@link snapshotAcl}.
+ *
+ * @public
+ */
+export interface SnapshotAclOptions {
+  /**
+   * Count a resource for which the server announces no ACL (no
+   * `rel="acl"` link) as one without an ACL of its own, instead of
+   * throwing. A server that announces none has no ACL to lose.
+   */
+  noAclLinkMeansNoAcl?: boolean;
+}
+
+/**
  * Captures a resource's ACL document at the given snapshot URI.
  *
  * @param resourceUri - URI of the resource whose ACL should be captured.
  * @param snapshotUri - URI where the ACL snapshot should be stored.
  * @param fetch - Authenticated Solid fetch function.
+ * @param options - See {@link SnapshotAclOptions}.
  *
  * @returns `true` when the snapshot is written, or `false` when no ACL exists.
  * @throws If ACL discovery or writing the snapshot fails.
  *
  * @public
  */
-export async function snapshotAcl(resourceUri: string, snapshotUri: string, fetch: FetchFn): Promise<boolean> {
-  const aclUri = await discoverAclUri(resourceUri, fetch);
+export async function snapshotAcl(
+  resourceUri: string,
+  snapshotUri: string,
+  fetch: FetchFn,
+  options: SnapshotAclOptions = {},
+): Promise<boolean> {
+  let aclUri: string;
+  try {
+    aclUri = await discoverAclUri(resourceUri, fetch);
+  } catch (error) {
+    if (options.noAclLinkMeansNoAcl && error instanceof AclLinkMissingError) return false;
+    throw error;
+  }
   const turtle = await readAclDocument(aclUri, fetch);
   if (turtle === null) return false;
   await writeAclDocument(snapshotUri, turtle, fetch);

@@ -8,11 +8,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Parser } from 'n3';
 import { softDeleteFolder } from '../softDeleteFolder-file/softDeleteFolder';
+import { restoreTrashedFolder } from '@/features/file-explorer/services/restoreTrashedFolder';
+import type { FetchFn } from '@/types/solid';
 import { appendFolderToCatalog, parseCatalog } from '@/infrastructure/solid/catalog';
 import { writeAcl, writeResourceAcl } from '@/infrastructure/wac/aclManager';
 import { FakePod } from './fakePod';
 
 vi.mock('@/shared/hooks/useCatalogVersion', () => ({ notifyCatalogChanged: vi.fn() }));
+vi.mock('@/shared/hooks/useAclVersion', () => ({ notifyAclChanged: vi.fn() }));
 
 const root = 'https://pod.example/';
 const catalogUri = `${root}catalog.ttl`;
@@ -53,8 +56,22 @@ async function seedSharedProject(): Promise<FakePod> {
   return pod;
 }
 
-const moveProjectToBin = (pod: FakePod) =>
-  softDeleteFolder({ containerUri: folder, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, uniqueSuffix: 'item-1' });
+const moveProjectToBin = (pod: FakePod, fetch: FetchFn = pod.fetch) =>
+  softDeleteFolder({ containerUri: folder, storageRootUri: root, catalogUri, ownerWebId: owner, fetch, uniqueSuffix: 'item-1' });
+
+/** The pod's answers without `Link: <…>; rel="acl"`, as from a server that does not use Web Access Control. */
+function withoutAclLinks(pod: FakePod): FetchFn {
+  return async (input, init) => {
+    const response = await pod.fetch(input, init);
+    const headers = new Headers(response.headers);
+    const links = (headers.get('link') ?? '').split(/,(?=\s*<)/).filter((link) => link.trim() !== '' && !/rel="acl"/.test(link));
+    if (links.length > 0) headers.set('link', links.join(','));
+    else headers.delete('link');
+    const method = (init?.method ?? 'GET').toUpperCase();
+    const body = method === 'HEAD' || [204, 205, 304].includes(response.status) ? null : await response.arrayBuffer();
+    return new Response(body, { status: response.status, statusText: response.statusText, headers });
+  };
+}
 
 describe('softDeleteFolder and the access rules inside the folder', () => {
   it('keeps the rule of every file, subfolder, and document that has one, byte for byte, under acl-snapshots/', async () => {
@@ -115,6 +132,44 @@ describe('softDeleteFolder and the access rules inside the folder', () => {
     // No saved rule is an access-control document of the trash entry.
     expect(pod.descendants(trashItem).filter((url) => url.endsWith('.acl'))).toEqual([]);
     expect(pod.accessModes(carol, `${trashItem}payload/salary.pdf/salary.pdf`)).toEqual([]);
+  });
+
+  it('moves a folder and brings it back on a server that announces no access rules', async () => {
+    const pod = new FakePod(root);
+    pod.write(salary, 'confidential');
+    pod.write(`${salaryContainer}index.ttl`, `<> a <${DOCUMENT}> .`, 'text/turtle');
+    pod.write(notes, 'private notes');
+    await appendFolderToCatalog({
+      catalogUri, folderUri: folder, parentUri: root, title: 'project', modified: '2026-01-01T00:00:00.000Z',
+      publisherWebId: owner, fetch: pod.fetch,
+    });
+    const fetch = withoutAclLinks(pod);
+    expect((await fetch(salary, { method: 'HEAD' })).headers.get('link') ?? '').not.toContain('rel="acl"');
+
+    const deleted = await moveProjectToBin(pod, fetch);
+
+    expect(deleted).toEqual({ ok: true, trashItemContainerUri: trashItem });
+    expect(pod.has(folder)).toBe(false);
+    expect(pod.has(saved)).toBe(false);
+
+    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch });
+
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
+    expect(pod.urlsWithBody('confidential')).toEqual([salary]);
+    expect(pod.urlsWithBody('private notes')).toEqual([notes]);
+    expect(pod.has(trashItem)).toBe(false);
+  });
+
+  it('moves nothing when the server cannot say whether an item inside the folder has a rule', async () => {
+    const pod = await seedSharedProject();
+    pod.intercept = (request) =>
+      request.method === 'HEAD' && request.url === salary ? new Response(null, { status: 503, statusText: 'Service Unavailable' }) : undefined;
+
+    const result = await moveProjectToBin(pod);
+
+    expect(result).toEqual({ ok: false, reason: `HEAD ${salary} returned 503 Service Unavailable` });
+    expect(pod.urlsWithBody('confidential')).toEqual([salary]);
+    expect(pod.has(trashItem)).toBe(false);
   });
 
   it('moves nothing when the rule of an item inside the folder cannot be read, and leaves that rule in place', async () => {

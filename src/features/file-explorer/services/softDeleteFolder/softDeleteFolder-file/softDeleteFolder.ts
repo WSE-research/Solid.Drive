@@ -163,9 +163,15 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
     // folder with it. A resource restored without its own rule falls under
     // the folder's, which may admit people the resource never admitted, so
     // unlike the folder's own rule above, a rule that cannot be read stops
-    // the move.
+    // the move. A server that announces no rule for a resource has none
+    // to lose.
     for (const relativePath of copiedPaths) {
-      await snapshotAcl(`${containerUri}${relativePath}`, getTrashNestedAclSnapshotUri(trashItemContainerUri, relativePath), fetch);
+      await snapshotAcl(
+        `${containerUri}${relativePath}`,
+        getTrashNestedAclSnapshotUri(trashItemContainerUri, relativePath),
+        fetch,
+        { noAclLinkMeansNoAcl: true },
+      );
     }
 
     for (const entry of subtreeEntries) {

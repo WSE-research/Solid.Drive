@@ -2,6 +2,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { Parser } from "n3";
 import {
+  AclLinkMissingError,
   buildAclTurtle,
   buildListOnlyAclTurtle,
   buildResourceAclTurtle,
@@ -82,9 +83,18 @@ describe("discoverAclUri", () => {
     await expect(discoverAclUri("https://pod.example/file/", mockFetch)).rejects.toThrow("No ACL link header");
   });
 
+  it("says by the kind of error that the server announces no ACL, and for which resource", async () => {
+    const mockFetch = makeFetch({ "HEAD https://pod.example/file/": { status: 200, headers: { Link: '<http://www.w3.org/ns/ldp#Resource>; rel="type"' } } });
+    const discovery = discoverAclUri("https://pod.example/file/", mockFetch);
+    await expect(discovery).rejects.toBeInstanceOf(AclLinkMissingError);
+    await expect(discovery).rejects.toMatchObject({ name: "AclLinkMissingError", resourceUri: "https://pod.example/file/" });
+  });
+
   it("throws when HEAD request fails with non-2xx", async () => {
     const mockFetch = makeFetch({ "HEAD https://pod.example/file/": { status: 403 } });
-    await expect(discoverAclUri("https://pod.example/file/", mockFetch)).rejects.toThrow("403");
+    const discovery = discoverAclUri("https://pod.example/file/", mockFetch);
+    await expect(discovery).rejects.toThrow("403");
+    await expect(discovery).rejects.not.toBeInstanceOf(AclLinkMissingError);
   });
 });
 
