@@ -251,10 +251,12 @@ const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
       {details.kind === 'file' && (
         <>
           <FilePreview details={details} />
-          <EditableDescription
-            metadataUri={details.metadataUri}
-            initial={details.description}
-          />
+          {details.metadataUri && (
+            <EditableDescription
+              metadataUri={details.metadataUri}
+              initial={details.description}
+            />
+          )}
         </>
       )}
       <detail-panel-section>

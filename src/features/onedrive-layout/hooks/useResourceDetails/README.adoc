@@ -21,6 +21,7 @@ That is the documented disabled state for `@ldo/solid-react`, and it keeps the h
 
 `ResourceDetails | null`.
 A discriminated union of `{ kind: 'file', uri, name, metadataUri, description, mediaType, conformsTo, byteSize, modified, created }` and `{ kind: 'folder', uri, name, itemCount, modified }`.
+For a file, `metadataUri` is the file's `index.ttl` only when the file has a catalog row. A file without one, such as a plain file that another app put straight into a folder, has no `index.ttl` of its own; `metadataUri` is then undefined, and the detail panel offers no description field instead of writing one next to the file.
 
 == Navigation
 

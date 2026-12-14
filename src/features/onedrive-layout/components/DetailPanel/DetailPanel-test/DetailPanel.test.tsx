@@ -222,6 +222,19 @@ describe('DetailPanel', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers no description field for a file without a catalog row, which has no index.ttl to hold one', () => {
+    const plainFile = { kind: 'file' as const, uri: 'https://pod/notes/todo.txt', name: 'todo.txt' };
+    render(
+      <DetailPanel
+        open
+        selected={plainFile}
+        details={{ ...fileDetails, uri: plainFile.uri, name: plainFile.name, metadataUri: undefined, mediaType: undefined, byteSize: undefined }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('mock-editable-description')).not.toBeInTheDocument();
+  });
+
   it('renders HasAccessRow for both files and folders', () => {
     const { rerender } = render(
       <DetailPanel

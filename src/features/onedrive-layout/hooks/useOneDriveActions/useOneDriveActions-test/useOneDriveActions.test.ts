@@ -386,6 +386,19 @@ describe('useOneDriveActions', () => {
       expect(mockSoftDeleteFile).not.toHaveBeenCalled();
     });
 
+    it('deletes a plain file, which has no container of its own, for good even when everything a soft delete needs is resolved', async () => {
+      const plainFile = { kind: 'file' as const, uri: 'https://pod.example/notes/todo.txt', name: 'todo.txt' };
+      const { result } = renderHook(() => useOneDriveActions({ ...softDeleteArgs(), selected: plainFile }));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+      expect(mockConfirm).toHaveBeenCalledWith(expect.stringContaining('cannot be undone'));
+      expect(mockDeleteResource).toHaveBeenCalledWith(
+        expect.objectContaining({ containerUri: plainFile.uri, metadataUri: undefined, singleFileOnly: true }),
+      );
+    });
+
     it('falls back to deleteResource when ownerWebId is missing', async () => {
       const { result } = renderHook(() =>
         useOneDriveActions({ ...softDeleteArgs(), ownerWebId: undefined }),

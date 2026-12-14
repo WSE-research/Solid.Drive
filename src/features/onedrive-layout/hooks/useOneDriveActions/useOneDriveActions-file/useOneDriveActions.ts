@@ -92,8 +92,12 @@ export function useOneDriveActions({
 
     // Soft-deletes when the owner and catalog data are available, otherwise
     // falls back to a permanent delete. A file also needs its own catalog
-    // row (`entry`); a folder gets what it needs from its catalog subtree.
-    const canSoftDeleteFile = selected.kind === 'file' && !!storageRootUri && !!entry && !!catalogUri && !!ownerWebId;
+    // row (`entry`) and a container of its own, which holds the binary and
+    // its `index.ttl`; a plain file that another app put straight into a
+    // folder has neither, so it is deleted for good after the matching
+    // confirmation. A folder gets what it needs from its catalog subtree.
+    const isFileContainer = selected.uri.endsWith('/');
+    const canSoftDeleteFile = selected.kind === 'file' && isFileContainer && !!storageRootUri && !!entry && !!catalogUri && !!ownerWebId;
     const canSoftDeleteFolder = selected.kind === 'folder' && !!storageRootUri && !!catalogUri && !!ownerWebId;
     const canSoftDelete = canSoftDeleteFile || canSoftDeleteFolder;
 
