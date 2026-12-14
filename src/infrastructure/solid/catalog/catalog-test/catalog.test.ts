@@ -10,6 +10,7 @@ import {
   FILE_CLASS_URI,
   LEGACY_FOLDER_CLASS_URI,
   removeFromCatalog,
+  setCatalogEntryDescription,
   linkCatalogToProfile,
   parseCatalog,
   parseCatalogRecovering,
@@ -664,6 +665,112 @@ describe("buildEmptyCatalogTurtle", () => {
   it("marks the empty document as a catalog", () => {
     const turtle = buildEmptyCatalogTurtle("https://pod.example/catalog.ttl");
     expect(turtle).toContain("<> a dcat:Catalog .");
+  });
+});
+
+// ─── setCatalogEntryDescription ────────────────────────────────────────────
+
+describe("setCatalogEntryDescription", () => {
+  const catalogUri = "https://pod.example/catalog.ttl";
+  const instanceUri = "https://pod.example/my-app/report/index.ttl";
+  const otherUri = "https://pod.example/my-app/other/index.ttl";
+
+  const catalogWith = (description: string) => `
+    @prefix dcat: <http://www.w3.org/ns/dcat#> .
+    @prefix dcterms: <http://purl.org/dc/terms/> .
+    <${catalogUri}> a dcat:Catalog ; dcat:dataset <${instanceUri}>, <${otherUri}> .
+    <${instanceUri}> a dcat:Dataset ; dcterms:title "report.pdf" ${description} ;
+      dcat:distribution <${instanceUri}#dist> .
+    <${instanceUri}#dist> a dcat:Distribution ; dcat:mediaType "application/pdf" .
+    <${otherUri}> a dcat:Dataset ; dcterms:title "other.txt" ; dcterms:description "Other file" .
+  `.trim();
+
+  const entry = (turtle: string, uri: string) => parseCatalog(turtle, catalogUri).find((row) => row.uri === uri);
+  const descriptionsOf = (turtle: string, uri: string) =>
+    new N3Store(new N3Parser({ baseIRI: catalogUri }).parse(turtle))
+      .getObjects(uri, "http://purl.org/dc/terms/description", null)
+      .map((term) => term.value);
+
+  it("replaces the row's description, so the row reads back with the new text", async () => {
+    const { fetch, calls } = capturingMock({ status: 200, body: catalogWith(`; dcterms:description "Old text"`) });
+    const result = await setCatalogEntryDescription({ catalogUri, instanceUri, description: "New text", fetch });
+
+    expect(result).toEqual({ updated: true });
+    expect(entry(putBody(calls), instanceUri)?.description).toBe("New text");
+    expect(descriptionsOf(putBody(calls), instanceUri)).toEqual(["New text"]);
+  });
+
+  it("replaces every description a row had, not only the first one", async () => {
+    const { fetch, calls } = capturingMock({
+      status: 200,
+      body: catalogWith(`; dcterms:description "One", "Two"`),
+    });
+    await setCatalogEntryDescription({ catalogUri, instanceUri, description: "Only this", fetch });
+    expect(descriptionsOf(putBody(calls), instanceUri)).toEqual(["Only this"]);
+  });
+
+  it("adds a description to a row that had none", async () => {
+    const { fetch, calls } = capturingMock({ status: 200, body: catalogWith("") });
+    await setCatalogEntryDescription({ catalogUri, instanceUri, description: "First text", fetch });
+    expect(entry(putBody(calls), instanceUri)?.description).toBe("First text");
+  });
+
+  it("stores the text without surrounding whitespace", async () => {
+    const { fetch, calls } = capturingMock({ status: 200, body: catalogWith("") });
+    await setCatalogEntryDescription({ catalogUri, instanceUri, description: "  padded  ", fetch });
+    expect(descriptionsOf(putBody(calls), instanceUri)).toEqual(["padded"]);
+  });
+
+  it("removes the description for a blank text", async () => {
+    const { fetch, calls } = capturingMock({ status: 200, body: catalogWith(`; dcterms:description "Old text"`) });
+    const result = await setCatalogEntryDescription({ catalogUri, instanceUri, description: "   ", fetch });
+
+    expect(result).toEqual({ updated: true });
+    expect(descriptionsOf(putBody(calls), instanceUri)).toEqual([]);
+  });
+
+  it("leaves every other row and the rest of the row as they were", async () => {
+    const { fetch, calls } = capturingMock({ status: 200, body: catalogWith(`; dcterms:description "Old text"`) });
+    await setCatalogEntryDescription({ catalogUri, instanceUri, description: "New text", fetch });
+
+    const written = putBody(calls);
+    expect(entry(written, otherUri)?.description).toBe("Other file");
+    expect(entry(written, instanceUri)).toMatchObject({ title: "report.pdf", mediaType: "application/pdf" });
+  });
+
+  it("writes nothing and reports it when the catalog does not list the row", async () => {
+    const { fetch, calls } = capturingMock({ status: 200, body: catalogWith("") });
+    const result = await setCatalogEntryDescription({
+      catalogUri,
+      instanceUri: "https://pod.example/my-app/gone/index.ttl",
+      description: "Late text",
+      fetch,
+    });
+
+    expect(result).toEqual({ updated: false });
+    expect(calls.map((call) => call.method)).toEqual(["GET"]);
+  });
+
+  it("does not create a catalog that does not exist", async () => {
+    const { fetch, calls } = capturingMock({ status: 404 });
+    const result = await setCatalogEntryDescription({ catalogUri, instanceUri, description: "Text", fetch });
+
+    expect(result).toEqual({ updated: false });
+    expect(calls.map((call) => call.method)).toEqual(["GET"]);
+  });
+
+  it("throws when the catalog GET fails for a reason other than 404", async () => {
+    const { fetch } = capturingMock({ status: 503 });
+    await expect(
+      setCatalogEntryDescription({ catalogUri, instanceUri, description: "Text", fetch }),
+    ).rejects.toThrow(`Failed to read ${catalogUri}`);
+  });
+
+  it("throws when the PUT fails", async () => {
+    const { fetch } = capturingMock({ status: 200, body: catalogWith("") }, 403);
+    await expect(
+      setCatalogEntryDescription({ catalogUri, instanceUri, description: "Text", fetch }),
+    ).rejects.toThrow(`Failed to write ${catalogUri}`);
   });
 });
 

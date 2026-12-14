@@ -144,6 +144,7 @@ vi.mock('@/features/onedrive-layout/components/ContextualToolbar', () => ({
 
 interface MockDetailPanelProps {
   open: boolean;
+  catalogUri?: string;
   onClose: () => void;
 }
 const mockDetailPanelProps = vi.fn<(props: MockDetailPanelProps) => void>();
@@ -482,6 +483,14 @@ describe('OneDriveLayout', () => {
     expect(screen.getByTestId('detail-panel')).toHaveAttribute(
       'data-open',
       'false',
+    );
+  });
+
+  it('gives the detail panel the catalog it reads the details from, so a description is saved there', () => {
+    window.history.replaceState({}, '', '/?view=my-files');
+    render(<OneDriveLayout />);
+    expect(mockDetailPanelProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ catalogUri: 'https://pod/catalog' }),
     );
   });
 

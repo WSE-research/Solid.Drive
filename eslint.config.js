@@ -24,7 +24,7 @@ const profileShape = {
 }
 const catalogEntryShape = {
   regex: 'catalogEntry\\.shapeTypes',
-  message: 'Do not read file metadata through the LDO catalog-entry shape: it merges every loaded document. Use useFileMetadata (@/features/file-explorer/hooks/useFileMetadata) or readFileMetadata (@/infrastructure/solid/fileMetadata), which read only the file\'s own index.ttl. Only useFileUpload and EditableDescription import the shape, to create data.',
+  message: 'Do not read file metadata through the LDO catalog-entry shape: it merges every loaded document. Use useFileMetadata (@/features/file-explorer/hooks/useFileMetadata) or readFileMetadata (@/infrastructure/solid/fileMetadata), which read only the file\'s own index.ttl. Only useFileUpload imports the shape, to create data.',
 }
 
 export default defineConfig([
@@ -240,12 +240,11 @@ export default defineConfig([
       }],
     },
   },
-  // The two modules that write file metadata through LDO create data with the
-  // catalog-entry shape. They may import it; they must not read with it.
+  // The module that writes file metadata through LDO creates data with the
+  // catalog-entry shape. It may import it; it must not read with it.
   {
     files: [
       'src/features/file-explorer/hooks/useFileUpload/useFileUpload-file/**/*.{ts,tsx}',
-      'src/features/onedrive-layout/components/DetailPanel/EditableDescription/EditableDescription-file/**/*.{ts,tsx}',
     ],
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', {

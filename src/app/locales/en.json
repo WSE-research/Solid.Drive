@@ -360,6 +360,7 @@
       "addDescription": "Add a description…",
       "saving": "Saving…",
       "saveError": "Could not save description",
+      "saveFileMetadataError": "Description saved, but the file's own metadata could not be updated",
       "sharedWith": "Shared with {{name}}"
     },
     "createMenu": {
