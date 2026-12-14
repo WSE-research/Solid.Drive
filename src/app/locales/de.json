@@ -137,6 +137,7 @@
       "unreadable": "Der Katalog Ihrer Dateien konnte nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben. Versuchen Sie es später erneut.",
       "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben: Die Titel und Beschreibungen der enthaltenen Dateien gingen sonst verloren."
     },
+    "deleteCatalogEntryLeft": "Es wurde entfernt, aber sein Katalogeintrag ließ sich nicht löschen und wird deshalb weiter angezeigt. Löschen Sie es erneut, um den Eintrag zu entfernen.",
     "deleteProtected": {
       "storageRoot": "Dies ist das Wurzelverzeichnis Ihres Pod-Speichers. Es kann nicht gelöscht werden.",
       "profile": "Hier liegt Ihr WebID-Profil, das Sie zum Anmelden benötigen. Löschen ist deshalb nicht möglich.",
@@ -364,6 +365,7 @@
       "addDescription": "Beschreibung hinzufügen…",
       "saving": "Speichert…",
       "saveError": "Beschreibung konnte nicht gespeichert werden",
+      "saveFileMetadataError": "Beschreibung gespeichert, aber die Metadaten der Datei konnten nicht aktualisiert werden",
       "sharedWith": "Geteilt mit {{name}}"
     },
     "createMenu": {

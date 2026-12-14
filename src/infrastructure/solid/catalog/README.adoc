@@ -2,7 +2,7 @@
 
 DCAT catalog operations for Solid Pods. All communication goes through raw `fetch`; LDO is not used.
 
-The mutating functions (`appendToCatalog`, `appendFolderToCatalog`, `ensureCatalogRootEntry`, `removeFromCatalog`) read the whole Turtle document, apply the change to an in-memory N3 store, and PUT it back, rather than SPARQL PATCH, since PATCH support is inconsistent across Solid servers. A 404 GET starts from an empty store, so the same round trip creates the catalog on first write. `linkCatalogToProfile` is the exception: it stays a single-triple SPARQL PATCH, since the profile document is shared with other apps and a full rewrite is a bigger blast radius than one triple justifies.
+The mutating functions (`appendToCatalog`, `appendFolderToCatalog`, `ensureCatalogRootEntry`, `setCatalogEntryDescription`, `removeFromCatalog`) read the whole Turtle document, apply the change to an in-memory N3 store, and PUT it back, rather than SPARQL PATCH, since PATCH support is inconsistent across Solid servers. A 404 GET starts from an empty store, so the same round trip creates the catalog on first write. `linkCatalogToProfile` is the exception: it stays a single-triple SPARQL PATCH, since the profile document is shared with other apps and a full rewrite is a bigger blast radius than one triple justifies.
 
 A malformed existing document (leftover from an earlier bad write) gets truncated back to before the first syntax error and re-parsed, the same recovery `parseCatalogRecovering` uses for reads; a write then proceeds against that recovered prefix, which is what heals the document over time. Only a document with nothing recoverable makes the mutating functions throw, instead of risking an overwrite with an empty catalog.
 
@@ -24,7 +24,8 @@ Every entry also carries a unique tag, minted automatically unless a caller supp
 | `FOLDER_CLASS_URI` | The `sd:Folder` class/`conformsTo` value marking a folder
 | `FILE_CLASS_URI` | The `sd:File` value files are typed with. Descriptive only, nothing routes on it
 | `LEGACY_FOLDER_CLASS_URI` | The `ldp:Container` marker folders were written with before `sd:Folder` existed; `isFolderEntry` still recognizes it
-| `removeFromCatalog(...)` | Removes a dataset entry and tombstones its `sd:tag`, if it had one; no-ops if the catalog isn't reachable (`HEAD` check first)
+| `setCatalogEntryDescription(params)` | Sets an existing row's `dcterms:description`, replacing every value it had, or removes it for a blank text. Writes nothing and returns `{ updated: false }` when the catalog or the row is missing, so a late save never leaves a description behind for a removed row. Used by the detail panel's description editor
+| `removeFromCatalog(...)` | Removes a dataset entry and tombstones its `sd:tag`, if it had one. A `HEAD` check comes first: a catalog that does not exist (`404` or `410`) has no row to remove, so that is a no-op; any other failed check throws, like a failed read or write, so a caller never reports a row as removed that is still listed
 | `parseCatalog(turtleText, baseUri?)` | Parses Turtle into `CatalogEntry[]`, including each entry's `parentUri` from `sd:hasParent`. Malformed Turtle comes back as `[]`, the same as a genuinely empty catalog
 | `parseCatalogRecovering(turtleText, baseUri)` | Same as `parseCatalog`, but salvages what it can from malformed Turtle and returns the parse error alongside the recovered entries, instead of discarding it. `useCatalog` uses this so a corrupt catalog still shows what could be read
 | `linkCatalogToProfile(catalogUri, webId, fetch)` | Adds `<WebID> dcat:catalog <catalog>` to the user's profile document via SPARQL PATCH, the statement `resolveCatalogUri` reads back. Earlier versions wrote the link about the profile document (`<card> dcat:catalog`) instead; that statement is not read and is left in place
@@ -40,6 +41,7 @@ The vocabulary (`sd:StorageObject`, `sd:Folder`, `sd:File`, `sd:hasParent`, `sd:
 
 * link:../../../features/file-explorer/hooks/useFileUpload/[useFileUpload] calls `appendToCatalog` and `linkCatalogToProfile` from this module during the upload sequence.
 * link:../../../features/file-explorer/hooks/useCreateFolder/[useCreateFolder] calls `appendFolderToCatalog` and `linkCatalogToProfile` when a folder is created.
+* link:../../../features/onedrive-layout/components/DetailPanel/EditableDescription/[EditableDescription] calls `setCatalogEntryDescription` when the user edits a file's description in the detail panel.
 * link:../../../features/file-explorer/hooks/useCatalogRootEntry/[useCatalogRootEntry] calls `ensureCatalogRootEntry` on app start.
 * link:../../../features/file-explorer/hooks/useCatalog/[useCatalog] splits parsed entries into files and folders using `FOLDER_CLASS_URI`.
 * link:../../../features/file-explorer/hooks/useSharedCatalog/[useSharedCatalog] calls `parseCatalog` from this module to read both the shared and main catalog documents.

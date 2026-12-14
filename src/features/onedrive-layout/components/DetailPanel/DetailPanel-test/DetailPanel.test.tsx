@@ -9,8 +9,24 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('../EditableDescription', () => ({
-  EditableDescription: ({ initial }: { initial: string | undefined }) => (
-    <div data-testid="mock-editable-description" data-initial={initial ?? ''} />
+  EditableDescription: ({
+    initial,
+    metadataUri,
+    catalogUri,
+    catalogEntryUri,
+  }: {
+    initial: string | undefined;
+    metadataUri: string;
+    catalogUri: string | undefined;
+    catalogEntryUri: string | undefined;
+  }) => (
+    <div
+      data-testid="mock-editable-description"
+      data-initial={initial ?? ''}
+      data-metadata-uri={metadataUri}
+      data-catalog-uri={catalogUri ?? ''}
+      data-catalog-entry-uri={catalogEntryUri ?? ''}
+    />
   ),
 }));
 
@@ -68,6 +84,7 @@ const fileDetails = {
   uri: 'https://pod/app/report/',
   name: 'report.pdf',
   metadataUri: 'https://pod/app/report/index.ttl',
+  catalogEntryUri: 'https://pod/app/report/index.ttl',
   binaryUri: undefined,
   description: undefined,
   mediaType: 'application/pdf',
@@ -222,6 +239,19 @@ describe('DetailPanel', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('offers no description field for a file without a catalog row, which has no index.ttl to hold one', () => {
+    const plainFile = { kind: 'file' as const, uri: 'https://pod/notes/todo.txt', name: 'todo.txt' };
+    render(
+      <DetailPanel
+        open
+        selected={plainFile}
+        details={{ ...fileDetails, uri: plainFile.uri, name: plainFile.name, metadataUri: undefined, mediaType: undefined, byteSize: undefined }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId('mock-editable-description')).not.toBeInTheDocument();
+  });
+
   it('renders HasAccessRow for both files and folders', () => {
     const { rerender } = render(
       <DetailPanel
@@ -262,6 +292,22 @@ describe('DetailPanel', () => {
       'data-initial',
       'The Q1 report',
     );
+  });
+
+  it('has the description saved to the catalog row it was read from', () => {
+    render(
+      <DetailPanel
+        open
+        selected={fileSelected}
+        details={{ ...fileDetails, catalogEntryUri: 'https://pod/app/report/index.ttl' }}
+        catalogUri="https://pod/catalog.ttl"
+        onClose={vi.fn()}
+      />,
+    );
+    const editor = screen.getByTestId('mock-editable-description');
+    expect(editor).toHaveAttribute('data-catalog-uri', 'https://pod/catalog.ttl');
+    expect(editor).toHaveAttribute('data-catalog-entry-uri', 'https://pod/app/report/index.ttl');
+    expect(editor).toHaveAttribute('data-metadata-uri', 'https://pod/app/report/index.ttl');
   });
 
   it('renders the Pod URI row with the resource URI', () => {

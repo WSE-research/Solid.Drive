@@ -137,6 +137,7 @@
       "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
       "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost."
     },
+    "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
     "deleteProtected": {
       "storageRoot": "This is the root of your Pod storage. It cannot be deleted.",
       "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",
@@ -364,6 +365,7 @@
       "addDescription": "Add a description…",
       "saving": "Saving…",
       "saveError": "Could not save description",
+      "saveFileMetadataError": "Description saved, but the file's own metadata could not be updated",
       "sharedWith": "Shared with {{name}}"
     },
     "createMenu": {

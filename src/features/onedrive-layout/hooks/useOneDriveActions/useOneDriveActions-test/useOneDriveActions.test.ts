@@ -33,7 +33,8 @@ vi.mock('@/features/file-explorer/services/downloadResource', () => ({
   downloadResource: (...args: unknown[]) => mockDownloadResource(...args),
 }));
 
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
 }));
 
@@ -383,6 +384,19 @@ describe('useOneDriveActions', () => {
       });
       expect(mockDeleteResource).toHaveBeenCalled();
       expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+    });
+
+    it('deletes a plain file, which has no container of its own, for good even when everything a soft delete needs is resolved', async () => {
+      const plainFile = { kind: 'file' as const, uri: 'https://pod.example/notes/todo.txt', name: 'todo.txt' };
+      const { result } = renderHook(() => useOneDriveActions({ ...softDeleteArgs(), selected: plainFile }));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+      expect(mockConfirm).toHaveBeenCalledWith(expect.stringContaining('cannot be undone'));
+      expect(mockDeleteResource).toHaveBeenCalledWith(
+        expect.objectContaining({ containerUri: plainFile.uri, metadataUri: undefined, singleFileOnly: true }),
+      );
     });
 
     it('falls back to deleteResource when ownerWebId is missing', async () => {

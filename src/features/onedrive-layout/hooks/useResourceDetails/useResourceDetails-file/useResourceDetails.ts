@@ -19,7 +19,15 @@ export type ResourceDetails =
       kind: 'file';
       uri: string;
       name: string;
-      metadataUri: string;
+      /**
+       * The file's `index.ttl`, which holds its description. Undefined
+       * for a file without a catalog row, such as a plain file that
+       * another app put straight into a folder: it has no `index.ttl` of
+       * its own, so there is no description to edit.
+       */
+      metadataUri: string | undefined;
+      /** IRI of the catalog row the details come from; undefined when the file has none */
+      catalogEntryUri: string | undefined;
       binaryUri: string | undefined;
       description: string | undefined;
       mediaType: string | undefined;
@@ -68,7 +76,8 @@ export function useResourceDetails({
       kind: 'file',
       uri: selection.uri,
       name: entry?.title ?? selection.name,
-      metadataUri: `${selection.uri}${INDEX_FILE}`,
+      metadataUri: entry ? `${selection.uri}${INDEX_FILE}` : undefined,
+      catalogEntryUri: entry?.uri,
       binaryUri: entry?.accessURL,
       description: entry?.description,
       mediaType: entry?.mediaType,

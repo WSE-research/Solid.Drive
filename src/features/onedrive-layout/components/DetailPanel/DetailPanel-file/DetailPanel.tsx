@@ -35,6 +35,8 @@ interface DetailPanelProps {
   open: boolean;
   selected: SelectedResource;
   details: ResourceDetails | null;
+  /** The catalog `details` were read from; the description editor saves there */
+  catalogUri?: string;
   onClose: () => void;
 }
 
@@ -139,6 +141,7 @@ export const DetailPanel: FunctionComponent<DetailPanelProps> = ({
   open,
   selected,
   details,
+  catalogUri,
   onClose,
 }) => {
   const [translate] = useTranslation();
@@ -176,7 +179,7 @@ export const DetailPanel: FunctionComponent<DetailPanelProps> = ({
           )}
         </detail-panel-empty>
       ) : (
-        <DetailPanelBody details={details} />
+        <DetailPanelBody details={details} catalogUri={catalogUri} />
       )}
     </detail-panel>
   );
@@ -184,6 +187,7 @@ export const DetailPanel: FunctionComponent<DetailPanelProps> = ({
 
 interface DetailPanelBodyProps {
   details: NonNullable<ResourceDetails>;
+  catalogUri: string | undefined;
 }
 
 type Translate = ReturnType<typeof useTranslation>[0];
@@ -238,6 +242,7 @@ const buildFolderRows = (
 
 const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
   details,
+  catalogUri,
 }) => {
   const [translate] = useTranslation();
 
@@ -251,10 +256,14 @@ const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
       {details.kind === 'file' && (
         <>
           <FilePreview details={details} />
-          <EditableDescription
-            metadataUri={details.metadataUri}
-            initial={details.description}
-          />
+          {details.metadataUri && (
+            <EditableDescription
+              metadataUri={details.metadataUri}
+              catalogUri={catalogUri}
+              catalogEntryUri={details.catalogEntryUri}
+              initial={details.description}
+            />
+          )}
         </>
       )}
       <detail-panel-section>

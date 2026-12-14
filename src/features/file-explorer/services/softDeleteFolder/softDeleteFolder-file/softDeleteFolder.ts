@@ -210,8 +210,9 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   }
 
   const deleteResult = await deleteResource({ containerUri, metadataUri: containerUri, catalogUri, fetch });
+  // The entry is in the Recycle Bin from here on, whatever the delete reports.
+  notifyCatalogChanged(trashCatalogUri);
   if (!deleteResult.ok) return deleteResult;
 
-  notifyCatalogChanged(trashCatalogUri);
   return { ok: true, trashItemContainerUri };
 }

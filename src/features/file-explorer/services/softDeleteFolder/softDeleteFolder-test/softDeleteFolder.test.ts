@@ -444,12 +444,14 @@ describe('softDeleteFolder', () => {
     expect(mockDeleteResource).toHaveBeenCalledWith({ containerUri: trashItemContainerUri, fetch: fetchFn });
   });
 
-  it('leaves the trash copy intact and returns the failure when the original delete fails', async () => {
+  it('leaves the trash copy intact, returns the failure, and has the Recycle Bin read again when the original delete fails', async () => {
     mockDeleteResource.mockResolvedValueOnce({ ok: false, reason: '403 Forbidden' });
     const result = await softDeleteFolder(softDeleteArgs());
 
     expect(result).toEqual({ ok: false, reason: '403 Forbidden' });
     expect(mockDeleteResource).toHaveBeenCalledTimes(1);
-    expect(mockNotifyCatalogChanged).not.toHaveBeenCalled();
+    // The entry is in the Recycle Bin, so the Recycle Bin view has to show it.
+    expect(mockNotifyCatalogChanged).toHaveBeenCalledTimes(1);
+    expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(trashCatalogUri);
   });
 });

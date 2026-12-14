@@ -26,6 +26,7 @@ import type {
 import type { RestoreTrashedFolderResult } from '@/features/file-explorer/services/restoreTrashedFolder';
 import { NOT_A_TRASH_ENTRY } from '@/features/file-explorer/services/resourceBoundaries';
 import { containerUriFromCatalogUri, safeDecodeUriTail } from '@/features/onedrive-layout/formatting';
+import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 import { TrashTable } from './TrashTable';
 
 /** How many items a toast names before it cuts the list short. */
@@ -168,15 +169,20 @@ export const TrashView: FunctionComponent = () => {
       }
 
       // A row of the trash catalog that names something outside the
-      // Recycle bin is not deleted; say so in the user's language.
-      showError(
-        result.reason === NOT_A_TRASH_ENTRY
-          ? translate(
-              'oneDriveLayout.trashView.toast.notATrashEntry',
-              'This is not an item of the Recycle bin, so it was left alone.',
-            )
-          : `${translate('oneDriveLayout.trashView.toast.purgeFail', 'Delete failed')}: ${result.reason}`,
-      );
+      // Recycle bin is not deleted, and an item whose row could not be
+      // removed is still listed; say so in the user's language.
+      if (result.reason === NOT_A_TRASH_ENTRY) {
+        showError(
+          translate(
+            'oneDriveLayout.trashView.toast.notATrashEntry',
+            'This is not an item of the Recycle bin, so it was left alone.',
+          ),
+        );
+      } else if (result.reason === CATALOG_ENTRY_NOT_REMOVED) {
+        showError(translate('fileExplorer.deleteCatalogEntryLeft'));
+      } else {
+        showError(`${translate('oneDriveLayout.trashView.toast.purgeFail', 'Delete failed')}: ${result.reason}`);
+      }
     },
     [confirm, purge, showSuccess, showError, translate],
   );

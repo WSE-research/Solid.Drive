@@ -12,6 +12,7 @@ import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { deleteProtectionKindOfReason } from "@/features/file-explorer/services/deleteProtection";
 import { HOLDS_MORE_THAN_ONE_FILE } from "@/features/file-explorer/services/resourceBoundaries";
 import { catalogReadFailureOfReason } from "@/features/file-explorer/services/catalogReadFailure";
+import { CATALOG_ENTRY_NOT_REMOVED } from "@/features/file-explorer/services/deleteResource";
 
 /**
  * Result shape both {@link deleteResource} and {@link softDeleteFile}
@@ -67,7 +68,11 @@ export interface UseGuardedSoftDeleteReturn {
  * only looks like a file (`HOLDS_MORE_THAN_ONE_FILE`), or did not move a
  * folder because the catalog could not be read completely (see
  * `catalogReadFailure`), the toast is the translated explanation of that
- * refusal instead of `failedMessage` with the service's reason.
+ * refusal instead of `failedMessage` with the service's reason. The same
+ * holds for a delete that removed the item but not its catalog row
+ * (`CATALOG_ENTRY_NOT_REMOVED`): it is no success, so `onSuccess` does
+ * not run, and the toast says that the item is still listed and that
+ * deleting it again removes the entry.
  *
  * @public
  */
@@ -95,6 +100,8 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
             showError(translate(`fileExplorer.deleteCatalogNotRead.${catalogFailure}`));
           } else if (result.reason === HOLDS_MORE_THAN_ONE_FILE) {
             showError(translate("fileExplorer.deleteHoldsMoreThanOneFile"));
+          } else if (result.reason === CATALOG_ENTRY_NOT_REMOVED) {
+            showError(translate("fileExplorer.deleteCatalogEntryLeft"));
           } else {
             showError(`${failedMessage}: ${result.reason}`);
           }

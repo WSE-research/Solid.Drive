@@ -6,8 +6,12 @@
  * operation fails before it removes anything from that container.
  * When `catalogUri` is given, every descendant container's catalog entry
  * is cleaned up too, so deleting a folder doesn't leave its contents
- * orphaned in the catalog. Catalog cleanup is best-effort because not
- * all resources are catalogued.
+ * orphaned in the catalog. A resource without a row is fine, since not
+ * all resources are catalogued; a row that could not be removed is not:
+ * the delete then goes on, and its result is
+ * {@link CATALOG_ENTRY_NOT_REMOVED}, so that it is never reported as a
+ * plain success while the row is still listed. Deleting again finishes
+ * the job, since a resource that is already gone counts as deleted.
  *
  * @packageDocumentation
  */
@@ -92,6 +96,27 @@ export const RESOURCE_RECREATED_DURING_DELETE =
   'A resource was re-created by someone else while it was being deleted, so it was kept.';
 
 /**
+ * Failure reason when everything was deleted, or moved to the Recycle
+ * Bin, but a catalog row of it could not be removed, so the item is still
+ * listed. Deleting it again removes the row. `softDeleteFile` reports the
+ * same.
+ *
+ * @public
+ */
+export const CATALOG_ENTRY_NOT_REMOVED =
+  'It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.';
+
+/**
+ * Whether a catalog row that a delete should have removed is still
+ * there. Shared by one delete and the deletes of its descendants.
+ *
+ * @internal
+ */
+interface CatalogCleanup {
+  entryLeft: boolean;
+}
+
+/**
  * Drops the companion `.acl` resource before deleting its resource.
  * Missing ACLs and deletion failures are ignored.
  * 
@@ -116,13 +141,13 @@ async function removeDescendantCatalogEntries(
   catalogUri: string,
   containerUri: string,
   fetch: FetchFn,
+  cleanup: CatalogCleanup,
 ): Promise<void> {
-  await removeFromCatalog(catalogUri, containerUri, fetch).catch((error: unknown) => {
-    void error;
-  });
-  await removeFromCatalog(catalogUri, `${containerUri}${INDEX_FILE}`, fetch).catch((error: unknown) => {
-    void error;
-  });
+  const markLeft = () => {
+    cleanup.entryLeft = true;
+  };
+  await removeFromCatalog(catalogUri, containerUri, fetch).catch(markLeft);
+  await removeFromCatalog(catalogUri, `${containerUri}${INDEX_FILE}`, fetch).catch(markLeft);
 }
 
 /**
@@ -141,6 +166,23 @@ export async function deleteResource(
     const protection = findDeleteProtection(args.containerUri, args.protect);
     if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
   }
+  const cleanup: CatalogCleanup = { entryLeft: false };
+  const result = await deleteTree(args, cleanup);
+  if (result.ok && cleanup.entryLeft) return { ok: false, reason: CATALOG_ENTRY_NOT_REMOVED };
+  return result;
+}
+
+/**
+ * The delete itself, recursive over nested containers. A catalog row
+ * that could not be removed is recorded in `cleanup` and does not stop
+ * the delete.
+ *
+ * @internal
+ */
+async function deleteTree(
+  args: DeleteResourceArgs,
+  cleanup: CatalogCleanup,
+): Promise<DeleteResourceResult> {
   try {
     // Only a container has children. A missing container (404 or 410) has
     // none either, and deleting it again is harmless. Any other failed
@@ -159,14 +201,13 @@ export async function deleteResource(
     for (const childUri of children) {
       const isContainer = childUri.endsWith('/');
       if (isContainer) {
-        const childResult = await deleteResource({
-          containerUri: childUri,
-          catalogUri: args.catalogUri,
-          fetch: args.fetch,
-        });
+        const childResult = await deleteTree(
+          { containerUri: childUri, catalogUri: args.catalogUri, fetch: args.fetch },
+          cleanup,
+        );
         if (!childResult.ok) return childResult;
         if (args.catalogUri) {
-          await removeDescendantCatalogEntries(args.catalogUri, childUri, args.fetch);
+          await removeDescendantCatalogEntries(args.catalogUri, childUri, args.fetch, cleanup);
         }
       } else {
         await dropCompanionAcl(childUri, args.fetch);
@@ -194,8 +235,8 @@ export async function deleteResource(
         args.catalogUri,
         args.metadataUri,
         args.fetch,
-      ).catch((error: unknown) => {
-        void error;
+      ).catch(() => {
+        cleanup.entryLeft = true;
       });
       notifyCatalogChanged(args.catalogUri);
     }

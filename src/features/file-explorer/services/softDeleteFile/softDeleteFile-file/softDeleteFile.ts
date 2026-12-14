@@ -38,22 +38,36 @@
  * appeared since the copy is refused by the server and stays, with that
  * content. A re-creation of the binary after the listing survives the
  * same way, though its `index.ttl` is already gone.
+ *
+ * Last, the file's row is removed from the catalog. If that fails, the
+ * result is {@link CATALOG_ENTRY_NOT_REMOVED}, not success: the file is
+ * in the Recycle Bin, but still listed.
+ *
+ * A delete that stopped half-way (the row could not be removed, or the
+ * connection dropped after the binary was deleted) can be repeated. When
+ * the binary is gone, the Recycle Bin is searched for the entry that the
+ * earlier delete wrote, by the tombstone's original location (the item's
+ * container, or a folder that held it). If there is
+ * one, the rest is finished as above (`index.ttl`, the container, the
+ * row) and no second entry is written; if there is none, nothing is
+ * removed, because nothing would keep a copy of what is left.
  */
 
 import { CONTENT_TYPES, DEFAULT_FILE_TYPE_URI, INDEX_FILE, SYSTEM_FILES, TRASH_RETENTION_DAYS } from "@/config";
-import { appendToCatalog, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { appendToCatalog, parseCatalogRecovering, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
 import type { CopiedRepresentation } from "@/infrastructure/solid/resourceCopy";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashContainerUri, getTrashItemContainerUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
-import { computeExpiry, writeTombstone } from "@/infrastructure/solid/tombstone";
+import { computeExpiry, readTombstone, writeTombstone } from "@/infrastructure/solid/tombstone";
+import type { Tombstone } from "@/infrastructure/solid/tombstone";
 import { snapshotAcl } from "@/infrastructure/wac/aclSnapshot";
 import { checkHasPermission } from "@/infrastructure/wac/wacAllow";
 import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
-import { deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
-import { DELETE_PROTECTION_REASONS, findDeleteProtection } from "@/features/file-explorer/services/deleteProtection";
-import { isDirectChildOf, isSameResource } from "@/features/file-explorer/services/resourceBoundaries";
+import { CATALOG_ENTRY_NOT_REMOVED, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
+import { DELETE_PROTECTION_REASONS, findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
+import { isDirectChildOf, isSameResource, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type { FetchFn } from "@/types/solid";
 import type { SharedEntry } from "@/types/sharing";
@@ -102,6 +116,12 @@ export type SoftDeleteFileResult =
 export const FILE_CHANGED_DURING_DELETE =
   "Someone else changed the file while it was being moved to the Recycle Bin, so it was kept. Check the current version.";
 
+/** Failure reason when the container holds no binary and no earlier delete of it is in the Recycle Bin. */
+const BINARY_NOT_LOCATED = "Could not locate the file's binary payload";
+
+/** Failure reason when the binary is gone and no earlier delete of it is in the Recycle Bin. */
+const BINARY_NOT_PRESENT = "File is not present in the active area";
+
 /**
  * Checks whether a container child can represent the file's binary payload.
  *
@@ -142,13 +162,17 @@ function pickSourceBinaryUri(containerUri: string, entry: SharedEntry, children:
 }
 
 /**
- * verifies that the file's binary is still live.
+ * Tells whether the file's binary is still there. Only "not found" (404
+ * or 410) means that it is gone.
  *
+ * @throws Error when the `HEAD` answers anything else: the state is unknown.
  * @internal
  */
-async function checkIsActive(binaryUri: string, fetch: FetchFn): Promise<boolean> {
+async function isBinaryPresent(binaryUri: string, fetch: FetchFn): Promise<boolean> {
   const response = await fetch(binaryUri, { method: "HEAD" });
-  return response.ok;
+  if (response.ok) return true;
+  if (response.status === 404 || response.status === 410) return false;
+  throw new Error(`${binaryUri}: ${response.status} ${response.statusText}`);
 }
 
 /**
@@ -292,6 +316,8 @@ type RemainderOutcome = { kind: "removed" } | { kind: "recreated" } | { kind: "f
 /**
  * Removes the rest of a file whose binary has just been deleted:
  * `index.ttl`, then the container itself with one non-recursive `DELETE`.
+ * `binaryUri` is null when the binary's name is not known; then any
+ * plausible binary in the listing counts as a re-created one.
  *
  * @remarks
  * Nothing but these two requests removes anything, so a resource that
@@ -305,10 +331,10 @@ type RemainderOutcome = { kind: "removed" } | { kind: "recreated" } | { kind: "f
  *
  * @internal
  */
-async function removeRestOfFileContainer(containerUri: string, binaryUri: string, fetch: FetchFn): Promise<RemainderOutcome> {
+async function removeRestOfFileContainer(containerUri: string, binaryUri: string | null, fetch: FetchFn): Promise<RemainderOutcome> {
   try {
     const listed = await listContainerChildren(containerUri, fetch, { missingAsEmpty: true });
-    if (listed.some((child) => isSameResource(child, binaryUri))) return { kind: "recreated" };
+    if (listed.some((child) => (binaryUri ? isSameResource(child, binaryUri) : isBinaryCandidate(child)))) return { kind: "recreated" };
 
     const indexUri = `${containerUri}${INDEX_FILE}`;
     const indexResponse = await fetch(indexUri, { method: "DELETE" });
@@ -361,10 +387,107 @@ async function softDeleteAsFolder(args: SoftDeleteFileArgs): Promise<SoftDeleteF
     uniqueSuffix: args.uniqueSuffix,
     title: entry.title,
   });
-  if (!result.ok) return result;
-  await removeFromCatalog(catalogUri, entry.metadataUri, fetch).catch(() => {});
+  // A folder that was moved no longer needs this row, even if a row of its own is still listed.
+  if (!result.ok && result.reason !== CATALOG_ENTRY_NOT_REMOVED) return result;
+  const rowRemoved = await removeOwnRow(catalogUri, entry.metadataUri, fetch);
   notifyCatalogChanged(catalogUri);
-  return result;
+  return result.ok && rowRemoved ? result : { ok: false, reason: CATALOG_ENTRY_NOT_REMOVED };
+}
+
+/**
+ * Removes the item's own row from the main catalog.
+ *
+ * @returns False when it could not be removed, so the item is still listed.
+ * @internal
+ */
+function removeOwnRow(catalogUri: string, metadataUri: string, fetch: FetchFn): Promise<boolean> {
+  return removeFromCatalog(catalogUri, metadataUri, fetch).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** The title under which a file is listed in the Recycle Bin. */
+function trashTitleOf(entry: SharedEntry, containerUri: string): string {
+  return entry.title || resourceFileName(containerUri.replace(/\/$/, ""));
+}
+
+/**
+ * True when a Recycle Bin entry holds a copy of the container: an entry
+ * of the container itself (a file, or a folder from
+ * {@link softDeleteAsFolder}), or a folder entry of a folder that held it.
+ *
+ * @internal
+ */
+function entryHoldsCopyOf(tombstone: Tombstone, containerUri: string): boolean {
+  if (isSameResource(tombstone.originalContainerUri, containerUri)) return true;
+  if (tombstone.kind !== "folder") return false;
+  const folder = toComparableUri(tombstone.originalContainerUri.replace(/\/?$/, "/"));
+  const item = toComparableUri(containerUri);
+  return folder !== null && item !== null && item.startsWith(folder);
+}
+
+/**
+ * Finds the Recycle Bin entry that an earlier delete of this item wrote,
+ * by the original location its tombstone names (see
+ * {@link entryHoldsCopyOf}). Only rows that can hold the item are read
+ * further: a file entry, keyed by its `index.ttl`, under the item's
+ * title, and any folder entry, keyed by the entry itself, since the item
+ * may have been moved there with a folder that held it.
+ *
+ * @returns The entry's container, or null when there is none.
+ * @throws Error when the trash catalog or a tombstone cannot be read.
+ * @internal
+ */
+async function findEarlierTrashEntry(args: SoftDeleteFileArgs): Promise<string | null> {
+  const { containerUri, storageRootUri, entry, fetch } = args;
+  const trashCatalogUri = getTrashCatalogUri(storageRootUri);
+  const response = await fetch(trashCatalogUri, { cache: "no-store" });
+  if (response.status === 404 || response.status === 410) return null;
+  if (!response.ok) throw new Error(`Failed to read ${trashCatalogUri}: ${response.status} ${response.statusText}`);
+  const { entries } = parseCatalogRecovering(await response.text(), trashCatalogUri);
+  const title = trashTitleOf(entry, containerUri);
+  for (const row of entries) {
+    const isFolderEntryRow = row.uri.endsWith("/");
+    if (!isFolderEntryRow && row.title !== title) continue;
+    const itemUri = isFolderEntryRow ? row.uri : row.uri.slice(0, row.uri.lastIndexOf("/") + 1);
+    if (!isTrashEntryContainer(itemUri, storageRootUri)) continue;
+    const tombstone = await readTombstone(getTombstoneUri(itemUri), fetch);
+    if (tombstone && entryHoldsCopyOf(tombstone, containerUri)) return itemUri;
+  }
+  return null;
+}
+
+/**
+ * Finishes an earlier delete of a file whose binary is already gone:
+ * removes `index.ttl`, the container, and the row, exactly as the delete
+ * would have, but only when the Recycle Bin holds the entry that delete
+ * wrote. No second entry is written.
+ *
+ * @remarks
+ * Without such an entry nothing is removed and the result is `refusal`:
+ * `index.ttl` may be all that is left of the item, and nothing would
+ * keep a copy of it. The same holds when the Recycle Bin cannot be read.
+ *
+ * @internal
+ */
+async function finishEarlierDelete(args: SoftDeleteFileArgs, binaryUri: string | null, refusal: string): Promise<SoftDeleteFileResult> {
+  const { containerUri, catalogUri, entry, fetch } = args;
+  let trashItemContainerUri: string | null;
+  try {
+    trashItemContainerUri = await findEarlierTrashEntry(args);
+  } catch (error) {
+    return { ok: false, reason: errorMessage(error) };
+  }
+  if (!trashItemContainerUri) return { ok: false, reason: refusal };
+
+  const remainder = await removeRestOfFileContainer(containerUri, binaryUri, fetch);
+  if (remainder.kind === "recreated") return { ok: false, reason: FILE_CHANGED_DURING_DELETE };
+  if (remainder.kind === "failed") return { ok: false, reason: remainder.reason };
+
+  const rowRemoved = await removeOwnRow(catalogUri, entry.metadataUri, fetch);
+  notifyCatalogChanged(catalogUri);
+  return rowRemoved ? { ok: true, trashItemContainerUri } : { ok: false, reason: CATALOG_ENTRY_NOT_REMOVED };
 }
 
 /**
@@ -399,10 +522,12 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   const protection = findDeleteProtection(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
   if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
 
-  // What the container holds decides whether this is a file at all.
+  // What the container holds decides whether this is a file at all. A
+  // container that is gone holds nothing; what is left of it, if anything,
+  // is the row of an earlier delete that did not finish.
   let children: string[];
   try {
-    children = containerUri.endsWith("/") ? await listContainerChildren(containerUri, fetch) : [];
+    children = containerUri.endsWith("/") ? await listContainerChildren(containerUri, fetch, { missingAsEmpty: true }) : [];
   } catch (error) {
     // The container could not be listed, which says nothing about its content.
     return { ok: false, reason: errorMessage(error) };
@@ -418,12 +543,19 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   // it goes to the Recycle Bin as the folder it is.
   if (holdsMoreThanTheFile) return softDeleteAsFolder(args);
   if (!sourceBinaryUri) {
-    return { ok: false, reason: "Could not locate the file's binary payload" };
+    // A plain file has no container of its own, so there is nothing to finish either.
+    return containerUri.endsWith("/")
+      ? finishEarlierDelete(args, null, BINARY_NOT_LOCATED)
+      : { ok: false, reason: BINARY_NOT_LOCATED };
   }
 
-  if (!(await checkIsActive(sourceBinaryUri, fetch))) {
-    return { ok: false, reason: "File is not present in the active area" };
+  let binaryPresent: boolean;
+  try {
+    binaryPresent = await isBinaryPresent(sourceBinaryUri, fetch);
+  } catch (error) {
+    return { ok: false, reason: errorMessage(error) };
   }
+  if (!binaryPresent) return finishEarlierDelete(args, sourceBinaryUri, BINARY_NOT_PRESENT);
   if (!(await checkHasPermission(sourceBinaryUri, containerUri, fetch))) {
     return { ok: false, reason: "Missing permission to delete this file" };
   }
@@ -476,7 +608,7 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
       parentUri: "",
       mediaType: entry.mediaType || CONTENT_TYPES.OCTET_STREAM,
       byteSize: entry.byteSize,
-      title: entry.title || resourceFileName(containerUri.replace(/\/$/, "")),
+      title: trashTitleOf(entry, containerUri),
       description: entry.description,
       modified: entry.modified || now.toISOString(),
       publisherWebId: ownerWebId,
@@ -512,9 +644,11 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   }
   if (remainder.kind === "failed") return { ok: false, reason: remainder.reason };
 
-  // Best-effort, as before: a row that could not be removed does not undo the delete.
-  await removeFromCatalog(catalogUri, entry.metadataUri, fetch).catch(() => {});
+  // A row that could not be removed does not undo the delete, but it is
+  // reported: the file is in the Recycle Bin and still listed, until a
+  // second delete finishes the job (see finishEarlierDelete).
+  const rowRemoved = await removeOwnRow(catalogUri, entry.metadataUri, fetch);
   notifyCatalogChanged(catalogUri);
   notifyCatalogChanged(trashCatalogUri);
-  return { ok: true, trashItemContainerUri };
+  return rowRemoved ? { ok: true, trashItemContainerUri } : { ok: false, reason: CATALOG_ENTRY_NOT_REMOVED };
 }

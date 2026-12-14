@@ -485,10 +485,73 @@ export async function ensureCatalogRootEntry(params: EnsureCatalogRootEntryParam
 }
 
 /**
+ * Parameters for {@link setCatalogEntryDescription}.
+ *
+ * @public
+ */
+export interface SetCatalogEntryDescriptionParams {
+  /** URI of the catalog resource */
+  catalogUri: string;
+  /** URI of the row (dataset) to describe; for a file, its `index.ttl` */
+  instanceUri: string;
+  /** The new description; blank removes it */
+  description: string;
+  /** Authenticated fetch function */
+  fetch: FetchFn;
+}
+
+/**
+ * Result of {@link setCatalogEntryDescription}.
+ *
+ * @public
+ */
+export interface SetCatalogEntryDescriptionResult {
+  /** False when the catalog does not list the row, so nothing was written */
+  updated: boolean;
+}
+
+/**
+ * Sets the `dcterms:description` of an existing catalog row, replacing
+ * every value it had, or removes it when the description is blank.
+ *
+ * @remarks
+ * Only a row the catalog lists is changed. When the catalog or the row is
+ * missing (never listed, or removed in the meantime by a delete in another
+ * tab or app), nothing is written and `updated` is false, so a late save
+ * never leaves a description behind for a row that is gone. The check and
+ * the change run in one queued, conflict-safe write, like every other
+ * mutation here.
+ *
+ * @public
+ */
+export async function setCatalogEntryDescription(
+  params: SetCatalogEntryDescriptionParams,
+): Promise<SetCatalogEntryDescriptionResult> {
+  const { catalogUri, instanceUri, description, fetch } = params;
+  const text = description.trim();
+
+  let updated = false;
+  await withCatalogStore(catalogUri, fetch, (store) => {
+    // The mutation runs again on a retry, against the catalog read again.
+    updated = false;
+    const instance = namedNode(instanceUri);
+    if (store.countQuads(namedNode(catalogUri), DCAT_DATASET, instance, null) === 0) return false;
+
+    store.removeQuads(store.getQuads(instance, DCTERMS_DESCRIPTION, null, null));
+    if (text) store.addQuad(quad(instance, DCTERMS_DESCRIPTION, literal(text)));
+    updated = true;
+  });
+  return { updated };
+}
+
+/**
  *  Removes a dataset and its distribution metadata from a DCAT catalog.
  *
  * @remarks
- * Returns without modification when the catalog is unavailable. The catalog
+ * Returns without modification when the catalog does not exist (`404` or
+ * `410`): there is no row to remove. Any other failed check (`401`,
+ * `403`, `5xx`) throws, like a failed read or write, so that a caller
+ * never takes a row that is still listed for removed. The catalog
  * is updated through a single read and write, so all related triples are
  * removed together. If the entry carried an OR-set tag, that tag is
  * tombstoned before the write completes, so a stale re-add of it gets
@@ -509,7 +572,10 @@ export async function removeFromCatalog(
   fetch: FetchFn
 ): Promise<void> {
   const headResponse = await fetch(catalogUri, { method: "HEAD" });
-  if (!headResponse.ok) return;
+  if (headResponse.status === 404 || headResponse.status === 410) return;
+  if (!headResponse.ok) {
+    throw new Error(`Failed to read ${catalogUri}: ${headResponse.status} ${headResponse.statusText}`);
+  }
 
   // The mutation runs again when a concurrent write forces a retry, so a
   // tag is tombstoned only once per call, not once per attempt.

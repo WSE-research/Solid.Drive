@@ -4,6 +4,7 @@ import { useGuardedSoftDelete } from '../useGuardedSoftDelete-file/useGuardedSof
 import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/deleteProtection';
 import { HOLDS_MORE_THAN_ONE_FILE } from '@/features/file-explorer/services/resourceBoundaries';
 import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
+import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string) => `translated:${key}`],
@@ -142,6 +143,19 @@ describe('useGuardedSoftDelete', () => {
       expect(onSuccess).not.toHaveBeenCalled();
     },
   );
+
+  it('does not report success, but says in the user\'s language that the item is still listed, when its catalog row was not removed', async () => {
+    const onSuccess = vi.fn();
+    const run = vi.fn().mockResolvedValue({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    const { result } = renderHook(() => useGuardedSoftDelete());
+
+    await result.current.runGuardedDelete({ resourceUri, confirmMessage: 'Delete it?', failedMessage: 'Delete failed', successMessage: 'Deleted', onSuccess, run });
+
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith('translated:fileExplorer.deleteCatalogEntryLeft');
+    expect(mockShowSuccess).not.toHaveBeenCalled();
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
 
   it('reports a thrown Error the same way as an { ok: false } result', async () => {
     const run = vi.fn().mockRejectedValue(new Error('network down'));

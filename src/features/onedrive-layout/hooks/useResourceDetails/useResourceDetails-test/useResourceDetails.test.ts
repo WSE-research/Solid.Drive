@@ -53,6 +53,8 @@ describe('useResourceDetails', () => {
       uri: 'https://pod/app/doc/',
       name: 'doc.pdf',
       metadataUri: 'https://pod/app/doc/index.ttl',
+      catalogEntryUri: 'https://pod/app/doc/index.ttl',
+      description: 'a description',
       mediaType: 'application/pdf',
       conformsTo: 'https://schema.org/MediaObject',
       byteSize: 12345,
@@ -72,9 +74,23 @@ describe('useResourceDetails', () => {
     expect(result.current).toMatchObject({
       kind: 'file',
       name: 'fallback-name.pdf',
+      catalogEntryUri: undefined,
+      description: undefined,
       mediaType: undefined,
       byteSize: undefined,
     });
+  });
+
+  it('names no description document for a file without a catalog row, such as a plain file another app wrote', () => {
+    const selection: NonNullable<SelectedResource> = {
+      kind: 'file',
+      uri: 'https://pod/notes/todo.txt',
+      name: 'todo.txt',
+    };
+    const { result } = renderHook(() =>
+      useResourceDetails({ selection, catalogByContainer: new Map([['https://pod/app/doc/', fileEntry]]) }),
+    );
+    expect(result.current).toMatchObject({ kind: 'file', uri: 'https://pod/notes/todo.txt', metadataUri: undefined });
   });
 
   it('returns folder details with item count when the selection is a folder', () => {

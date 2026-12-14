@@ -6,7 +6,7 @@ Returns a single `runGuardedDelete(args)`. The caller still decides *what* to ru
 
 `successMessage` is optional. `FileCard` never showed one, since the card disappearing from the list is feedback enough; `useOneDriveActions` does, since the layout doesn't remove anything from the DOM on its own.
 
-When a delete service refuses a resource the Pod or the app needs (link:../../services/deleteProtection/[deleteProtection]), the toast is the translated explanation for that kind of resource (`fileExplorer.deleteProtected.*`), not `failedMessage` followed by the service's English reason. The same holds when a permanent delete refuses a folder that only looks like a file (`HOLDS_MORE_THAN_ONE_FILE` of link:../../services/resourceBoundaries/[resourceBoundaries], shown as `fileExplorer.deleteHoldsMoreThanOneFile`). And it holds when a folder was not moved to the Recycle bin because the catalog could not be read completely (link:../../services/catalogReadFailure/[catalogReadFailure], shown as `fileExplorer.deleteCatalogNotRead.*`).
+When a delete service refuses a resource the Pod or the app needs (link:../../services/deleteProtection/[deleteProtection]), the toast is the translated explanation for that kind of resource (`fileExplorer.deleteProtected.*`), not `failedMessage` followed by the service's English reason. The same holds when a permanent delete refuses a folder that only looks like a file (`HOLDS_MORE_THAN_ONE_FILE` of link:../../services/resourceBoundaries/[resourceBoundaries], shown as `fileExplorer.deleteHoldsMoreThanOneFile`), and when a folder was not moved to the Recycle bin because the catalog could not be read completely (link:../../services/catalogReadFailure/[catalogReadFailure], shown as `fileExplorer.deleteCatalogNotRead.*`). A delete that removed the item but not its catalog row (`CATALOG_ENTRY_NOT_REMOVED` of link:../../services/deleteResource/[deleteResource], shown as `fileExplorer.deleteCatalogEntryLeft`) is no success either: `onSuccess` does not run, and the toast says that the item is still listed and that deleting it again removes the entry.
 
 == Navigation
 
@@ -18,3 +18,4 @@ link:../[file-explorer/hooks]
 * link:../../services/catalogReadFailure/[catalogReadFailure]
 * link:../../services/deleteProtection/[deleteProtection]
 * link:../../services/resourceBoundaries/[resourceBoundaries]
+* link:../../services/deleteResource/[deleteResource]
