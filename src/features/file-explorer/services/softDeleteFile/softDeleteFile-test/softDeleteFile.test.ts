@@ -233,7 +233,7 @@ describe('softDeleteFile', () => {
     mockRemoveFromCatalog.mockRejectedValueOnce(new Error('catalog offline'));
     const fetchFn = makeFetch();
 
-    expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    expect(await softDeleteFile(softDeleteArgs({ fetch: fetchFn }))).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED, partlyMoved: true });
     // The file itself was moved all the same, and both lists are told to refresh.
     expect(deletesOf(fetchFn)).toContain(sourceBinaryUri);
     expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(catalogUri);
@@ -279,7 +279,7 @@ describe('softDeleteFile', () => {
 
     const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
 
-    expect(result).toEqual({ ok: false, reason: expect.stringContaining('Someone else changed the file') });
+    expect(result).toEqual({ ok: false, reason: expect.stringContaining('Someone else changed the file'), partlyMoved: true });
     expect(listings).toBe(2);
     const deletes = fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url));
     expect(deletes).toEqual([sourceBinaryUri, `${sourceBinaryUri}.acl`]);
@@ -305,7 +305,7 @@ describe('softDeleteFile', () => {
 
     const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
 
-    expect(result).toEqual({ ok: false, reason });
+    expect(result).toEqual({ ok: false, reason, partlyMoved: true });
     expect(mockDeleteResource).not.toHaveBeenCalled();
     expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
     expect(mockNotifyCatalogChanged).not.toHaveBeenCalled();
@@ -342,7 +342,7 @@ describe('softDeleteFile', () => {
 
     const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
 
-    expect(result).toEqual({ ok: false, reason: 'offline' });
+    expect(result).toEqual({ ok: false, reason: 'offline', partlyMoved: true });
     expect(fetchFn.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url))).toEqual([
       sourceBinaryUri, `${sourceBinaryUri}.acl`,
     ]);

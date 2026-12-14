@@ -108,7 +108,17 @@ export interface SoftDeleteFileArgs {
  */
 export type SoftDeleteFileResult =
   | { ok: true; trashItemContainerUri: string }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /**
+       * Set when the failure came after the trash entry was complete and
+       * the original binary was deleted, or may have been: the Recycle Bin
+       * holds the file, and part or all of the original is gone. What was
+       * not removed yet is still in place.
+       */
+      partlyMoved?: true;
+    };
 
 /**
  * Failure reason when the original was written by someone else between
@@ -540,7 +550,7 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   }
   // The delete may have happened, so the trash copy stays: a stale trash
   // copy is a safe failure, a lost file is not.
-  if (binaryDelete.kind === "uncertain") return { ok: false, reason: binaryDelete.reason };
+  if (binaryDelete.kind === "uncertain") return { ok: false, reason: binaryDelete.reason, partlyMoved: true };
 
   // Exactly what was copied is removed: the binary above, now `index.ttl`,
   // and the container only if the server finds it empty.
@@ -548,9 +558,9 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   // The copied version was deleted, so its trash copy stays either way.
   if (remainder.kind === "recreated") {
     notifyCatalogChanged(trashCatalogUri);
-    return { ok: false, reason: FILE_CHANGED_DURING_DELETE };
+    return { ok: false, reason: FILE_CHANGED_DURING_DELETE, partlyMoved: true };
   }
-  if (remainder.kind === "failed") return { ok: false, reason: remainder.reason };
+  if (remainder.kind === "failed") return { ok: false, reason: remainder.reason, partlyMoved: true };
 
   // A row that could not be removed does not undo the delete, but it is
   // reported: the file is in the Recycle Bin and still listed, until a
@@ -558,5 +568,5 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   const rowRemoved = await removeOwnRow(catalogUri, entry.metadataUri, fetch);
   notifyCatalogChanged(catalogUri);
   notifyCatalogChanged(trashCatalogUri);
-  return rowRemoved ? { ok: true, trashItemContainerUri } : { ok: false, reason: CATALOG_ENTRY_NOT_REMOVED };
+  return rowRemoved ? { ok: true, trashItemContainerUri } : { ok: false, reason: CATALOG_ENTRY_NOT_REMOVED, partlyMoved: true };
 }

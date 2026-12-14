@@ -72,14 +72,21 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
   const [resolvingConflict, setResolvingConflict] = useState(false);
 
   /**
-   * What a failed restore also changed: a "replace" that moved the item
-   * in the way, and restored items that the rollback could not remove.
-   * Shown for "occupied" too, which can follow either.
+   * What a failed restore also changed: a "replace" that moved all or part
+   * of the item in the way, and restored items that the rollback could
+   * not remove. Shown for "occupied" too, which can follow either.
    */
   const reportFailureNotes = useCallback(
     (result: RestoreFailureNotes): boolean => {
       const notes: string[] = [];
-      if (result.occupantMovedToTrash) {
+      if (result.occupantPartlyMovedToTrash) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoreFailAfterPartialReplace',
+            'Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.',
+          ),
+        );
+      } else if (result.occupantMovedToTrash) {
         notes.push(
           translate(
             'oneDriveLayout.trashView.toast.restoreFailAfterReplace',

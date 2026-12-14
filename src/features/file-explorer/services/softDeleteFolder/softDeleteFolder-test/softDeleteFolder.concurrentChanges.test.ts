@@ -144,7 +144,7 @@ describe.each(tagKinds)('softDeleteFolder with %s entity tags', (_kind, weakTags
 
     const result = await moveDocsToBin(pod);
 
-    expect(result).toEqual({ ok: false, reason: FOLDER_CHANGED_WHILE_MOVED });
+    expect(result).toEqual({ ok: false, reason: FOLDER_CHANGED_WHILE_MOVED, partlyMoved: true });
     // The newer version is in place, with its description; the copied one is in the Recycle Bin.
     expect(pod.body(nestedFile)).toBe(EDITED);
     expect(pod.has(`${nestedContainer}index.ttl`)).toBe(true);
@@ -163,7 +163,7 @@ describe.each(tagKinds)('softDeleteFolder with %s entity tags', (_kind, weakTags
 
     const result = await moveDocsToBin(pod);
 
-    expect(result).toEqual({ ok: false, reason: FOLDER_CHANGED_WHILE_MOVED });
+    expect(result).toEqual({ ok: false, reason: FOLDER_CHANGED_WHILE_MOVED, partlyMoved: true });
     expect(pod.body(added)).toBe(ADDED);
     expect(pod.has(sub)).toBe(true);
     expect(pod.urlsWithBody(NESTED)).toEqual([`${trashItem}payload/sub/notes.txt/notes.txt`]);
@@ -215,7 +215,7 @@ describe('softDeleteFolder when a listing leaves something out', () => {
 
     const result = await moveDocsToBin(pod);
 
-    expect(result).toEqual({ ok: false, reason: FOLDER_CHANGED_WHILE_MOVED });
+    expect(result).toEqual({ ok: false, reason: FOLDER_CHANGED_WHILE_MOVED, partlyMoved: true });
     expect(pod.body(nestedFile)).toBe(NESTED);
     expect(pod.has(`${nestedContainer}index.ttl`)).toBe(true);
     expect(deletesBelow(pod, sub)).toEqual([]);

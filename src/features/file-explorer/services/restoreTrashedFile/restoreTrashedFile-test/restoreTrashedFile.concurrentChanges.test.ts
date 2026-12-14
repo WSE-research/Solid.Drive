@@ -129,6 +129,31 @@ describe.each([
     expect(pod.urlsWithBody(REPORT)).toEqual([`${trashItem}payload`]);
   });
 
+  it('says that part of the file that was in the way is in the Recycle Bin when another client saves it again while "replace" moves it', async () => {
+    const pod = await seedTrashedFile(weakTags);
+    pod.write(binary, 'the file in the way');
+    pod.write(index, `<> a <${DOCUMENT}> .`, 'text/turtle');
+    // Another client saves the file again right after "replace" deleted the one in the way.
+    let deleted = false;
+    let saved = false;
+    pod.intercept = (request) => {
+      if (deleted && !saved) {
+        saved = true;
+        pod.write(binary, THEIRS);
+      }
+      if (request.method === 'DELETE' && request.url === binary) deleted = true;
+      return undefined;
+    };
+
+    const result = await restore(pod, 'replace');
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed', occupantPartlyMovedToTrash: true });
+    expect(result).not.toHaveProperty('occupantMovedToTrash');
+    expect(pod.body(binary)).toBe(THEIRS);
+    expect(pod.urlsWithBody('the file in the way')).toHaveLength(1);
+    expect(pod.urlsWithBody(REPORT)).toEqual([`${trashItem}payload`]);
+  });
+
   it('removes what it wrote, and the folder it created, when nobody else wrote and the restore fails', async () => {
     const pod = await seedTrashedFile(weakTags);
     failCatalogWrites(pod);

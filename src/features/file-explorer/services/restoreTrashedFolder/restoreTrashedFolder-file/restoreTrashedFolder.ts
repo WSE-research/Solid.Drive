@@ -260,6 +260,9 @@ async function describeOccupant(
  * Moves whatever folder currently occupies the restore's target location
  * into the Recycle Bin, freeing it for the restore to proceed into.
  *
+ * @returns Null when the folder was moved; otherwise the failed result,
+ * which says whether all or part of the folder is in the Recycle Bin
+ * already.
  * @internal
  */
 async function replaceOccupant(
@@ -268,7 +271,7 @@ async function replaceOccupant(
   storageRootUri: string,
   ownerWebId: string,
   fetch: FetchFn,
-): Promise<void> {
+): Promise<RestoreTrashedFolderResult | null> {
   const result = await softDeleteFolder({
     containerUri: tombstone.originalContainerUri,
     storageRootUri,
@@ -276,7 +279,14 @@ async function replaceOccupant(
     ownerWebId,
     fetch,
   });
-  if (!result.ok) throw new Error(`Could not move the folder in the way to the Recycle Bin: ${result.reason}`);
+  if (result.ok) return null;
+  const moved: RestoreFailureNotes =
+    result.reason === CATALOG_ENTRY_NOT_REMOVED
+      ? { occupantMovedToTrash: true }
+      : result.partlyMoved
+        ? { occupantPartlyMovedToTrash: true }
+        : {};
+  return { ok: false, reason: "failed", detail: `Could not move the folder in the way to the Recycle Bin: ${result.reason}`, ...moved };
 }
 
 /**
@@ -439,7 +449,8 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     if (isOccupied && resolution === "replace") {
       if (!ownerWebId) return refused("Not logged in");
-      await replaceOccupant(tombstone, catalogUri, storageRootUri, ownerWebId, fetch);
+      const notMoved = await replaceOccupant(tombstone, catalogUri, storageRootUri, ownerWebId, fetch);
+      if (notMoved) return notMoved;
       occupantMovedToTrash = true;
     }
   } catch (error) {

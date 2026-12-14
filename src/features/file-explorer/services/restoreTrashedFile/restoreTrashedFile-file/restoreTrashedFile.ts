@@ -39,7 +39,7 @@ import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastruct
 import { restoreAclOrKeepPrivate } from "@/infrastructure/wac/aclSnapshot";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
-import { deleteResource } from "@/features/file-explorer/services/deleteResource";
+import { CATALOG_ENTRY_NOT_REMOVED, deleteResource } from "@/features/file-explorer/services/deleteResource";
 import { resolveKeepBothLocation } from "@/features/file-explorer/services/keepBothLocation";
 import {
   NOT_A_TRASH_ENTRY,
@@ -114,6 +114,13 @@ export interface RestoreTrashedFileArgs {
 export interface RestoreFailureNotes {
   /** A "replace" moved the item that was in the way to the Recycle Bin, and that move is not undone. */
   occupantMovedToTrash?: boolean;
+  /**
+   * A "replace" moved only part of the item that was in the way to the
+   * Recycle Bin: another client changed it meanwhile, or a step failed.
+   * The Recycle Bin holds a copy of the whole item; what was not moved is
+   * still in place.
+   */
+  occupantPartlyMovedToTrash?: true;
   /**
    * The rollback could not remove everything the restore wrote, because
    * another client wrote to the same place or a step failed: some
@@ -299,6 +306,8 @@ async function describeOccupant(
  * Moves whatever currently occupies the restore's target location into
  * the Recycle Bin, freeing it for the restore to proceed into.
  *
+ * @returns Null when it was moved; otherwise the failed result, which
+ * says whether all or part of it is in the Recycle Bin already.
  * @internal
  */
 async function replaceOccupant(
@@ -310,7 +319,7 @@ async function replaceOccupant(
   storageRootUri: string,
   ownerWebId: string,
   fetch: FetchFn,
-): Promise<void> {
+): Promise<RestoreTrashedFileResult | null> {
   const occupantAsSharedEntry: SharedEntry = occupantEntry
     ? {
         metadataUri: occupantEntry.uri,
@@ -342,7 +351,14 @@ async function replaceOccupant(
     ownerWebId,
     fetch,
   });
-  if (!result.ok) throw new Error(`Could not move the file in the way to the Recycle Bin: ${result.reason}`);
+  if (result.ok) return null;
+  const moved: RestoreFailureNotes =
+    result.reason === CATALOG_ENTRY_NOT_REMOVED
+      ? { occupantMovedToTrash: true }
+      : result.partlyMoved
+        ? { occupantPartlyMovedToTrash: true }
+        : {};
+  return { ok: false, reason: "failed", detail: `Could not move the file in the way to the Recycle Bin: ${result.reason}`, ...moved };
 }
 
 /**
@@ -424,7 +440,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
     if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
 
     if (occupant) {
-      await replaceOccupant(
+      const notMoved = await replaceOccupant(
         tombstone,
         catalogUri,
         `${tombstone.originalContainerUri}${INDEX_FILE}`,
@@ -434,6 +450,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
         ownerWebId,
         fetch,
       );
+      if (notMoved) return notMoved;
       occupantMovedToTrash = true;
     }
   } catch (error) {

@@ -146,4 +146,32 @@ describe.each([
     expect(restoreDeletes(pod, since, (url) => url === nestedFile)).toEqual([]);
     trashStillComplete(pod);
   });
+  it('says that part of the folder in the way is in the Recycle Bin when another client edits it while "replace" moves it', async () => {
+    const pod = await seedTrashedFolder(weakTags);
+    // The folder in the way, at the same place.
+    pod.write(topFile, 'top file in the way');
+    pod.write(`${folder}report.txt/index.ttl`, `<> a <${DOCUMENT}> .`, 'text/turtle');
+    pod.write(nestedFile, 'nested file in the way');
+    pod.write(`${sub}notes.txt/index.ttl`, `<> a <${DOCUMENT}> .`, 'text/turtle');
+    await appendFolderToCatalog({
+      catalogUri, folderUri: folder, parentUri: root, title: 'docs', modified: '2026-02-01T00:00:00.000Z',
+      publisherWebId: ownerWebId, fetch: pod.fetch,
+    });
+    // Another client saves the nested file again while "replace" deletes the originals of the folder in the way.
+    onFirst(pod, (request) => request.method === 'DELETE' && request.url === nestedFile, () => {
+      pod.write(nestedFile, THEIRS);
+      return undefined;
+    });
+
+    const result = await restoreDocs(pod, 'replace');
+
+    expect(result).toMatchObject({ ok: false, reason: 'failed', occupantPartlyMovedToTrash: true });
+    expect(result).not.toHaveProperty('occupantMovedToTrash');
+    // What another client saved stays in place; the folder in the way, as it was, is in the Recycle Bin.
+    expect(pod.body(nestedFile)).toBe(THEIRS);
+    expect(pod.urlsWithBody('top file in the way')).toHaveLength(1);
+    expect(pod.urlsWithBody('top file in the way')[0]).toMatch(/^https:\/\/pod\.example\/trash\/.+\/payload\/report\.txt\/report\.txt$/);
+    expect(pod.urlsWithBody('nested file in the way')).toHaveLength(1);
+    trashStillComplete(pod);
+  });
 });

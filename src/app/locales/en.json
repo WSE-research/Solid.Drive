@@ -491,6 +491,7 @@
         "restoreSuccess": "\"{{name}}\" restored",
         "restoreFail": "Restore failed",
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
+        "restoreFailAfterPartialReplace": "Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.",
         "restoredCopiesLeft": "Some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.",
         "purgeSuccess": "\"{{name}}\" permanently deleted",
         "purgeFail": "Delete failed",

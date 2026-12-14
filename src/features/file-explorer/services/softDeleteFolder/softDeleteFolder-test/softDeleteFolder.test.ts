@@ -461,7 +461,7 @@ describe('softDeleteFolder', () => {
     mockDeleteResource.mockResolvedValueOnce({ ok: false, reason: '403 Forbidden' });
     const result = await softDeleteFolder(softDeleteArgs());
 
-    expect(result).toEqual({ ok: false, reason: '403 Forbidden' });
+    expect(result).toEqual({ ok: false, reason: '403 Forbidden', partlyMoved: true });
     expect(mockDeleteResource).toHaveBeenCalledTimes(1);
     // The entry is in the Recycle Bin, so the Recycle Bin view has to show it.
     expect(mockNotifyCatalogChanged).toHaveBeenCalledTimes(1);

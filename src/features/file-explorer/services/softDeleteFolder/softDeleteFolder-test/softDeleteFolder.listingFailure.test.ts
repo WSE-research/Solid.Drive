@@ -146,7 +146,7 @@ describe('softDeleteFolder when a container listing fails', () => {
 
     const result = await moveDocsToBin(pod);
 
-    expect(result).toEqual({ ok: false, reason: `Failed to list ${sub}: 503 Service Unavailable` });
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${sub}: 503 Service Unavailable`, partlyMoved: true });
     // The subfolder was not taken for empty: nothing in it, and not its access rule, was deleted.
     expect(pod.urlsWithBody(NESTED)).toEqual([`${root}trash/item-1/payload/sub/notes.txt/notes.txt`, nestedFile].sort());
     expect(pod.requests.filter(({ method, url }) => method === 'DELETE' && url.startsWith(sub))).toEqual([]);

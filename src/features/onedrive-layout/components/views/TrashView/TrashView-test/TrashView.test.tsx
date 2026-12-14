@@ -219,6 +219,22 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/recycle bin/i));
   });
 
+  it('says that only part of the item in the way was moved to the Recycle Bin when "replace" stops half-way', async () => {
+    mockRestore.mockResolvedValueOnce(occupiedResult);
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    mockRestore.mockResolvedValueOnce({
+      ok: false, reason: 'failed', detail: 'Could not move the folder in the way to the Recycle Bin: changed', occupantPartlyMovedToTrash: true,
+    });
+    await user.click(screen.getByRole('button', { name: 'Replace current version' }));
+
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/could only partly be moved to the Recycle Bin.*not moved is still in place/i));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('says that restored items were left at the original location when the rollback of a failed restore could not remove them', async () => {
     mockRestore.mockResolvedValueOnce({ ok: false, reason: 'failed', detail: 'catalog offline', restoredCopiesLeft: true });
     const user = userEvent.setup();

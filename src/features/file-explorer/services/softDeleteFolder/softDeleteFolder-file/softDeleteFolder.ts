@@ -95,7 +95,17 @@ export interface SoftDeleteFolderArgs {
  */
 export type SoftDeleteFolderResult =
   | { ok: true; trashItemContainerUri: string }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /**
+       * Set when the failure came after the trash entry was complete and
+       * the delete of the original had begun: the Recycle Bin holds the
+       * folder, and part or all of the original is gone. What was not
+       * deleted yet is still in place.
+       */
+      partlyMoved?: true;
+    };
 
 /**
  * Failure reason when another client changed or added something in the
@@ -330,9 +340,9 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   // The entry is in the Recycle Bin from here on, whatever the delete reports.
   notifyCatalogChanged(trashCatalogUri);
   if (!deleteResult.ok && deleteResult.reason === RESOURCE_CHANGED_DURING_DELETE) {
-    return { ok: false, reason: FOLDER_CHANGED_WHILE_MOVED };
+    return { ok: false, reason: FOLDER_CHANGED_WHILE_MOVED, partlyMoved: true };
   }
-  if (!deleteResult.ok) return deleteResult;
+  if (!deleteResult.ok) return { ok: false, reason: deleteResult.reason, partlyMoved: true };
 
   return { ok: true, trashItemContainerUri };
 }

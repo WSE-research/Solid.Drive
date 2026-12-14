@@ -75,7 +75,7 @@ describe('softDeleteFile when the catalog row cannot be removed', () => {
 
     const result = await moveToBin(pod, 'item-1');
 
-    expect(result).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    expect(result).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED, partlyMoved: true });
     expect(pod.has(binary)).toBe(false);
     expect(pod.body(`${root}trash/item-1/payload`)).toBe(REPORT);
     expect(hasRow(pod)).toBe(true);
@@ -363,7 +363,7 @@ describe('softDeleteFile on the row of a file whose folder went to the Recycle B
     const folderMove = await softDeleteFolder({
       containerUri: `${root}docs/`, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, uniqueSuffix: 'folder-1',
     });
-    expect(folderMove).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED });
+    expect(folderMove).toEqual({ ok: false, reason: CATALOG_ENTRY_NOT_REMOVED, partlyMoved: true });
     expect(pod.body(`${root}trash/folder-1/payload/report.txt/report.txt`)).toBe(REPORT);
     expect(hasRow(pod)).toBe(true);
     pod.intercept = () => undefined;
