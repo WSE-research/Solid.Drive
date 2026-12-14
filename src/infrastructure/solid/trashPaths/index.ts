@@ -7,4 +7,8 @@ export {
   getTrashCatalogSnapshotUri,
   getTombstoneUri,
   getAclSnapshotUri,
+  getTrashNestedAclSnapshotsContainerUri,
+  getTrashNestedAclSnapshotUri,
+  getNestedAclSnapshotRelativePath,
+  isNestedAclSnapshotsSubcontainer,
 } from './trashPaths-file/trashPaths';

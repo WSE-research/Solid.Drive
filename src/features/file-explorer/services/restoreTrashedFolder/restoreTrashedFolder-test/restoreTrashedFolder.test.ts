@@ -239,7 +239,9 @@ describe('restoreTrashedFolder', () => {
   it('reports the ACL as not restored, and still restores the folder, when the saved rule was skipped', async () => {
     mockRestoreAclFromSnapshot.mockResolvedValueOnce(false);
     const result = await restoreTrashedFolder(restoreArgs());
-    expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
+    expect(result).toEqual({
+      ok: true, restoredContainerUri: originalContainerUri, aclRestored: false, accessRulesNotRestored: [originalContainerUri],
+    });
   });
 
   it('skips restoring the ACL, and reports it as not restored, when the tombstone says none was captured', async () => {
@@ -252,7 +254,9 @@ describe('restoreTrashedFolder', () => {
   it('still succeeds, just without a restored ACL, when restoring the ACL itself fails', async () => {
     mockRestoreAclFromSnapshot.mockRejectedValueOnce(new Error('acl write failed'));
     const result = await restoreTrashedFolder(restoreArgs());
-    expect(result).toEqual({ ok: true, restoredContainerUri: originalContainerUri, aclRestored: false });
+    expect(result).toEqual({
+      ok: true, restoredContainerUri: originalContainerUri, aclRestored: false, accessRulesNotRestored: [originalContainerUri],
+    });
   });
 
   it('replays every snapshot entry into the original catalog, unchanged', async () => {

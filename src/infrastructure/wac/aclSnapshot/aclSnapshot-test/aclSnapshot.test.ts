@@ -59,6 +59,28 @@ describe('snapshotAcl', () => {
     const fetchFn = makeFetch({ [`HEAD ${resourceUri}`]: { status: 200 } });
     await expect(snapshotAcl(resourceUri, snapshotUri, fetchFn)).rejects.toThrow('No ACL link header');
   });
+
+  it('returns false, and writes nothing, for a resource the server announces no ACL for, when asked to count that as no ACL', async () => {
+    const fetchFn = makeFetch({ [`HEAD ${resourceUri}`]: { status: 200 } });
+
+    expect(await snapshotAcl(resourceUri, snapshotUri, fetchFn, { noAclLinkMeansNoAcl: true })).toBe(false);
+    expect(fetchFn.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+  });
+
+  it('still throws when the request for the resource fails, even when a missing ACL link counts as no ACL', async () => {
+    const fetchFn = makeFetch({ [`HEAD ${resourceUri}`]: { status: 503 } });
+
+    await expect(snapshotAcl(resourceUri, snapshotUri, fetchFn, { noAclLinkMeansNoAcl: true })).rejects.toThrow('503');
+  });
+
+  it('still throws when the ACL cannot be read, even when a missing ACL link counts as no ACL', async () => {
+    const fetchFn = makeFetch({
+      [`HEAD ${resourceUri}`]: { status: 200, headers: { Link: `<${aclUri}>; rel="acl"` } },
+      [aclUri]: { status: 503 },
+    });
+
+    await expect(snapshotAcl(resourceUri, snapshotUri, fetchFn, { noAclLinkMeansNoAcl: true })).rejects.toThrow('503');
+  });
 });
 
 describe('restoreAclFromSnapshot', () => {

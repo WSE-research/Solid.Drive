@@ -95,6 +95,23 @@ function agentReadQuads(authId: string, resourceUri: string, agentWebId: string,
 }
 
 /**
+ * Thrown by {@link discoverAclUri} when the server's answer for a resource
+ * has no `Link: <…>; rel="acl"` header, so the server announces no ACL
+ * for it: it does not use Web Access Control there.
+ *
+ * @public
+ */
+export class AclLinkMissingError extends Error {
+  readonly resourceUri: string;
+
+  constructor(resourceUri: string) {
+    super(`No ACL link header found for ${resourceUri}`);
+    this.name = "AclLinkMissingError";
+    this.resourceUri = resourceUri;
+  }
+}
+
+/**
  * Discovers a resource's ACL URI via its Link header.
  *
  * @remarks
@@ -105,7 +122,8 @@ function agentReadQuads(authId: string, resourceUri: string, agentWebId: string,
  * @param resourceUri - URI of the container or resource
  * @param fetch - Authenticated fetch function
  * @returns Resolved ACL URI
- * @throws Error if no ACL link header is found
+ * @throws {@link AclLinkMissingError} if no ACL link header is found, and
+ * Error if the `HEAD` request fails
  *
  * @public
  */
@@ -124,7 +142,7 @@ export async function discoverAclUri(resourceUri: string, fetch: FetchFn): Promi
   const linkHeader = response.headers.get("Link") ?? "";
   const aclLinkMatch = linkHeader.match(/<([^>]+)>;\s*rel="acl"/);
   if (!aclLinkMatch) {
-    throw new Error(`No ACL link header found for ${resourceUri}`);
+    throw new AclLinkMissingError(resourceUri);
   }
   const aclUri = aclLinkMatch[1];
   if (isAbsoluteUri(aclUri)) return aclUri;

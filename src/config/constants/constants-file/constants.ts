@@ -364,6 +364,16 @@ export const TRASH_TOMBSTONE_FILE = "tombstone.ttl";
 export const TRASH_ACL_SNAPSHOT_FILE = "acl-snapshot.ttl";
 
 /**
+ * Container name holding the raw ACL snapshots of the resources inside a
+ * trashed folder that had an access rule of their own, each under the
+ * resource's path relative to the folder. The folder's own rule stays in
+ * {@link TRASH_ACL_SNAPSHOT_FILE}.
+ *
+ * @public
+ */
+export const TRASH_NESTED_ACL_SNAPSHOTS_CONTAINER_NAME = "acl-snapshots/";
+
+/**
  * Default retention period for soft-deleted resources.
  *
  * @public

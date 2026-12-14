@@ -137,6 +137,23 @@ describe('copyContainerTree', () => {
     expect(putUrls).toEqual([targetRoot, `${targetRoot}sub/`, `${targetRoot}sub/nested.txt`]);
   });
 
+  it('returns the path of every copied resource inside the root, each container before its contents', async () => {
+    const sub = `${sourceRoot}sub/`;
+    const deeper = `${sub}deeper/`;
+    const fetchFn = vi.fn<FetchFn>(async (input, init) => {
+      const url = String(input);
+      if (init?.method === 'PUT') return new Response('', { status: 201 });
+      if (url === sourceRoot) return new Response(turtleWithChildren(sourceRoot, [`${sourceRoot}a.txt`, sub]), { status: 200 });
+      if (url === sub) return new Response(turtleWithChildren(sub, [deeper, `${sub}nested.txt`]), { status: 200 });
+      if (url === deeper) return new Response('', { status: 200 });
+      return new Response('leaf-body', { status: 200 });
+    });
+
+    const copied = await copyContainerTree(sourceRoot, targetRoot, fetchFn);
+
+    expect(copied).toEqual(['a.txt', 'sub/', 'sub/deeper/', 'sub/nested.txt']);
+  });
+
   it('creates just the target root when the source has no children', async () => {
     const fetchFn = vi.fn<FetchFn>(async (_input, init) => {
       if (init?.method === 'PUT') return new Response('', { status: 201 });

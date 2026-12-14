@@ -133,6 +133,10 @@
     "deleteFolderConfirmPermanent": "Delete this folder and its contents permanently? This cannot be undone.",
     "deleteFolderFail": "Delete failed",
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
+    "deleteCatalogNotRead": {
+      "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
+      "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost."
+    },
     "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
     "deleteProtected": {
       "storageRoot": "This is the root of your Pod storage. It cannot be deleted.",
@@ -486,6 +490,8 @@
         "purgeFail": "Delete failed",
         "notATrashEntry": "This is not an item of the Recycle bin, so it was left alone.",
         "aclNotRestored": "Restored, but sharing permissions could not be restored",
+        "accessRulesNotRestored": "Restored, but the sharing settings of these items could not be restored: {{names}}. Check who has access to them.",
+        "catalogSnapshotDamaged": "Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"
       },

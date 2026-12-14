@@ -27,6 +27,10 @@ The option `missingAsEmpty` turns a 404 or 410 into an empty list. It is for a c
 | `readTrashFolderContents` (link:../catalogSnapshot/[catalogSnapshot])
 | throws
 | The Recycle bin view catches the error for the whole payload walk and shows the snapshot's rows only. Nothing is deleted from what it reads.
+
+| link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder]
+| empty (`missingAsEmpty`) for `acl-snapshots/` itself, throws below it
+| It walks `acl-snapshots/` of a trash entry to find the saved ACLs of the resources inside the folder. An entry written before these were saved has no `acl-snapshots/`. Any other failed listing fails the restore before it writes anything, since the trash entry, with the only copy of the ACLs, is removed after a restore.
 |===
 
 == Navigation

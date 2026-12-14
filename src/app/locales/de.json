@@ -133,6 +133,10 @@
     "deleteFolderConfirmPermanent": "Diesen Ordner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleteFolderFail": "Löschen fehlgeschlagen",
     "deleteHoldsMoreThanOneFile": "Dies enthält mehr als eine Datei und wurde deshalb nicht als Datei gelöscht. Verschieben Sie es stattdessen in den Papierkorb.",
+    "deleteCatalogNotRead": {
+      "unreadable": "Der Katalog Ihrer Dateien konnte nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben: Die Titel und Beschreibungen der enthaltenen Dateien gingen sonst verloren."
+    },
     "deleteCatalogEntryLeft": "Es wurde entfernt, aber sein Katalogeintrag ließ sich nicht löschen und wird deshalb weiter angezeigt. Löschen Sie es erneut, um den Eintrag zu entfernen.",
     "deleteProtected": {
       "storageRoot": "Dies ist das Wurzelverzeichnis Ihres Pod-Speichers. Es kann nicht gelöscht werden.",
@@ -486,6 +490,8 @@
         "purgeFail": "Löschen fehlgeschlagen",
         "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",
         "aclNotRestored": "Wiederhergestellt, aber die Freigabeberechtigungen konnten nicht wiederhergestellt werden",
+        "accessRulesNotRestored": "Wiederhergestellt, aber die Freigaben dieser Elemente konnten nicht wiederhergestellt werden: {{names}}. Prüfen Sie, wer darauf zugreifen kann.",
+        "catalogSnapshotDamaged": "Wiederhergestellt, aber ein Teil der gespeicherten Angaben zu den enthaltenen Dateien konnte nicht gelesen werden: Einige Dateien sind ohne Titel und Beschreibung zurück.",
         "emptyTrashSuccess": "Papierkorb geleert",
         "emptyTrashPartialFail": "{{count}} Elemente konnten nicht gelöscht werden"
       },

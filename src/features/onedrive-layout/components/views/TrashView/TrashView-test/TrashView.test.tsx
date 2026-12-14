@@ -8,9 +8,9 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [
     (key: string, fallbackOrOpts?: unknown) => {
       if (typeof fallbackOrOpts === 'string') return fallbackOrOpts;
-      const opts = fallbackOrOpts as { defaultValue?: string; name?: string } | undefined;
+      const opts = fallbackOrOpts as ({ defaultValue?: string } & Record<string, unknown>) | undefined;
       const template = opts?.defaultValue ?? key;
-      return opts?.name ? template.replace('{{name}}', opts.name) : template;
+      return template.replace(/\{\{(\w+)\}\}/g, (placeholder, name: string) => (typeof opts?.[name] === 'string' ? (opts[name] as string) : placeholder));
     },
   ],
 }));
@@ -223,6 +223,102 @@ describe('TrashView', () => {
     await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
     expect(mockShowSuccess).toHaveBeenCalledWith(expect.stringMatching(/photo\.jpg.*restored/i));
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/sharing permissions/i));
+  });
+
+  describe('restoring a folder whose items did not all get their sharing settings back', () => {
+    const folderItem: TrashEntry = {
+      ...item,
+      kind: 'folder',
+      entry: { ...item.entry, title: 'Project', byteSize: 0 },
+      containerUri: 'https://pod.example/trash/project-abc/',
+      tombstone: { ...item.tombstone!, kind: 'folder', originalContainerUri: 'https://pod.example/project/' },
+    };
+
+    it('names those items, once each, in the warning', async () => {
+      mockTrashState = { entries: [folderItem], loading: false, error: null };
+      mockRestore.mockResolvedValue({
+        ok: true,
+        restoredContainerUri: 'https://pod.example/project/',
+        aclRestored: false,
+        accessRulesNotRestored: [
+          'https://pod.example/project/salary%20Q3.pdf/',
+          'https://pod.example/project/salary%20Q3.pdf/salary%20Q3.pdf',
+          'https://pod.example/project/private/',
+        ],
+      });
+      const user = userEvent.setup();
+      render(<TrashView />);
+      await user.click(screen.getByRole('button', { name: /restore: project/i }));
+
+      expect(mockShowSuccess).toHaveBeenCalledWith('"Project" restored');
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+      expect(mockShowError).toHaveBeenCalledWith(
+        'Restored, but the sharing settings of these items could not be restored: salary Q3.pdf, private. Check who has access to them.',
+      );
+    });
+
+    it('names the first three items and shows that there are more', async () => {
+      mockTrashState = { entries: [folderItem], loading: false, error: null };
+      mockRestore.mockResolvedValue({
+        ok: true,
+        restoredContainerUri: 'https://pod.example/project/',
+        aclRestored: false,
+        accessRulesNotRestored: ['a/', 'b/', 'c/index.ttl', 'd/'].map((path) => `https://pod.example/project/${path}`),
+      });
+      const user = userEvent.setup();
+      render(<TrashView />);
+      await user.click(screen.getByRole('button', { name: /restore: project/i }));
+
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining(': a, b, c, …. Check who'));
+    });
+
+    it('warns that some files came back without their titles and descriptions when part of the saved rows could not be read', async () => {
+      mockTrashState = { entries: [folderItem], loading: false, error: null };
+      mockRestore.mockResolvedValue({
+        ok: true,
+        restoredContainerUri: 'https://pod.example/project/',
+        aclRestored: true,
+        catalogSnapshotDamaged: true,
+      });
+      const user = userEvent.setup();
+      render(<TrashView />);
+      await user.click(screen.getByRole('button', { name: /restore: project/i }));
+
+      expect(mockShowSuccess).toHaveBeenCalledWith('"Project" restored');
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('some files are back without their titles and descriptions'));
+    });
+
+    it('gives both warnings when sharing settings and saved rows are missing', async () => {
+      mockTrashState = { entries: [folderItem], loading: false, error: null };
+      mockRestore.mockResolvedValue({
+        ok: true,
+        restoredContainerUri: 'https://pod.example/project/',
+        aclRestored: false,
+        accessRulesNotRestored: ['https://pod.example/project/private/'],
+        catalogSnapshotDamaged: true,
+      });
+      const user = userEvent.setup();
+      render(<TrashView />);
+      await user.click(screen.getByRole('button', { name: /restore: project/i }));
+
+      expect(mockShowError).toHaveBeenCalledTimes(2);
+    });
+
+    it('warns even when the folder itself had no rule of its own to restore', async () => {
+      mockTrashState = { entries: [{ ...folderItem, tombstone: { ...folderItem.tombstone!, hasAclSnapshot: false } }], loading: false, error: null };
+      mockRestore.mockResolvedValue({
+        ok: true,
+        restoredContainerUri: 'https://pod.example/project/',
+        aclRestored: false,
+        accessRulesNotRestored: ['https://pod.example/project/private/'],
+      });
+      const user = userEvent.setup();
+      render(<TrashView />);
+      await user.click(screen.getByRole('button', { name: /restore: project/i }));
+
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('could not be restored: private.'));
+    });
   });
 
   it('shows only the success toast when restore fully succeeds, sharing permissions included', async () => {

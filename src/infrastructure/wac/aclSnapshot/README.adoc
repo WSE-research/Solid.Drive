@@ -16,12 +16,13 @@ Known limits: control that comes only through an `acl:agentGroup` is not recogni
 
 == Return values
 
-`snapshotAcl` returns `false` when the resource has no ACL of its own. `restoreAclFromSnapshot` returns `false` when there is no snapshot at the given URI or when the rule was skipped as described above; callers report that as "sharing was not restored". A thrown error means something the caller asked for could not be done: a failed read, a snapshot that is not valid Turtle, or a refused write.
+`snapshotAcl` returns `false` when the resource has no ACL of its own. With `{ noAclLinkMeansNoAcl: true }` it also returns `false` when the server announces no ACL for the resource (no `rel="acl"` link, `AclLinkMissingError`): such a server has no ACL to lose. `softDeleteFolder` passes it for the resources inside a folder; a failed `HEAD` or ACL read still throws. `restoreAclFromSnapshot` returns `false` when there is no snapshot at the given URI or when the rule was skipped as described above; callers report that as "sharing was not restored". A thrown error means something the caller asked for could not be done: a failed read, a snapshot that is not valid Turtle, or a refused write.
 
 == See also
 
 * link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] snapshots the ACL as part of moving a file to trash. It's best-effort, so a snapshot failure does not block the delete.
-* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] and link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder] restore it, also best-effort. A failed or skipped restore of the rule brings the item back without its sharing grants rather than failing the whole restore.
+* link:../../../features/file-explorer/services/softDeleteFolder/[softDeleteFolder] snapshots the folder's own ACL the same best-effort way, and the ACL of every resource inside the folder strictly: a snapshot of one of those that fails stops the move, since deleting the folder deletes that ACL.
+* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] and link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder] restore it, also best-effort. A failed or skipped restore of the rule brings the item back without its sharing grants rather than failing the whole restore; `restoreTrashedFolder` names every resource for which that happened.
 
 == Navigation
 

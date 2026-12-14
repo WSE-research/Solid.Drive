@@ -57,6 +57,7 @@ describe("config/index exports", () => {
     "TRASH_CATALOG_SNAPSHOT_FILE",
     "TRASH_TOMBSTONE_FILE",
     "TRASH_ACL_SNAPSHOT_FILE",
+    "TRASH_NESTED_ACL_SNAPSHOTS_CONTAINER_NAME",
     "TRASH_RETENTION_DAYS",
     "TRASH_TERMS",
     "CATALOG_TOMBSTONE_LOG_FILENAME",
@@ -68,7 +69,7 @@ describe("config/index exports", () => {
   });
 
   it("exports exactly the expected number of runtime values", () => {
-    // 53 constants + ENV
-    expect(Object.keys(Config)).toHaveLength(54);
+    // 54 constants + ENV
+    expect(Object.keys(Config)).toHaveLength(55);
   });
 });

@@ -90,8 +90,8 @@ describe('restoreTrashedFolder and the saved access rule', () => {
 
     const restored = await restore(pod);
 
-    // aclRestored: false is what makes the Recycle bin say that sharing was not restored.
-    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
+    // aclRestored: false and the folder named in accessRulesNotRestored are what make the Recycle bin say that sharing was not restored.
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, accessRulesNotRestored: [folder] });
     expect(pod.has(`${folder}.acl`)).toBe(false);
     expect(pod.urlsWithBody(SHARED)).toEqual([file]);
     expect(pod.accessModes(owner, file)).toEqual(FULL);
@@ -103,7 +103,7 @@ describe('restoreTrashedFolder and the saved access rule', () => {
 
     const restored = await restore(pod, undefined, '');
 
-    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, accessRulesNotRestored: [folder] });
     expect(pod.has(`${folder}.acl`)).toBe(false);
   });
 });
