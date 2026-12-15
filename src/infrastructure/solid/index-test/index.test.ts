@@ -14,6 +14,7 @@ describe("infrastructure/solid/index exports", () => {
     "parseCatalog", "linkCatalogToProfile", "resourceFileName",
     // catalogRowTarget
     "resolveCatalogRowTarget", "checkItemRow", "isTargetContainer", "rowBinaryUri", "isRemovableRow", "rowTargetProblemOfReason",
+    "removeCatalogRow",
     // sharedCatalog
     "getAppContainerUri", "getSharedCatalogUri", "getSharedCatalogFileName",
     "getCandidateSharedCatalogUris", "isSharedCatalogFile",

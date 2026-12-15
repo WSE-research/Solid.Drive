@@ -56,6 +56,18 @@ vi.mock('@/infrastructure/solid/catalog', () => ({
   removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
 }));
 
+const mockRemoveCatalogRow = vi.fn();
+vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalogRowTarget')>()),
+  removeCatalogRow: (...args: unknown[]) => mockRemoveCatalogRow(...args),
+}));
+
+const mockNotifyCatalogChanged = vi.fn();
+vi.mock('@/shared/hooks/useCatalogVersion', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/shared/hooks/useCatalogVersion')>()),
+  notifyCatalogChanged: (...args: unknown[]) => mockNotifyCatalogChanged(...args),
+}));
+
 import { useOneDriveActions } from '../useOneDriveActions-file/useOneDriveActions';
 import type { CatalogEntry, SharedEntry } from '@/types';
 
@@ -530,7 +542,7 @@ describe('useOneDriveActions', () => {
       });
 
     beforeEach(() => {
-      mockRemoveFromCatalog.mockResolvedValue(undefined);
+      mockRemoveCatalogRow.mockResolvedValue(undefined);
     });
 
     it('offers to remove only the row from the catalog, and leaves what it points to', async () => {
@@ -541,7 +553,10 @@ describe('useOneDriveActions', () => {
         await result.current.handleDelete();
       });
       expect(mockConfirm).toHaveBeenCalledWith('catalogRowTarget.removeRowConfirm');
-      expect(mockRemoveFromCatalog).toHaveBeenCalledWith('https://pod.example/app/catalog.ttl', plainFile.uri, solidFetch);
+      // Only the row goes: no tombstone, no deletion-log entry.
+      expect(mockRemoveCatalogRow).toHaveBeenCalledWith('https://pod.example/app/catalog.ttl', plainFile.uri, solidFetch);
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockNotifyCatalogChanged).toHaveBeenCalledWith('https://pod.example/app/catalog.ttl');
       expect(mockDeleteResource).not.toHaveBeenCalled();
       expect(mockSoftDeleteFile).not.toHaveBeenCalled();
       expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
@@ -555,7 +570,7 @@ describe('useOneDriveActions', () => {
       await act(async () => {
         await result.current.handleDelete();
       });
-      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockRemoveCatalogRow).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -570,7 +585,29 @@ describe('useOneDriveActions', () => {
       });
       expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.deleteRefused');
       expect(mockConfirm).not.toHaveBeenCalled();
-      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockRemoveCatalogRow).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['in the inbox', 'https://pod.example/inbox/note/', 'https://pod.example/inbox/note/index.ttl'],
+      ['in the settings', 'https://pod.example/settings/prefs/', 'https://pod.example/settings/prefs/index.ttl'],
+      ['under the storage root reached over http', 'http://pod.example/app/doc/', 'http://pod.example/app/doc/index.ttl'],
+    ])('refuses, but offers no removal of, a row of the owner\'s file %s, which would hide that file', async (_label, containerUri, rowUri) => {
+      const { result } = renderHook(() =>
+        useOneDriveActions(foreignArgs({
+          selected: { kind: 'file', uri: containerUri, name: 'note' },
+          catalogByContainer: new Map([[containerUri, { ...sampleCatalogEntry, uri: rowUri, accessURL: `${containerUri}note.txt` }]]),
+        })),
+      );
+      expect(result.current.removesRowOnly).toBe(false);
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.deleteRefused');
+      expect(mockConfirm).not.toHaveBeenCalled();
+      expect(mockRemoveCatalogRow).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFile).not.toHaveBeenCalled();
       expect(mockDeleteResource).not.toHaveBeenCalled();
     });
 
@@ -580,7 +617,7 @@ describe('useOneDriveActions', () => {
         await result.current.handleDelete();
       });
       expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.deleteRefused');
-      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockRemoveCatalogRow).not.toHaveBeenCalled();
     });
 
     it('downloads nothing the row names, and says why', async () => {

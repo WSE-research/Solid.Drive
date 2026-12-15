@@ -277,6 +277,12 @@ vi.mock('@/infrastructure/solid/catalog', () => ({
   removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
 }));
 
+const mockRemoveCatalogRow = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalogRowTarget')>()),
+  removeCatalogRow: (...args: unknown[]) => mockRemoveCatalogRow(...args),
+}));
+
 const mockClear = vi.fn();
 const mockSelect = vi.fn();
 type MockSelection = { kind: 'file' | 'folder'; uri: string; name: string };
@@ -801,7 +807,8 @@ describe('OneDriveLayout — handler outcomes', () => {
       render(<OneDriveLayout />);
       await user.click(screen.getByRole('button', { name: 'Move to bin' }));
       expect(mockConfirm).toHaveBeenCalledWith('catalogRowTarget.removeRowConfirm');
-      expect(mockRemoveFromCatalog).toHaveBeenCalledWith('https://pod/catalog', appFolder, expect.any(Function));
+      expect(mockRemoveCatalogRow).toHaveBeenCalledWith('https://pod/catalog', appFolder, expect.any(Function));
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
       expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
       expect(mockDeleteResource).not.toHaveBeenCalled();
     } finally {

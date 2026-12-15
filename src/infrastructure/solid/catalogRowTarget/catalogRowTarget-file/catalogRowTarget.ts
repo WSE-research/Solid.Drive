@@ -52,7 +52,7 @@ export type RowTargetProblem =
   | "storageRoot"
   /** The row is not `<folder>/<name>/index.ttl` or `<folder>/<name>/` (another app wrote it, or it carries a query, a fragment, or a `.`, `..`, or empty path segment). */
   | "notInLayout"
-  /** The row points at, or into, a resource whose name ends in `.acl` or `.meta`. */
+  /** The row names a resource whose own name ends in `.acl` or `.meta`. */
   | "accessRule"
   /** Its target is or holds the profile document. */
   | "profile"
@@ -186,35 +186,51 @@ function isOrHolds(container: string, resource: string): boolean {
 }
 
 /**
- * The places a row's target must stay clear of, most specific first.
- * `inside` marks those whose content is not the owner's files either.
+ * A place a row's target must stay clear of. `inside` marks those whose
+ * content is not the owner's files either; `foldCase` marks the containers
+ * the app finds by name, which a server on a case-insensitive file system
+ * also serves under another case (`Trash/` is `trash/` there).
  *
  * @internal
  */
-function reservedPlaces(root: string, context: RowTargetContext): Array<{ problem: RowTargetProblem; uri: string; inside: boolean }> {
-  const places: Array<{ problem: RowTargetProblem; uri: string | null; inside: boolean }> = [
-    { problem: "profile", uri: context.webId ? toComparable(context.webId) : null, inside: false },
-    { problem: "catalog", uri: context.catalogUri ? toComparable(context.catalogUri) : null, inside: false },
-    { problem: "catalog", uri: `${root}${DEFAULT_CATALOG_FILENAME}`, inside: false },
-    { problem: "trash", uri: `${root}${TRASH_CONTAINER_NAME}`, inside: true },
-    { problem: "inbox", uri: `${root}${INBOX_CONTAINER_NAME}`, inside: true },
-    { problem: "settings", uri: `${root}${SETTINGS_CONTAINER_NAME}`, inside: true },
-    { problem: "appData", uri: `${root}${APP_CONTAINER_PATH}`, inside: false },
+interface ReservedPlace {
+  problem: RowTargetProblem;
+  uri: string;
+  inside: boolean;
+  foldCase: boolean;
+}
+
+/**
+ * The places a row's target must stay clear of, most specific first.
+ *
+ * @internal
+ */
+function reservedPlaces(root: string, context: RowTargetContext): ReservedPlace[] {
+  const places: Array<Omit<ReservedPlace, "uri"> & { uri: string | null }> = [
+    { problem: "profile", uri: context.webId ? toComparable(context.webId) : null, inside: false, foldCase: false },
+    { problem: "catalog", uri: context.catalogUri ? toComparable(context.catalogUri) : null, inside: false, foldCase: false },
+    { problem: "catalog", uri: `${root}${DEFAULT_CATALOG_FILENAME}`, inside: false, foldCase: false },
+    { problem: "trash", uri: `${root}${TRASH_CONTAINER_NAME}`, inside: true, foldCase: true },
+    { problem: "inbox", uri: `${root}${INBOX_CONTAINER_NAME}`, inside: true, foldCase: true },
+    { problem: "settings", uri: `${root}${SETTINGS_CONTAINER_NAME}`, inside: true, foldCase: true },
+    { problem: "appData", uri: `${root}${APP_CONTAINER_PATH}`, inside: false, foldCase: true },
   ];
-  return places.filter((place): place is { problem: RowTargetProblem; uri: string; inside: boolean } => place.uri !== null);
+  return places.filter((place): place is ReservedPlace => place.uri !== null);
 }
 
 /**
  * The reserved place that `target` (comparable) is, holds, or, where that
- * counts, lies in; null when it is clear of all of them.
+ * counts, lies in, and whether it only lies in it; null when it is clear
+ * of all of them.
  *
  * @internal
  */
-function reservedProblemOf(target: string, root: string, context: RowTargetContext): RowTargetProblem | null {
+function reservedMatchOf(target: string, root: string, context: RowTargetContext): { problem: RowTargetProblem; onlyLiesIn: boolean } | null {
   for (const place of reservedPlaces(root, context)) {
-    const holds = target.endsWith("/") ? isOrHolds(target, place.uri) : target === place.uri;
-    const liesIn = place.inside && target.startsWith(asContainer(place.uri));
-    if (holds || liesIn) return place.problem;
+    const [candidate, placeUri] = place.foldCase ? [target.toLowerCase(), place.uri.toLowerCase()] : [target, place.uri];
+    const holds = candidate.endsWith("/") ? isOrHolds(candidate, placeUri) : candidate === placeUri;
+    const liesIn = place.inside && candidate.startsWith(asContainer(placeUri));
+    if (holds || liesIn) return { problem: place.problem, onlyLiesIn: !holds };
   }
   return null;
 }
@@ -232,14 +248,19 @@ function reservedProblemOf(target: string, root: string, context: RowTargetConte
  * 3. It is `<folder>/<name>/index.ttl` (a file, whose own container is
  *    `<folder>/<name>/`) or `<folder>/<name>/` (a folder), with at least
  *    one segment below the root.
- * 4. No segment of it ends in `.acl` or `.meta`.
+ * 4. The resource it names is no auxiliary resource: its own name does
+ *    not end in `.acl` or `.meta` (a container of such a name is an
+ *    ordinary container).
  * 5. Its target container is not and does not hold the profile document
  *    (so neither the profile's container), the catalog, or the app's own
  *    container `my-solid-app/`, and is not, does not hold, and does not
  *    lie in `trash/`, `inbox/`, or `settings/` at the storage root.
  *
  * URIs are compared in one normalised form, so another spelling of a
- * reserved place is still recognised.
+ * reserved place is still recognised. The names of `trash/`, `inbox/`,
+ * `settings/`, and `my-solid-app/` are compared without regard to case,
+ * as a server on a case-insensitive file system serves them.
+
  *
  * @param rowUri - The row's URI, the object of `dcat:dataset`
  * @param context - What is known about the owner
@@ -247,6 +268,16 @@ function reservedProblemOf(target: string, root: string, context: RowTargetConte
  * @public
  */
 export function resolveCatalogRowTarget(rowUri: string, context: RowTargetContext): RowTargetResult {
+  return resolveRow(rowUri, context, false);
+}
+
+/**
+ * {@link resolveCatalogRowTarget}, optionally without refusing a target
+ * for only lying in the inbox or the settings.
+ *
+ * @internal
+ */
+function resolveRow(rowUri: string, context: RowTargetContext, allowInsideInboxAndSettings: boolean): RowTargetResult {
   if (!context.storageRootUri) return { ok: false, problem: "storageUnknown" };
   const root = toComparable(asContainer(context.storageRootUri));
   const row = toComparable(rowUri);
@@ -258,11 +289,16 @@ export function resolveCatalogRowTarget(rowUri: string, context: RowTargetContex
   const isFileRow = row.endsWith(`/${INDEX_FILE}`);
   const targetContainer = isFileRow ? row.slice(0, -INDEX_FILE.length) : row;
   if (targetContainer === root) return { ok: false, problem: "storageRoot" };
-  const reserved = reservedProblemOf(targetContainer, root, context);
-  if (reserved) return { ok: false, problem: reserved };
+  const reserved = reservedMatchOf(targetContainer, root, context);
+  const allowed = allowInsideInboxAndSettings && reserved?.onlyLiesIn && (reserved.problem === "inbox" || reserved.problem === "settings");
+  if (reserved && !allowed) return { ok: false, problem: reserved.problem };
 
-  const relativeSegments = row.slice(root.length).split("/").map(decodeSegment);
-  if (relativeSegments.some((segment) => AUXILIARY_SUFFIXES.some((suffix) => segment.endsWith(suffix)))) {
+  // Only the resource the row names can be an auxiliary resource: a
+  // container whose name ends in `.acl` or `.meta` is an ordinary
+  // container (Community Solid Server serves `x.acl/` with an access rule
+  // of its own, and refuses only a document of that name).
+  const lastSegment = decodeSegment(row.slice(row.lastIndexOf("/") + 1));
+  if (AUXILIARY_SUFFIXES.some((suffix) => lastSegment.endsWith(suffix))) {
     return { ok: false, problem: "accessRule" };
   }
 
@@ -366,10 +402,18 @@ export function checkItemRow(
  *
  * @remarks
  * Removing a row removes the catalog's statements about the row's URI and
- * about `<row>#dist`. A row with a fragment or a query can share its URI
- * with something else the catalog describes (the distribution of another
- * row, the catalog itself), and the storage root's row is the one every
- * folder path ends at; those are never removed on their own.
+ * about its own distribution (see `removeCatalogRow`). A row with a
+ * fragment or a query can share its URI with something else the catalog
+ * describes (the distribution of another row, the catalog itself), and
+ * the storage root's row is the one every folder path ends at; those are
+ * never removed on their own.
+ *
+ * Nor is a row removed that has the app's layout and is refused only for
+ * where it lies: in the inbox or the settings, or under the storage root
+ * reached with the other scheme (`http` for `https`). Such a row stands
+ * for a real file of the owner (one uploaded there, or listed while the
+ * Pod was reached over the other scheme), and removing it would hide the
+ * file from Solid.drive and from Solid.Sync.
  *
  * @public
  */
@@ -378,5 +422,20 @@ export function isRemovableRow(rowUri: string, context: RowTargetContext): boole
   if (row === null || /[?#]/.test(rowUri)) return false;
   const root = context.storageRootUri ? toComparable(asContainer(context.storageRootUri)) : null;
   const catalog = context.catalogUri ? toComparable(context.catalogUri) : null;
-  return row !== root && row !== catalog;
+  if (row === root || row === catalog) return false;
+  if (resolveRow(rowUri, context, true).ok) return false;
+  const otherScheme = withOtherScheme(rowUri);
+  return otherScheme === null || !resolveRow(otherScheme, context, false).ok;
+}
+
+/**
+ * `uri` with `http` swapped for `https` or the other way round; null for
+ * any other scheme.
+ *
+ * @internal
+ */
+function withOtherScheme(uri: string): string | null {
+  const match = /^(https?):/i.exec(uri);
+  if (!match) return null;
+  return `${match[1].toLowerCase() === "https" ? "http" : "https"}${uri.slice(match[1].length)}`;
 }

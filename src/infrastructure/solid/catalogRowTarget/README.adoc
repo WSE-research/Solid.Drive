@@ -23,9 +23,11 @@ The rule follows the layout Solid.Drive writes (see `useFileUpload`, `useCreateF
 | `inbox` | its target is, holds, or lies in `inbox/` at the storage root
 | `settings` | its target is, holds, or lies in `settings/` at the storage root
 | `appData` | its target is or holds `my-solid-app/`; files uploaded into it are accepted
-| `accessRule` | a segment of it ends in `.acl` or `.meta`
+| `accessRule` | the resource it names (its last segment) ends in `.acl` or `.meta`; a container of such a name, `x.acl/`, is an ordinary container (Community Solid Server serves it with an access rule of its own and refuses only a document of that name)
 | `notInLayout` | it is neither `<folder>/<name>/index.ttl` nor `<folder>/<name>/`, or is written with a query, a fragment, a `.` or `..` segment, or an empty segment
 |===
+
+The names `trash/`, `inbox/`, `settings/`, and `my-solid-app/` are compared without regard to case, since a server that stores its data on a case-insensitive file system serves `Trash/` as `trash/`.
 
 The target of a file row is its container, `<folder>/<name>/`; that of a folder row, the row itself. A row that is neither is checked against the reserved places as the resource it names, so that a row for `profile/card` is reported as the profile rather than only as a row of another layout. URIs are compared in one normalised form (no fragment or query, lower-case scheme and host, no default port, resolved dot segments, uniform percent-encoding), so another spelling of a reserved place is still recognised. The target itself is named in the row's own spelling, which therefore has to be plain.
 
@@ -38,11 +40,16 @@ The target of a file row is its container, `<folder>/<name>/`; that of a folder 
 `checkItemRow(itemUri, row, context)`:: For an item a user picked (a selection, a search hit) and the row found for it: no check without a row; otherwise the problem when the row is refused or stands for another item (`notInLayout`), or the accepted target with the file's own binary. The OneDrive layout uses it for every action on a selection.
 `rowBinaryUri(target, accessUrl)`:: The row's `dcat:accessURL` when it lies directly in the file's own container and is not `index.ttl`, a container, or an auxiliary resource; otherwise `undefined`. Download, preview, and sharing take the binary only from here.
 `isRemovableRow(rowUri, context)`:: Whether a refused row may be removed from the catalog on its own (see below).
+`removeCatalogRow(catalogUri, rowUri, fetch)`:: Removes that one row from the catalog (see below).
 `ROW_TARGET_REASONS`, `rowTargetProblemOfReason(reason)`:: The English reason a service returns per problem, and the way back to the problem, so the UI can show `catalogRowTarget.<problem>` from the locale files instead.
 
 == A refused row can be removed from the list on its own
 
-A refused row is not acted on, but the owner can remove it from the catalog: the OneDrive layout offers that instead of a move to the Recycle Bin. The catalog is the owner's own document, and the row is only an entry in it; removing it leaves what it points to as it is. Without that, a row another app wrote would stay listed for good. Removing a row removes the catalog's statements about the row's URI and about `<row>#dist`, so a row whose URI has a fragment or a query, which can coincide with something else the catalog describes (the distribution of another row, the catalog itself), the storage root's row, and the catalog are never removed this way.
+A refused row is not acted on, but the owner can remove it from the catalog: the OneDrive layout offers that instead of a move to the Recycle Bin. The catalog is the owner's own document, and the row is only an entry in it; removing it leaves what it points to as it is. Without that, a row another app wrote would stay listed for good.
+
+`removeCatalogRow` removes the statements that link the row as a dataset, the row's own statements, and those of each of its distributions that no other subject names and that is no row itself. It records no tombstone and touches no deletion log, unlike `removeFromCatalog`, which is for a file that was moved or deleted: nothing was deleted, so a later restore, or Solid.Sync listing a file again under the row's tag, is not held back. It writes a patch where the server takes one, otherwise a conditional PUT, and leaves a catalog that does not parse completely as it is.
+
+`isRemovableRow` never offers it for a row whose URI has a fragment or a query, which can coincide with something else the catalog describes (the distribution of another row, the catalog itself), for the storage root's row, or for the catalog. Nor does it offer it for a row of the owner's own file that is refused only for where it lies: in the inbox or the settings, or under the storage root reached with the other scheme (`http` for `https`). Removing such a row would hide the file from Solid.Drive and from Solid.Sync; the action is refused, and the row stays.
 
 == Where it is used
 
@@ -58,4 +65,5 @@ link:../[infrastructure/solid]
 
 .Uses
 * link:../rdfUtils/[rdfUtils]
+* link:../rdfDocumentUpdate/[rdfDocumentUpdate]
 * link:../../../config/[config]

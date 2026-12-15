@@ -123,10 +123,25 @@ describe("resolveCatalogRowTarget", () => {
     expect(problemOf(`${ROOT}my-solid-app/report.pdf/index.ttl`)).toBeNull();
   });
 
-  it("refuses access rules and description documents, and anything below a name like theirs", () => {
+  it("refuses a row that names an access rule or a description document", () => {
     expect(problemOf(`${ROOT}notes.txt/.acl`)).toBe("accessRule");
-    expect(problemOf(`${ROOT}notes.txt.acl/index.ttl`)).toBe("accessRule");
-    expect(problemOf(`${ROOT}folder.meta/`)).toBe("accessRule");
+    expect(problemOf(`${ROOT}folder/x.meta`)).toBe("accessRule");
+    expect(problemOf(`${ROOT}folder/x%2Eacl`)).toBe("accessRule");
+  });
+
+  it("accepts a folder whose name ends in .acl or .meta, which the server keeps as an ordinary container", () => {
+    expect(problemOf(`${ROOT}notes.txt.acl/index.ttl`)).toBeNull();
+    expect(problemOf(`${ROOT}folder.meta/`)).toBeNull();
+    expect(problemOf(`${ROOT}folder.meta/report.pdf/index.ttl`)).toBeNull();
+  });
+
+  it("recognises the Recycle Bin, the inbox, the settings, and the app's folder in any case", () => {
+    expect(problemOf(`${ROOT}Trash/`)).toBe("trash");
+    expect(problemOf(`${ROOT}TRASH/1234/index.ttl`)).toBe("trash");
+    expect(problemOf(`${ROOT}Inbox/msg.ttl/index.ttl`)).toBe("inbox");
+    expect(problemOf(`${ROOT}SETTINGS/x/`)).toBe("settings");
+    expect(problemOf(`${ROOT}My-Solid-App/`)).toBe("appData");
+    expect(problemOf(`${ROOT}trashcan/report.pdf/index.ttl`)).toBeNull();
   });
 
   it("works without a WebID or catalog, protecting what it can", () => {
@@ -202,6 +217,16 @@ describe("isRemovableRow", () => {
   it("allows removing a row that points elsewhere", () => {
     expect(isRemovableRow(`${ROOT}private/diary.txt`, CONTEXT)).toBe(true);
     expect(isRemovableRow(`${ROOT}profile/card`, CONTEXT)).toBe(true);
+    expect(isRemovableRow(`${ROOT}trash/1234/index.ttl`, CONTEXT)).toBe(true);
+    expect(isRemovableRow(`${ROOT}inbox/`, CONTEXT)).toBe(true);
+  });
+
+  it("never removes the row of a file of the owner that is refused only for where it lies", () => {
+    expect(isRemovableRow(`${ROOT}inbox/msg.ttl/index.ttl`, CONTEXT)).toBe(false);
+    expect(isRemovableRow(`${ROOT}settings/x/`, CONTEXT)).toBe(false);
+    expect(isRemovableRow(`${ROOT}Settings/prefs/index.ttl`, CONTEXT)).toBe(false);
+    expect(isRemovableRow("http://pod.example/alice/notes.txt/index.ttl", CONTEXT)).toBe(false);
+    expect(isRemovableRow(`${ROOT}notes.txt/index.ttl`, { ...CONTEXT, storageRootUri: "http://pod.example/alice/" })).toBe(false);
   });
 
   it("never removes a row that can share its URI with something else the catalog describes", () => {

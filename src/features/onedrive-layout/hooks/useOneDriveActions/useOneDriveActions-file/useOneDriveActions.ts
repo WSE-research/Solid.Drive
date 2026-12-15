@@ -9,7 +9,8 @@
  * the selection, as a file or folder of the owner's storage in the app's
  * layout (see `catalogRowTarget`). For any other row, nothing it points
  * to is downloaded, moved, or deleted, and the toast or prompt says why;
- * the delete offers to remove only the row from the catalog instead.
+ * the delete offers to remove only the row from the catalog instead,
+ * where that cannot hide a file of the owner (see `isRemovableRow`).
  */
 
 import { useCallback, useMemo } from 'react';
@@ -21,8 +22,8 @@ import { deleteResource } from '@/features/file-explorer/services/deleteResource
 import { softDeleteFile } from '@/features/file-explorer/services/softDeleteFile';
 import { softDeleteFolder } from '@/features/file-explorer/services/softDeleteFolder';
 import { downloadResource } from '@/features/file-explorer/services/downloadResource';
-import { removeFromCatalog } from '@/infrastructure/solid/catalog';
-import { checkItemRow, isRemovableRow } from '@/infrastructure/solid/catalogRowTarget';
+import { checkItemRow, isRemovableRow, removeCatalogRow } from '@/infrastructure/solid/catalogRowTarget';
+import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import type { RowTargetContext, RowTargetProblem } from '@/infrastructure/solid/catalogRowTarget';
 import { decodeUriTail } from '@/features/onedrive-layout/formatting';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
@@ -147,7 +148,9 @@ export function useOneDriveActions({
         successMessage: translate('catalogRowTarget.removeRowSuccess', { name: selected.name }),
         onSuccess: onAfterDelete,
         run: async () => {
-          await removeFromCatalog(catalogUri!, row!.uri, solidFetch);
+          // Only the row goes: no tombstone, nothing in the Recycle Bin.
+          await removeCatalogRow(catalogUri!, row!.uri, solidFetch);
+          notifyCatalogChanged(catalogUri!);
           return { ok: true };
         },
       });

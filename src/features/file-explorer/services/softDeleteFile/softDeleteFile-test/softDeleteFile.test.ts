@@ -580,7 +580,7 @@ describe('softDeleteFile', () => {
       ['the index.ttl of another container', containerUri, 'https://pod.example/my-solid-app/other-2024/index.ttl', ROW_TARGET_REASONS.notInLayout],
       ['a folder row', 'https://pod.example/private/', 'https://pod.example/private/', ROW_TARGET_REASONS.notInLayout],
       ['a row in the inbox', 'https://pod.example/inbox/note/', 'https://pod.example/inbox/note/index.ttl', ROW_TARGET_REASONS.inbox],
-      ['a row for an access rule', 'https://pod.example/docs.acl/', 'https://pod.example/docs.acl/index.ttl', ROW_TARGET_REASONS.accessRule],
+      ['a row for an access rule', 'https://pod.example/docs/', 'https://pod.example/docs/.acl', ROW_TARGET_REASONS.accessRule],
     ])('moves nothing for %s, without a request', async (_label, rowContainerUri, metadataUri, reason) => {
       const fetchFn = makeFetch();
 
