@@ -101,6 +101,40 @@ describe("removeCatalogRow", () => {
     await expect(removeCatalogRow(CATALOG, FOREIGN, fetch)).rejects.toThrow();
     expect(written).toEqual([]);
   });
+
+  it("refuses a damaged catalog with the catalog's own error, which the app turns into a message", async () => {
+    const { fetch, written } = catalogPod({ body: `${CATALOG_TURTLE}\n<${FOREIGN}> <broken` });
+
+    await expect(removeCatalogRow(CATALOG, FOREIGN, fetch)).rejects.toMatchObject({ name: "CatalogReadError", failure: "damaged" });
+    expect(written).toEqual([]);
+  });
+
+  it("removes the row from a catalog stored as JSON-LD, which the read accepts", async () => {
+    const written: Written[] = [];
+    const jsonLd = JSON.stringify({
+      "@context": { dcat: "http://www.w3.org/ns/dcat#", dcterms: "http://purl.org/dc/terms/" },
+      "@graph": [
+        { "@id": CATALOG, "@type": "dcat:Catalog", "dcat:dataset": [{ "@id": REPORT }, { "@id": FOREIGN }] },
+        { "@id": REPORT, "@type": "dcat:Dataset", "dcterms:title": "Report" },
+        { "@id": FOREIGN, "@type": "dcat:Dataset", "dcterms:title": "Diary" },
+      ],
+    });
+    const fetch = vi.fn<FetchFn>(async (_input, init) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET") {
+        return new Response(jsonLd, { status: 200, headers: { "Content-Type": "application/ld+json", ETag: '"v1"', "Accept-Patch": "text/n3" } });
+      }
+      written.push({ method, body: String(init?.body ?? ""), headers: (init?.headers ?? {}) as Record<string, string> });
+      return new Response(null, { status: 205 });
+    });
+
+    await removeCatalogRow(CATALOG, FOREIGN, fetch);
+
+    expect(written).toHaveLength(1);
+    expect(written[0].method).toBe("PATCH");
+    expect(written[0].body).toContain(FOREIGN);
+    expect(written[0].body).not.toContain(REPORT);
+  });
 });
 
 describe("containerHoldsOnlyTheFile", () => {

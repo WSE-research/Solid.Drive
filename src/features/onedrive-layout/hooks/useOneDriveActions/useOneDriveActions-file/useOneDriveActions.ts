@@ -26,6 +26,7 @@ import { deleteResource } from '@/features/file-explorer/services/deleteResource
 import { softDeleteFile } from '@/features/file-explorer/services/softDeleteFile';
 import { softDeleteFolder } from '@/features/file-explorer/services/softDeleteFolder';
 import { downloadResource } from '@/features/file-explorer/services/downloadResource';
+import { catalogWriteRefusalMessage } from '@/features/file-explorer/services/catalogReadFailure';
 import { checkItemRow, isRemovableRow, removeCatalogRow } from '@/infrastructure/solid/catalogRowTarget';
 import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import type { RowTargetContext, RowTargetProblem } from '@/infrastructure/solid/catalogRowTarget';
@@ -156,7 +157,14 @@ export function useOneDriveActions({
         onSuccess: onAfterDelete,
         run: async () => {
           // Only the row goes: no tombstone, nothing in the Recycle Bin.
-          await removeCatalogRow(catalogUri!, row!.uri, solidFetch);
+          try {
+            await removeCatalogRow(catalogUri!, row!.uri, solidFetch);
+          } catch (error) {
+            // A catalog that refused the write says why, in words.
+            const refusal = catalogWriteRefusalMessage(error, translate);
+            if (refusal) return { ok: false, reason: refusal };
+            throw error;
+          }
           notifyCatalogChanged(catalogUri!);
           return { ok: true };
         },

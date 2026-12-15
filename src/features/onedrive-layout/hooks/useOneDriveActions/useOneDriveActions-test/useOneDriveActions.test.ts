@@ -595,6 +595,19 @@ describe('useOneDriveActions', () => {
       expect(onAfterDelete).toHaveBeenCalledTimes(1);
     });
 
+    it('says why the catalog refused the removal of the row, instead of the error of the write', async () => {
+      const refusal = Object.assign(new Error('Part of https://pod.example/app/catalog.ttl does not parse'), { name: 'CatalogReadError', failure: 'damaged' });
+      mockRemoveCatalogRow.mockRejectedValueOnce(refusal);
+      const onAfterDelete = vi.fn();
+      const { result } = renderHook(() => useOneDriveActions(foreignArgs({ onAfterDelete })));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('Delete failed: fileExplorer.catalogWriteRefused.damaged');
+      expect(mockShowSuccess).not.toHaveBeenCalled();
+      expect(onAfterDelete).not.toHaveBeenCalled();
+    });
+
     it('keeps the row when the owner cancels', async () => {
       mockConfirm.mockResolvedValueOnce(false);
       const { result } = renderHook(() => useOneDriveActions(foreignArgs()));
