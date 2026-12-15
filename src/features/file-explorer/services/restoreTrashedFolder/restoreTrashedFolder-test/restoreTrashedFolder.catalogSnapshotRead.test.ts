@@ -88,6 +88,16 @@ describe('restoreTrashedFolder when the catalog snapshot cannot be read', () => 
     expect(pod.has(trashItem)).toBe(false);
   });
 
+  it('says that the saved rows are not a catalog, not that part of them is damaged, when the snapshot holds only text', async () => {
+    const pod = await seedTrashedDocs();
+    pod.write(snapshotUri, 'These notes replaced the saved rows.\n', 'text/plain');
+
+    const restored = await restoreDocs(pod);
+
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, catalogSnapshotNotACatalog: true });
+    expect(pod.urlsWithBody(REPORT)).toEqual([binary]);
+  });
+
   it('does not say that rows are missing when the snapshot reads completely', async () => {
     const pod = await seedTrashedDocs();
 

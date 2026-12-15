@@ -14,21 +14,25 @@ interface CatalogProblemNoticeProps {
   problem: CatalogReadFailure | null;
   /** The catalog's address, named in the notice so the owner can find the document. */
   catalogUri: string | undefined;
+  /** Which catalog it is: that of the user's files (the default) or that of the Recycle bin. */
+  scope?: "files" | "trash";
 }
 
 /**
  * Says that the catalog could not be loaded, is damaged, or that the
- * document at its address is not a catalog (`fileExplorer.catalogProblem.*`).
+ * document at its address is not a catalog (`fileExplorer.catalogProblem.*`,
+ * or `fileExplorer.trashCatalogProblem.*` for the Recycle bin's catalog).
  * Renders nothing when there is no problem.
  *
  * @public
  */
-export const CatalogProblemNotice: FunctionComponent<CatalogProblemNoticeProps> = ({ problem, catalogUri }) => {
+export const CatalogProblemNotice: FunctionComponent<CatalogProblemNoticeProps> = ({ problem, catalogUri, scope = "files" }) => {
   const [translate] = useTranslation();
   if (!problem) return null;
+  const texts = scope === "trash" ? "trashCatalogProblem" : "catalogProblem";
   return (
     <p className="catalog-problem-notice" role="alert" data-problem={problem}>
-      {translate(`fileExplorer.catalogProblem.${problem}`, { catalog: catalogUri ?? "" })}
+      {translate(`fileExplorer.${texts}.${problem}`, { catalog: catalogUri ?? "" })}
     </p>
   );
 };

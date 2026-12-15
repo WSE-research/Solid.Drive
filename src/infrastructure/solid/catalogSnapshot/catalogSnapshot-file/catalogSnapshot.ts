@@ -55,8 +55,10 @@ export async function readWholeCatalog(documentUri: string, fetch: FetchFn): Pro
 export interface TrashCatalogSnapshot {
   /** The rows that could be read: all of them, or those before the first part that is not valid Turtle. */
   entries: CatalogEntry[];
-  /** True when part of the snapshot is not valid Turtle, so rows after it are missing from `entries`. */
+  /** True when part of the snapshot is not valid RDF, so rows after it are missing from `entries`. */
   damaged: boolean;
+  /** True when the snapshot is not a catalog at all, so `entries` is empty. */
+  notACatalog: boolean;
 }
 
 /**
@@ -66,9 +68,9 @@ export interface TrashCatalogSnapshot {
  * @remarks
  * A snapshot that is not there (404 or 410) has no rows. A snapshot of
  * which part is not valid RDF gives the rows before that part, marked
- * `damaged`, as does one with text but no statement: such a snapshot
- * stays damaged, so failing on it would keep the files in the Recycle Bin
- * until they expire.
+ * `damaged`; one that is not a catalog gives none, marked `notACatalog`.
+ * Neither reads better later, so failing on it would keep the files in the
+ * Recycle Bin until they expire.
  *
  * @throws {@link CatalogReadError} with `failure: "unreadable"` when the
  * request is rejected or the server answers with another error. That may
@@ -80,7 +82,7 @@ export interface TrashCatalogSnapshot {
 export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<TrashCatalogSnapshot> {
   const read = await readCatalog(getTrashCatalogSnapshotUri(trashItemContainerUri), fetch);
   if (read.failure === "unreadable") throw read.error;
-  return { entries: read.entries, damaged: read.failure !== null };
+  return { entries: read.entries, damaged: read.failure === "damaged", notACatalog: read.failure === "not-a-catalog" };
 }
 
 /**

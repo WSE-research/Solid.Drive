@@ -143,6 +143,11 @@
       "damaged": "Ein Teil des Katalogs Ihrer Dateien ({{catalog}}) kann nicht gelesen werden, deshalb fehlen manche Dateien eventuell auf der Startseite und in der Suche oder werden ohne Titel und Beschreibung angezeigt. Solid.Drive schreibt nicht in den Katalog, bis der beschädigte Teil repariert ist, damit kein Eintrag verloren geht.",
       "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ({{catalog}}) ist kein Katalog. Solid.Drive ändert es nicht und speichert keine Uploads und keine neuen Ordner, bis unter dieser Adresse ein Katalog liegt."
     },
+    "trashCatalogProblem": {
+      "unreadable": "Der Katalog des Papierkorbs ({{catalog}}) konnte nicht geladen werden, deshalb kann der Papierkorb leer oder unvollständig erscheinen. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs des Papierkorbs ({{catalog}}) kann nicht gelesen werden, deshalb fehlen hier eventuell gelöschte Elemente. Solid.Drive schreibt nicht in diesen Katalog, bis der beschädigte Teil repariert ist, damit kein Eintrag verloren geht; bis dahin kann nichts in den Papierkorb verschoben werden.",
+      "not-a-catalog": "Das Dokument unter der Adresse des Papierkorb-Katalogs ({{catalog}}) ist kein Katalog. Solid.Drive ändert es nicht und verschiebt nichts in den Papierkorb, bis unter dieser Adresse ein Katalog liegt."
+    },
     "catalogWriteRefused": {
       "unreadable": "Der Katalog Ihrer Dateien konnte nicht geladen werden, deshalb wurde nichts gespeichert. Versuchen Sie es später erneut.",
       "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts gespeichert: Ein Schreiben in den Katalog könnte jetzt die Einträge nach dem beschädigten Teil löschen.",
@@ -513,6 +518,7 @@
         "aclNotRestored": "Wiederhergestellt, aber die Freigaben konnten nicht wiederhergestellt werden, deshalb haben jetzt nur Sie Zugriff darauf. Geben Sie es erneut frei, wenn andere es brauchen.",
         "accessRulesNotRestored": "Wiederhergestellt, aber die Freigaben dieser Elemente konnten nicht wiederhergestellt werden, deshalb haben jetzt nur Sie Zugriff darauf: {{names}}. Geben Sie sie erneut frei, wenn andere sie brauchen.",
         "catalogSnapshotDamaged": "Wiederhergestellt, aber ein Teil der gespeicherten Angaben zu den enthaltenen Dateien konnte nicht gelesen werden: Einige Dateien sind ohne Titel und Beschreibung zurück.",
+        "catalogSnapshotNotACatalog": "Wiederhergestellt, aber die gespeicherten Angaben zu den enthaltenen Dateien sind kein Katalog, den Solid.Drive lesen kann: Die Dateien sind ohne Titel und Beschreibung zurück.",
         "emptyTrashSuccess": "Papierkorb geleert",
         "emptyTrashPartialFail": "{{count}} Elemente konnten nicht gelöscht werden"
       },
