@@ -163,6 +163,9 @@ requester side.
 selecting fills the detail panel, create menu makes a folder, search
 filters the list.
 
+| `e2e/tests/catalog-safety.spec.ts`
+| Reading and writing the catalog on CSS: a damaged catalog, one with only comments or with plain text after the Turtle, plain text at the catalog address, and a catalog that cannot be loaded are reported in My Files and left byte for byte, also through an upload and a new folder, whose messages say what is wrong; a catalog stored as JSON-LD lists its rows and stays JSON-LD through an upload and a new folder; and a description change keeps a row another app adds at the same time when the catalog is served without a strong ETag, with and without N3 Patch (the spec strips the headers with `page.route`).
+
 | `e2e/tests/onedrive-selection.spec.ts`
 | Selection action strip, copy link with toast and clipboard, "Move to
 bin" (soft delete) with confirm and background re-read, "Delete
