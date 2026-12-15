@@ -1114,7 +1114,8 @@ function isDistributionStatement(statement: Quad): boolean {
 
 /**
  * True when Turtle of which nothing before the first error parses still
- * holds statements about the catalog after it: the catalog is damaged at
+ * holds statements about the catalog after it, under any spelling of its
+ * address that {@link catalogSubjects} accepts: the catalog is damaged at
  * its start (a broken first statement, a stray line before the rest), not
  * a document of another kind. Skips one line after another from the line
  * the error names, keeping the lines before it for their prefixes, up to
@@ -1131,13 +1132,15 @@ function hasCatalogStatementsAfterDamage(text: string, catalogUri: string): bool
   }
   if (errorLine === null) return false;
   const lines = text.split("\n");
-  const catalog = namedNode(catalogUri);
+  const catalog = normalisedIri(catalogUri);
   const lastSkip = Math.min(lines.length, errorLine + MAX_RECOVERY_ATTEMPTS);
   for (let resumeAt = errorLine; resumeAt < lastSkip; resumeAt++) {
     const rest = [...lines.slice(0, errorLine - 1), ...lines.slice(resumeAt)].join("\n");
     const { quads } = parseQuadsRecovering(rest, catalogUri);
     const aboutCatalog = (q: Quad) =>
-      q.subject.equals(catalog) && (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
+      q.subject.termType === "NamedNode" &&
+      normalisedIri(q.subject.value) === catalog &&
+      (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
     if (quads.some(aboutCatalog)) return true;
   }
   return false;

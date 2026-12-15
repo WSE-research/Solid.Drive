@@ -410,6 +410,13 @@ describe('A catalog whose address is spelled in another way is the catalog', () 
     expect((await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.uri).sort()).toEqual([instanceOf('new.png'), instanceOf('old.png')].sort());
   });
 
+  it('reports a catalog under that spelling as damaged when a stray line comes before it', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, `My catalog, do not touch\n${underVariant}`, 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ entries: [], failure: 'damaged' });
+  });
+
   it('does not take a catalog under the http address for the https one', async () => {
     const pod = new FakePod(root);
     pod.write(catalogUri, underVariant.replace(variant, 'http://pod.example/catalog.ttl'), 'text/turtle');
