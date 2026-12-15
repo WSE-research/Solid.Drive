@@ -30,10 +30,12 @@ const fileEntry: CatalogEntry = {
   accessURL: 'https://pod/app/doc/binary',
 };
 
+const rowContext = { storageRootUri: 'https://pod/', webId: 'https://pod/profile/card#me', catalogUri: 'https://pod/catalog.ttl' };
+
 describe('useResourceDetails', () => {
   it('returns null when no resource is selected', () => {
     const { result } = renderHook(() =>
-      useResourceDetails({ selection: null, catalogByContainer: new Map() }),
+      useResourceDetails({ selection: null, catalogByContainer: new Map(), rowContext }),
     );
     expect(result.current).toBeNull();
   });
@@ -46,7 +48,7 @@ describe('useResourceDetails', () => {
     };
     const map = new Map([['https://pod/app/doc/', fileEntry]]);
     const { result } = renderHook(() =>
-      useResourceDetails({ selection, catalogByContainer: map }),
+      useResourceDetails({ selection, catalogByContainer: map, rowContext }),
     );
     expect(result.current).toMatchObject({
       kind: 'file',
@@ -59,6 +61,8 @@ describe('useResourceDetails', () => {
       conformsTo: 'https://schema.org/MediaObject',
       byteSize: 12345,
       modified: '2026-04-01T00:00:00Z',
+      binaryUri: 'https://pod/app/doc/binary',
+      rowRefusal: null,
     });
   });
 
@@ -69,7 +73,7 @@ describe('useResourceDetails', () => {
       name: 'fallback-name.pdf',
     };
     const { result } = renderHook(() =>
-      useResourceDetails({ selection, catalogByContainer: new Map() }),
+      useResourceDetails({ selection, catalogByContainer: new Map(), rowContext }),
     );
     expect(result.current).toMatchObject({
       kind: 'file',
@@ -88,7 +92,7 @@ describe('useResourceDetails', () => {
       name: 'todo.txt',
     };
     const { result } = renderHook(() =>
-      useResourceDetails({ selection, catalogByContainer: new Map([['https://pod/app/doc/', fileEntry]]) }),
+      useResourceDetails({ selection, catalogByContainer: new Map([['https://pod/app/doc/', fileEntry]]), rowContext }),
     );
     expect(result.current).toMatchObject({ kind: 'file', uri: 'https://pod/notes/todo.txt', metadataUri: undefined });
   });
@@ -100,7 +104,7 @@ describe('useResourceDetails', () => {
       name: 'folder',
     };
     const { result } = renderHook(() =>
-      useResourceDetails({ selection, catalogByContainer: new Map() }),
+      useResourceDetails({ selection, catalogByContainer: new Map(), rowContext }),
     );
     expect(result.current).toMatchObject({
       kind: 'folder',
@@ -109,5 +113,26 @@ describe('useResourceDetails', () => {
       itemCount: 2,
       modified: '2026-05-01T00:00:00Z',
     });
+  });
+
+  it.each([
+    ['the profile, found from the search results', 'https://pod/profile/card', 'https://pod/profile/card', 'profile'],
+    ['a plain file in a folder', 'https://pod/private/diary.txt', 'https://pod/private/diary.txt', 'notInLayout'],
+  ])('names no description document and no binary for a row that points at %s, and says why', (_label, selectionUri, rowUri, problem) => {
+    const selection: NonNullable<SelectedResource> = { kind: 'file', uri: selectionUri, name: 'x' };
+    const row = { ...fileEntry, uri: rowUri, accessURL: rowUri };
+    const { result } = renderHook(() =>
+      useResourceDetails({ selection, catalogByContainer: new Map([[selectionUri, row]]), rowContext }),
+    );
+    expect(result.current).toMatchObject({ kind: 'file', metadataUri: undefined, binaryUri: undefined, catalogEntryUri: rowUri, rowRefusal: problem });
+  });
+
+  it('reads no binary that a file row names outside the file\'s own container', () => {
+    const selection: NonNullable<SelectedResource> = { kind: 'file', uri: 'https://pod/app/doc/', name: 'doc.pdf' };
+    const row = { ...fileEntry, accessURL: 'https://pod/profile/card' };
+    const { result } = renderHook(() =>
+      useResourceDetails({ selection, catalogByContainer: new Map([['https://pod/app/doc/', row]]), rowContext }),
+    );
+    expect(result.current).toMatchObject({ metadataUri: 'https://pod/app/doc/index.ttl', binaryUri: undefined, rowRefusal: null });
   });
 });

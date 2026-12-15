@@ -65,6 +65,10 @@ function makePod(message: string, elsewhere: ReadonlyMap<string, string> = new M
     [INBOX, `<> <http://www.w3.org/ns/ldp#contains> <${MESSAGE}> .`],
     [MESSAGE, message],
     [CATALOG, CATALOG_TTL],
+    // Each file's container lists its index.ttl and its binary, as on a
+    // real pod; approval lists it before it opens it.
+    [PHOTO_CONTAINER, `<> <http://www.w3.org/ns/ldp#contains> <index.ttl>, <holiday.png> .`],
+    [REPORT_CONTAINER, `<> <http://www.w3.org/ns/ldp#contains> <index.ttl>, <report.pdf> .`],
     ...elsewhere,
   ]);
   const servedOrigins = new Set([ROOT, ...elsewhere.keys()].map((uri) => new URL(uri).origin));

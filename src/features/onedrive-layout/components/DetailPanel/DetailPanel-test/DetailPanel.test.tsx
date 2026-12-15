@@ -4,7 +4,7 @@ import { DetailPanel } from '../DetailPanel-file/DetailPanel';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [
-    (key: string, fallback?: string) => fallback ?? key,
+    (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
   ],
 }));
 
@@ -92,6 +92,7 @@ const fileDetails = {
   byteSize: 12345,
   modified: '2026-04-01T00:00:00Z',
   created: undefined,
+  rowRefusal: null,
 };
 
 const folderDetails = {
@@ -250,6 +251,25 @@ describe('DetailPanel', () => {
       />,
     );
     expect(screen.queryByTestId('mock-editable-description')).not.toBeInTheDocument();
+  });
+
+  it('says why a row that points at the profile is not acted on, and offers no description field', () => {
+    const profileHit = { kind: 'file' as const, uri: 'https://pod/profile/card', name: 'card' };
+    render(
+      <DetailPanel
+        open
+        selected={profileHit}
+        details={{ ...fileDetails, uri: profileHit.uri, name: profileHit.name, metadataUri: undefined, rowRefusal: 'profile' }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('note')).toHaveTextContent('catalogRowTarget.detailsNotice');
+    expect(screen.queryByTestId('mock-editable-description')).not.toBeInTheDocument();
+  });
+
+  it('shows no notice for a file whose row stands for it', () => {
+    render(<DetailPanel open selected={fileSelected} details={fileDetails} onClose={vi.fn()} />);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
   it('renders HasAccessRow for both files and folders', () => {

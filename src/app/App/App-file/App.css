@@ -407,6 +407,7 @@ search-input-clear button:hover {
 
 /* --- Search results wrapper + count header --- */
 search-results { display: block; margin-top: 4px; }
+search-result-refused { display: block; padding: 8px 4px; font-size: 13px; color: var(--text-muted); }
 .search-results__count {
   font-size: 12px;
   color: var(--text-muted);

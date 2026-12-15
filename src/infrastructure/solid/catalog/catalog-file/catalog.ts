@@ -388,6 +388,30 @@ async function performCatalogWrite(
 }
 
 /**
+ * Changes the catalog's statements in place, through the same write as
+ * every other change this module makes.
+ *
+ * @remarks
+ * The change waits for earlier writes to the same catalog, starts from a
+ * read that accepts Turtle and JSON-LD, is refused with
+ * {@link CatalogReadError} for a catalog that could not be read
+ * completely, and is written as an N3 Patch or a conditional `PUT` (see
+ * `updateRdfDocument`). For a catalog that does not exist, `mutate` gets a
+ * store that holds only the catalog's type. `mutate` returns false to write
+ * nothing; it may run more than once, each time on a fresh read.
+ *
+ * @param catalogUri - URI of the catalog resource
+ * @param fetch - Authenticated fetch function
+ * @param mutate - Changes the store
+ * @throws {@link CatalogReadError} when the catalog is unreadable, damaged, or not a catalog, and the errors of `updateRdfDocument` when the write is refused
+ *
+ * @public
+ */
+export async function changeCatalog(catalogUri: string, fetch: FetchFn, mutate: (store: N3Store) => void | false): Promise<void> {
+  await withCatalogStore(catalogUri, fetch, mutate);
+}
+
+/**
  * Parameters for {@link appendToCatalog}.
  *
  * @public

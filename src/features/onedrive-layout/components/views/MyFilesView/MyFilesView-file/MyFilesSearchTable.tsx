@@ -3,13 +3,17 @@
  * matches across containers, ordered by the `useFileSearch` results.
  *
  * Sort and folder navigation are not applied here — search results are
- * always file rows, in the order the search hook returned.
+ * shown as file rows, in the order the search hook returned. A hit whose
+ * row stands for a folder (its URI is a container, or its class is the
+ * folder class) is still selected as the folder it is, so that Move to
+ * bin moves the folder.
  *
  * @packageDocumentation
  */
 
 import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isFolderEntry } from '@/infrastructure/solid/catalog';
 import type { CatalogEntry } from '@/types';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import { SharingCell } from './SharingCell';
@@ -72,8 +76,9 @@ export const MyFilesSearchTable: FunctionComponent<MyFilesSearchTableProps> = ({
             conformsTo: entry.conformsTo,
           });
           const selected = selectedUri === containerUri;
+          const kind = isFolderEntry(entry) || entry.uri.endsWith('/') ? 'folder' : 'file';
           const handleSelect = () =>
-            onSelect({ kind: 'file', uri: containerUri, name: entry.title });
+            onSelect({ kind, uri: containerUri, name: entry.title });
           return (
             <div
               key={entry.uri}

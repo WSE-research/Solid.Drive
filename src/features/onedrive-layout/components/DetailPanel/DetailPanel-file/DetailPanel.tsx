@@ -256,6 +256,13 @@ const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
       {details.kind === 'file' && (
         <>
           <FilePreview details={details} />
+          {details.rowRefusal && (
+            <p className="odl-details__notice" role="note">
+              {translate('catalogRowTarget.detailsNotice', {
+                reason: translate(`catalogRowTarget.${details.rowRefusal}`),
+              })}
+            </p>
+          )}
           {details.metadataUri && (
             <EditableDescription
               metadataUri={details.metadataUri}

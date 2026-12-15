@@ -44,13 +44,13 @@ import { RequestsView } from '@/features/onedrive-layout/components/views/Reques
 import { PeopleView } from '@/features/onedrive-layout/components/views/PeopleView';
 import { TrashView } from '@/features/onedrive-layout/components/views/TrashView';
 import { containerUriFromCatalogUri } from '@/features/onedrive-layout/formatting';
+import { checkItemRow } from '@/infrastructure/solid/catalogRowTarget';
 import { useViewParam, type ViewId } from '@/features/onedrive-layout/hooks/useViewParam';
 import { useMyFilesSort } from '@/features/onedrive-layout/hooks/useMyFilesSort';
 import { useSelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import { useNavRailExpanded } from '@/features/onedrive-layout/hooks/useNavRailExpanded';
-import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
-import { INDEX_FILE } from '@/config';
-import type { CatalogEntry, SharedEntry } from '@/types';
+import type { CatalogEntry } from '@/types';
+import { buildSharedEntry } from './buildSharedEntry';
 import '@/features/onedrive-layout/OneDriveLayout.css';
 import '@/features/onedrive-layout/OneDriveLayout.light.css';
 // Loaded last so the accent color-scheme overrides win the cascade.
@@ -71,29 +71,6 @@ const VIEW_TITLE_KEYS: Record<ViewId, string> = {
   people: 'oneDriveLayout.viewTitle.people',
   trash: 'oneDriveLayout.viewTitle.trash',
 };
-
-/**
- * Builds a {@link SharedEntry} from the current selection and its catalog entry.
- * Catalog-backed fields fall back to the selection name and empty
- * values when no entry exists, which keeps the share flow usable for
- * folders and for freshly uploaded files not yet in the catalog.
- *
- * @internal
- */
-const buildSharedEntry = (
-  selection: NonNullable<SelectedResource>,
-  entry: CatalogEntry | undefined,
-): SharedEntry => ({
-  metadataUri: `${selection.uri}${INDEX_FILE}`,
-  binaryUri: entry?.accessURL ?? selection.uri,
-  classUri: entry?.conformsTo ?? '',
-  mediaType: entry?.mediaType ?? '',
-  byteSize: entry?.byteSize ?? 0,
-  title: entry?.title ?? selection.name,
-  description: entry?.description ?? '',
-  modified: entry?.modified ?? '',
-  parentUri: entry?.parentUri ?? '',
-});
 
 /**
  * Renders the OneDrive-inspired application shell.
@@ -149,16 +126,25 @@ export const OneDriveLayout: FunctionComponent = () => {
   const details = useResourceDetails({
     selection: selected,
     catalogByContainer,
+    rowContext: { storageRootUri, webId, catalogUri },
   });
   // Gets a new Map on every refetch, even with no real changes.
   const matchedCatalogEntry = selected ? catalogByContainer.get(selected.uri) : undefined;
   const sharedEntry = useMemo(
-    () => (selected ? buildSharedEntry(selected, matchedCatalogEntry) : null),
+    () => {
+      if (!selected) return null;
+      const check = checkItemRow(selected.uri, matchedCatalogEntry, { storageRootUri, webId, catalogUri });
+      return buildSharedEntry(selected, matchedCatalogEntry, check);
+    },
     // Deliberately depending on matchedCatalogEntry's fields instead of the
     // object itself; see the comment above for why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       selected,
+      storageRootUri,
+      webId,
+      catalogUri,
+      matchedCatalogEntry?.uri,
       matchedCatalogEntry?.accessURL,
       matchedCatalogEntry?.conformsTo,
       matchedCatalogEntry?.mediaType,
@@ -176,7 +162,7 @@ export const OneDriveLayout: FunctionComponent = () => {
     setRefreshNonce((current) => current + 1);
   }, [clear]);
 
-  const { handleCopyLink, handleDownload, handleDelete } = useOneDriveActions({
+  const { removesRowOnly, handleCopyLink, handleDownload, handleDelete } = useOneDriveActions({
     selected,
     catalogByContainer,
     catalogUri,
@@ -189,10 +175,11 @@ export const OneDriveLayout: FunctionComponent = () => {
 
   // Folders the Pod or the app needs (the profile, the app's own folder,
   // ...) stay visible and browsable, but offer no delete action. The delete
-  // services refuse them as well.
+  // services refuse them as well. A catalog row that points at one of them
+  // can still be removed from the catalog on its own.
   const canDeleteSelection = useMemo(
-    () => !!selected && !isDeleteProtected(selected.uri, { storageRootUri, webId, catalogUri }),
-    [selected, storageRootUri, webId, catalogUri],
+    () => !!selected && (removesRowOnly || !isDeleteProtected(selected.uri, { storageRootUri, webId, catalogUri })),
+    [selected, removesRowOnly, storageRootUri, webId, catalogUri],
   );
 
   const requestNewFolder = useCallback(() => {
@@ -350,6 +337,8 @@ export const OneDriveLayout: FunctionComponent = () => {
           appContainerUri={appContainerUri}
           contacts={contacts}
           sharedEntry={sharedEntry}
+          storageRootUri={storageRootUri}
+          catalogRow={matchedCatalogEntry}
         />
       )}
     </onedrive-layout>

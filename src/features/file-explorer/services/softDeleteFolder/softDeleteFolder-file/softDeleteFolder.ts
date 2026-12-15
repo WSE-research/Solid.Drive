@@ -23,11 +23,14 @@
  * stays with its complete copy, and the result is
  * {@link FOLDER_CHANGED_WHILE_MOVED}.
  *
- * A folder the Pod or the app needs (see `deleteProtection`) is refused
- * before anything is read or written.
+ * A folder the Pod or the app needs (see `deleteProtection`), and a
+ * container that is no folder of the owner's storage in the app's layout
+ * (see `catalogRowTarget`: the inbox, the settings, anything in the
+ * Recycle Bin), is refused before anything is read or written.
  */
 
 import { FOLDER_CLASS_URI, appendFolderToCatalog, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { resolveCatalogRowTarget, ROW_TARGET_REASONS } from "@/infrastructure/solid/catalogRowTarget";
 import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubtree";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { versionStateSince } from "@/infrastructure/solid/preconditions";
@@ -244,6 +247,10 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   // containers of the WebID document, the catalog, and the app's own data.
   const protection = findDeleteProtection(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
   if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
+  // Only a folder of the owner's storage, in the app's layout, is moved:
+  // not the inbox, the settings, or anything in the Recycle Bin.
+  const folderTarget = resolveCatalogRowTarget(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
+  if (!folderTarget.ok) return { ok: false, reason: ROW_TARGET_REASONS[folderTarget.problem] };
 
   const parentContainerUri = parentContainerUriOf(containerUri);
   if (!(await checkHasPermission(containerUri, parentContainerUri, fetch))) {

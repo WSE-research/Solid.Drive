@@ -3,10 +3,12 @@
  * Manages WAC permissions for sharing files with contacts.
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
-import { discoverAclUri, ensureDiscoveryAccess, readAclAgents, writeAcl } from "@/infrastructure/wac/aclManager";
+import { CONTAINER_READ, discoverAclUri, ensureDiscoveryAccess, readReadGrantAgents, writeReadGrants } from "@/infrastructure/wac/aclManager";
 import { removeFromCatalog } from "@/infrastructure/solid/catalog";
+import { checkItemRow, containerHoldsOnlyTheFile, isTargetContainer, resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
+import type { RowTarget, RowTargetProblem } from "@/infrastructure/solid/catalogRowTarget";
 import { getSharedCatalogUri } from "@/infrastructure/solid/sharedCatalog";
 import { syncSharedCatalog } from "@/features/sharing/services/sharedCatalogWriter";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
@@ -35,8 +37,9 @@ const wait = (ms: number): Promise<void> =>
 const isTransientFetchError = (err: unknown): boolean => err instanceof TypeError;
 
 /**
- * Discovers the container's ACL and reads its read-only grantees,
- * retrying only on transient network rejections.
+ * Discovers the container's ACL and reads whom Solid.drive's read grants
+ * name (see `readReadGrantAgents`), retrying only on transient network
+ * rejections.
  */
 async function readGranteesWithRetry(
   containerUri: string,
@@ -46,7 +49,7 @@ async function readGranteesWithRetry(
   for (let attempt = 1; attempt <= ACL_READ_ATTEMPTS; attempt += 1) {
     try {
       const aclUri = await discoverAclUri(containerUri, fetch);
-      const grantees = await readAclAgents(aclUri, fetch);
+      const grantees = await readReadGrantAgents(aclUri, containerUri, CONTAINER_READ, fetch);
       return { aclUri, grantees };
     } catch (err) {
       lastError = err;
@@ -58,6 +61,20 @@ async function readGranteesWithRetry(
 }
 
 interface UseAclManagerReturn {
+  /**
+   * Why the shared item is no file or folder of the owner's storage in the
+   * app's layout (see `catalogRowTarget`); null when it is one. While it
+   * is set, no access rule is read or written.
+   */
+  refusal: RowTargetProblem | null;
+  /**
+   * Why the item may not be shared with anyone more: `refusal`, or, for an
+   * item listed with a file row whose container holds more than that file,
+   * `notOneFile`. Null when it may be shared. Only `grant` is refused for
+   * `notOneFile`: the access list is still read, and access given before
+   * can still be revoked.
+   */
+  shareRefusal: RowTargetProblem | null;
   aclUri: string | null;
   grantees: string[];
   loading: boolean;
@@ -76,6 +93,30 @@ interface UseAclManagerReturn {
  * @param appContainerUri - URI of the app's container
  * @param ownerWebId - WebID of the file owner
  * @param sharedEntry - Metadata for the shared file
+ * @param storageRootUri - The owner's storage root
+ * @param catalogRow - The catalog row the item is listed with, if any
+ *
+ * @remarks
+ * Only a file or folder of the owner's storage in the app's layout is
+ * shared (see `catalogRowTarget`). With a catalog row, the row has to
+ * stand for exactly `containerUri`; without one, `sharedEntry.metadataUri`
+ * (`<container>index.ttl`) is checked, which keeps the profile, the
+ * inbox, the settings, the app's own folder, and the storage root out.
+ * For any other item, `refusal` says why, and nothing is read or written:
+ * neither the access rule nor a contact's shared catalog.
+ *
+ * For an item listed with a file row, the container is listed when the
+ * access list is read and again before each grant: a row
+ * `private/index.ttl` names the folder `private/`, and only a container
+ * that holds that one file is opened to anyone more. When it holds more,
+ * `shareRefusal` is `notOneFile` and `grant` writes nothing, but the
+ * access list is still read and `revoke` still works: a file shared
+ * before another app added files to its container must not stay open
+ * because of them.
+ *
+ * Only the read grants that Solid.drive writes are listed and rewritten
+ * (see `mergeReadGrantsTurtle`); every other rule of the access rule
+ * stays as it is.
  *
  * @public
  */
@@ -84,9 +125,27 @@ export function useAclManager(
   catalogUri: string,
   appContainerUri: string,
   ownerWebId: string,
-  sharedEntry: SharedEntry
+  sharedEntry: SharedEntry,
+  storageRootUri: string | null | undefined,
+  catalogRow?: { uri: string; accessURL?: string },
 ): UseAclManagerReturn {
   const { fetch: solidFetch } = useSolidAuth();
+  const rowUri = catalogRow?.uri;
+  const rowAccessUrl = catalogRow?.accessURL;
+  const rowCheck = useMemo((): { refusal: RowTargetProblem | null; fileTarget: RowTarget | null } => {
+    const context = { storageRootUri, webId: ownerWebId, catalogUri };
+    if (rowUri !== undefined) {
+      const check = checkItemRow(containerUri, { uri: rowUri }, context);
+      return { refusal: check.refusal, fileTarget: check.target?.kind === "file" ? check.target : null };
+    }
+    const result = resolveCatalogRowTarget(sharedEntry.metadataUri, context);
+    if (!result.ok) return { refusal: result.problem, fileTarget: null };
+    return { refusal: isTargetContainer(result, containerUri) ? null : "notInLayout", fileTarget: null };
+  }, [rowUri, sharedEntry.metadataUri, storageRootUri, ownerWebId, catalogUri, containerUri]);
+  const { fileTarget } = rowCheck;
+  const [contentRefusal, setContentRefusal] = useState<RowTargetProblem | null>(null);
+  const refusal = rowCheck.refusal;
+  const shareRefusal = refusal ?? contentRefusal;
   const [aclUri, setAclUri] = useState<string | null>(null);
   const [grantees, setGrantees] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,7 +164,25 @@ export function useAclManager(
     [appContainerUri, ownerWebId, sharedEntry, solidFetch],
   );
 
+  /**
+   * For an item listed with a file row: whether its container holds that
+   * one file. Sets the refusal when it does not.
+   */
+  const holdsOneFile = useCallback(async (): Promise<boolean> => {
+    if (!fileTarget) {
+      setContentRefusal(null);
+      return true;
+    }
+    const holds = await containerHoldsOnlyTheFile(fileTarget, rowAccessUrl, solidFetch);
+    setContentRefusal(holds ? null : "notOneFile");
+    return holds;
+  }, [fileTarget, rowAccessUrl, solidFetch]);
+
   const loadAcl = useCallback(async () => {
+    if (refusal) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -113,6 +190,10 @@ export function useAclManager(
         await readGranteesWithRetry(containerUri, solidFetch);
       setAclUri(discoveredAclUri);
       setGrantees(currentGrantees);
+      // Who can read is shown, and can be revoked, whatever the container
+      // holds. Only a container that holds that one file is kept in the
+      // grantees' shared catalogs and discovery access.
+      if (!(await holdsOneFile())) return;
       for (const contactWebId of currentGrantees) {
         try {
           await writeSharedEntry(contactWebId);
@@ -128,15 +209,17 @@ export function useAclManager(
     } finally {
       setLoading(false);
     }
-  }, [appContainerUri, catalogUri, containerUri, ownerWebId, solidFetch, writeSharedEntry]);
+  }, [appContainerUri, catalogUri, containerUri, holdsOneFile, ownerWebId, refusal, solidFetch, writeSharedEntry]);
 
   const grant = useCallback(async (contactWebId: string) => {
-    if (!aclUri) return;
+    if (!aclUri || shareRefusal) return;
     setIsSaving(true);
     setError(null);
     try {
+      // What the container holds can have changed since it was listed.
+      if (!(await holdsOneFile())) return;
       const newGrantees = [...grantees, contactWebId];
-      await writeAcl(aclUri, containerUri, ownerWebId, newGrantees, solidFetch);
+      await writeReadGrants(aclUri, containerUri, ownerWebId, newGrantees, CONTAINER_READ, solidFetch);
       setGrantees(newGrantees);
       notifyAclChanged(containerUri);
       try {
@@ -151,15 +234,17 @@ export function useAclManager(
     } finally {
       setIsSaving(false);
     }
-  }, [aclUri, appContainerUri, catalogUri, containerUri, grantees, ownerWebId, solidFetch, writeSharedEntry]);
+  }, [aclUri, appContainerUri, catalogUri, containerUri, grantees, holdsOneFile, ownerWebId, shareRefusal, solidFetch, writeSharedEntry]);
 
+  // Revoking only narrows access, so what the container holds does not
+  // stop it.
   const revoke = useCallback(async (contactWebId: string) => {
-    if (!aclUri) return;
+    if (!aclUri || refusal) return;
     setIsSaving(true);
     setError(null);
     try {
       const newGrantees = grantees.filter((granteeWebId) => granteeWebId !== contactWebId);
-      await writeAcl(aclUri, containerUri, ownerWebId, newGrantees, solidFetch);
+      await writeReadGrants(aclUri, containerUri, ownerWebId, newGrantees, CONTAINER_READ, solidFetch);
       setGrantees(newGrantees);
       notifyAclChanged(containerUri);
       try {
@@ -174,7 +259,7 @@ export function useAclManager(
     } finally {
       setIsSaving(false);
     }
-  }, [aclUri, appContainerUri, containerUri, grantees, ownerWebId, sharedEntry, solidFetch]);
+  }, [aclUri, appContainerUri, containerUri, grantees, ownerWebId, refusal, sharedEntry, solidFetch]);
 
-  return { aclUri, grantees, loading, error, isSaving, loadAcl, grant, revoke };
+  return { refusal, shareRefusal, aclUri, grantees, loading, error, isSaving, loadAcl, grant, revoke };
 }

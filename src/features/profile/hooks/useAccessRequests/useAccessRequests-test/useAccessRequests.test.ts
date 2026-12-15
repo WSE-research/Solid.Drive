@@ -60,7 +60,14 @@ vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
   appendToCatalog: (...args: unknown[]) => mockAppendToCatalog(...args),
 }));
 
+const mockContainerHoldsOnlyTheFile = vi.fn();
+vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalogRowTarget')>()),
+  containerHoldsOnlyTheFile: (...args: unknown[]) => mockContainerHoldsOnlyTheFile(...args),
+}));
+
 import { useAccessRequests } from '../useAccessRequests-file/useAccessRequests';
+import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 
 const ownerWebId = 'https://pod.example/profile/card#me';
 const storageRoot = 'https://pod.example/';
@@ -102,6 +109,7 @@ describe('useAccessRequests', () => {
     mockAppendToCatalog.mockResolvedValue(undefined);
     mockParseCatalog.mockReturnValue([]);
     mockFetch.mockResolvedValue({ ok: true, text: () => Promise.resolve('') });
+    mockContainerHoldsOnlyTheFile.mockResolvedValue(true);
   });
 
   it('fetches access requests from inbox on mount and exposes them via requests array', async () => {
@@ -215,6 +223,52 @@ describe('useAccessRequests', () => {
       modified: entry.modified,
       publisherWebId: ownerWebId,
       fetch: mockFetch,
+    });
+  });
+
+  describe('a file row whose container is not that one file', () => {
+    const request = {
+      messageUri: 'https://pod.example/inbox/msg-private',
+      requesterWebId: 'https://alice.example/profile/card#me',
+      requestType: 'file' as const,
+      accessTo: 'https://pod.example/private/',
+      timestamp: '',
+    };
+    // A row private/index.ttl names the whole folder private/.
+    const privateRow = { ...docEntry, uri: 'https://pod.example/private/index.ttl', accessURL: 'https://pod.example/private/diary.txt' };
+
+    it('lists the container before granting anything, and grants nothing to a folder that holds more', async () => {
+      mockContainerHoldsOnlyTheFile.mockResolvedValue(false);
+      mockListAccessRequests.mockResolvedValue([request]);
+      mockParseCatalog.mockReturnValue([privateRow]);
+
+      const { result } = renderHook(() => useAccessRequests(ownerWebId, storageRoot, catalogUri));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => { await result.current.approve(request); });
+
+      expect(mockContainerHoldsOnlyTheFile).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: 'file', containerUri: 'https://pod.example/private/' }),
+        privateRow.accessURL,
+        mockFetch,
+      );
+      expect(mockGrantContainerReadAccess).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+      expect(mockDeleteAccessRequest).not.toHaveBeenCalled();
+      expect(result.current.error).toBe(ROW_TARGET_REASONS.notOneFile);
+    });
+
+    it('writes the file\'s container, not a URL the row names elsewhere, as the binary into the requester\'s shared catalog', async () => {
+      const elsewhere = { ...docEntry, accessURL: 'https://pod.example/profile/card' };
+      mockListAccessRequests.mockResolvedValue([{ ...request, accessTo: 'https://pod.example/files/doc/' }]);
+      mockParseCatalog.mockReturnValue([elsewhere]);
+
+      const { result } = renderHook(() => useAccessRequests(ownerWebId, storageRoot, catalogUri));
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => { await result.current.approve({ ...request, accessTo: 'https://pod.example/files/doc/' }); });
+
+      expect(mockGrantContainerReadAccess).toHaveBeenCalledWith('https://pod.example/files/doc/', ownerWebId, request.requesterWebId, mockFetch);
+      expect(mockAppendToCatalog).toHaveBeenCalledWith(expect.objectContaining({ instanceUri: elsewhere.uri, binaryUri: 'https://pod.example/files/doc/' }));
     });
   });
 
