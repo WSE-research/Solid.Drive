@@ -21,10 +21,10 @@
   rdfs:comment "Terms for a tombstone in the trash of a Solid Pod that no standard vocabulary provides: whether the trashed item was a file or a folder, and the catalog, catalog row, and parent folder it had before it was trashed, so that any client can restore it."@en, "Begriffe für einen Grabstein im Papierkorb eines Solid-Pods, die kein Standardvokabular bereitstellt: ob das gelöschte Element eine Datei oder ein Ordner war, sowie der Katalog, die Katalogzeile und der übergeordnete Ordner, die es vor dem Löschen hatte, damit jeder Client es wiederherstellen kann."@de ;
   vann:preferredNamespacePrefix "trash" ;
   vann:preferredNamespaceUri "https://purl.org/solid-drive/trash#" ;
-  owl:versionInfo "0.9.0" ;
-  owl:versionIRI <https://purl.org/solid-drive/trash/0.9.0> ;
+  owl:versionInfo "0.10.0" ;
+  owl:versionIRI <https://purl.org/solid-drive/trash/0.10.0> ;
   dcterms:created "2026-11-18"^^xsd:date ;
-  dcterms:modified "2026-11-18"^^xsd:date ;
+  dcterms:modified "2026-12-15"^^xsd:date ;
   dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
   rdfs:seeAlso <https://github.com/WSE-research/Solid.Drive/blob/main/docs/spec/soft-delete.md>, <https://purl.org/solid-drive/catalog> .
 
