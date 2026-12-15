@@ -27,8 +27,8 @@
   a owl:Ontology ;
   rdfs:label "Solid.Drive soft-delete and catalog shapes"@en ;
   rdfs:comment "SHACL Core shapes for the documents of the Solid.Drive soft-delete and catalog data model: the resource description (index.ttl), the catalog and its rows, the tombstone of a trash entry, and the deletion log."@en ;
-  owl:versionInfo "0.9.0" ;
-  owl:versionIRI <https://purl.org/solid-drive/shapes/0.9.0> ;
+  owl:versionInfo "0.10.0" ;
+  owl:versionIRI <https://purl.org/solid-drive/shapes/0.10.0> ;
   dcterms:created "2026-11-18"^^xsd:date ;
   dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
   rdfs:seeAlso <https://github.com/WSE-research/Solid.Drive/blob/main/docs/spec/soft-delete.md> .
@@ -118,7 +118,7 @@
   rdfs:comment "A catalog document. Its subject is the document itself; each object of dcat:dataset is one row."@en ;
   sh:targetClass dcat:Catalog ;
   sh:nodeKind sh:IRI ;
-  sh:property :Catalog-type, :Catalog-dataset .
+  sh:property :Catalog-type, :Catalog-dataset, :Catalog-marker .
 
 :Catalog-type a sh:PropertyShape ;
   sh:path rdf:type ; sh:hasValue dcat:Catalog ;
@@ -127,6 +127,11 @@
 :Catalog-dataset a sh:PropertyShape ;
   sh:path dcat:dataset ; sh:nodeKind sh:IRI ;
   sh:message "Every row of a catalog is named by an IRI."@en .
+
+:Catalog-marker a sh:PropertyShape ;
+  sh:path dcterms:conformsTo ; sh:hasValue <https://purl.org/solid-drive/spec> ;
+  sh:severity sh:Warning ;
+  sh:message "A catalog states that it is a Solid.Drive catalog: dcterms:conformsTo <https://purl.org/solid-drive/spec> (section 5.5). Catalogs written before version 0.10.0 lack it."@en .
 
 :CatalogRowShape
   a sh:NodeShape ;

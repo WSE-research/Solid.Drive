@@ -8,7 +8,7 @@ Documents that the soft-delete specification (`../soft-delete.md`) is checked ag
 Documents written by Solid.Drive's own code at this commit, from the scenario in `tests/integration/soft-delete-spec/generateDocuments.ts`, pretty-printed with prefixes. Do not edit them: the test fails when they differ from what the code writes, and `SPEC_EXAMPLES_UPDATE=1 npx vitest run tests/integration/soft-delete-spec` rewrites them. They are what Solid.Drive writes, not what the specification asks for: `index.ttl` does not conform (known gap KG4), and the tombstones still use the legacy namespace `https://w3id.org/trash#`.
 
 `valid/`::
-Hand-written documents that conform without any warning: a complete `index.ttl`, and a tombstone in the namespace `https://purl.org/solid-drive/trash#`.
+Hand-written documents that conform without any warning: a complete `index.ttl`, a tombstone in the namespace `https://purl.org/solid-drive/trash#`, and a catalog with the marker of section 5.5.
 
 `invalid/`::
 Hand-written documents that must fail. Each names its expected findings in `# expect:` lines, as the shape and the SHACL constraint component (or `spec:<rule>` for a rule checked in code), and the test requires exactly those findings.
