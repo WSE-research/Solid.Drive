@@ -63,12 +63,18 @@ async function readGranteesWithRetry(
 interface UseAclManagerReturn {
   /**
    * Why the shared item is no file or folder of the owner's storage in the
-   * app's layout (see `catalogRowTarget`), or, for an item listed with a
-   * file row, why its container is not that one file (`notOneFile`); null
-   * when it may be shared. While it is set, no access rule is read or
-   * written.
+   * app's layout (see `catalogRowTarget`); null when it is one. While it
+   * is set, no access rule is read or written.
    */
   refusal: RowTargetProblem | null;
+  /**
+   * Why the item may not be shared with anyone more: `refusal`, or, for an
+   * item listed with a file row whose container holds more than that file,
+   * `notOneFile`. Null when it may be shared. Only `grant` is refused for
+   * `notOneFile`: the access list is still read, and access given before
+   * can still be revoked.
+   */
+  shareRefusal: RowTargetProblem | null;
   aclUri: string | null;
   grantees: string[];
   loading: boolean;
@@ -96,12 +102,17 @@ interface UseAclManagerReturn {
  * stand for exactly `containerUri`; without one, `sharedEntry.metadataUri`
  * (`<container>index.ttl`) is checked, which keeps the profile, the
  * inbox, the settings, the app's own folder, and the storage root out.
- * For an item listed with a file row, the container is listed before its
- * access rule is read and again before each grant: a row
+ * For any other item, `refusal` says why, and nothing is read or written:
+ * neither the access rule nor a contact's shared catalog.
+ *
+ * For an item listed with a file row, the container is listed when the
+ * access list is read and again before each grant: a row
  * `private/index.ttl` names the folder `private/`, and only a container
- * that holds that one file is opened. For any other item, `refusal` says
- * why, and nothing is read or written: neither the access rule nor a
- * contact's shared catalog.
+ * that holds that one file is opened to anyone more. When it holds more,
+ * `shareRefusal` is `notOneFile` and `grant` writes nothing, but the
+ * access list is still read and `revoke` still works: a file shared
+ * before another app added files to its container must not stay open
+ * because of them.
  *
  * Only the read grants that Solid.drive writes are listed and rewritten
  * (see `mergeReadGrantsTurtle`); every other rule of the access rule
@@ -133,7 +144,8 @@ export function useAclManager(
   }, [rowUri, sharedEntry.metadataUri, storageRootUri, ownerWebId, catalogUri, containerUri]);
   const { fileTarget } = rowCheck;
   const [contentRefusal, setContentRefusal] = useState<RowTargetProblem | null>(null);
-  const refusal = rowCheck.refusal ?? contentRefusal;
+  const refusal = rowCheck.refusal;
+  const shareRefusal = refusal ?? contentRefusal;
   const [aclUri, setAclUri] = useState<string | null>(null);
   const [grantees, setGrantees] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -167,18 +179,21 @@ export function useAclManager(
   }, [fileTarget, rowAccessUrl, solidFetch]);
 
   const loadAcl = useCallback(async () => {
-    if (rowCheck.refusal) {
+    if (refusal) {
       setLoading(false);
       return;
     }
     setLoading(true);
     setError(null);
     try {
-      if (!(await holdsOneFile())) return;
       const { aclUri: discoveredAclUri, grantees: currentGrantees } =
         await readGranteesWithRetry(containerUri, solidFetch);
       setAclUri(discoveredAclUri);
       setGrantees(currentGrantees);
+      // Who can read is shown, and can be revoked, whatever the container
+      // holds. Only a container that holds that one file is kept in the
+      // grantees' shared catalogs and discovery access.
+      if (!(await holdsOneFile())) return;
       for (const contactWebId of currentGrantees) {
         try {
           await writeSharedEntry(contactWebId);
@@ -194,10 +209,10 @@ export function useAclManager(
     } finally {
       setLoading(false);
     }
-  }, [appContainerUri, catalogUri, containerUri, holdsOneFile, ownerWebId, rowCheck.refusal, solidFetch, writeSharedEntry]);
+  }, [appContainerUri, catalogUri, containerUri, holdsOneFile, ownerWebId, refusal, solidFetch, writeSharedEntry]);
 
   const grant = useCallback(async (contactWebId: string) => {
-    if (!aclUri || refusal) return;
+    if (!aclUri || shareRefusal) return;
     setIsSaving(true);
     setError(null);
     try {
@@ -219,8 +234,10 @@ export function useAclManager(
     } finally {
       setIsSaving(false);
     }
-  }, [aclUri, appContainerUri, catalogUri, containerUri, grantees, holdsOneFile, ownerWebId, refusal, solidFetch, writeSharedEntry]);
+  }, [aclUri, appContainerUri, catalogUri, containerUri, grantees, holdsOneFile, ownerWebId, shareRefusal, solidFetch, writeSharedEntry]);
 
+  // Revoking only narrows access, so what the container holds does not
+  // stop it.
   const revoke = useCallback(async (contactWebId: string) => {
     if (!aclUri || refusal) return;
     setIsSaving(true);
@@ -244,5 +261,5 @@ export function useAclManager(
     }
   }, [aclUri, appContainerUri, containerUri, grantees, ownerWebId, refusal, sharedEntry, solidFetch]);
 
-  return { refusal, aclUri, grantees, loading, error, isSaving, loadAcl, grant, revoke };
+  return { refusal, shareRefusal, aclUri, grantees, loading, error, isSaving, loadAcl, grant, revoke };
 }

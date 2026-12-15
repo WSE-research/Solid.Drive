@@ -308,10 +308,11 @@ describe('useAclManager', () => {
       await act(async () => { await result.current.grant(bob); });
 
       expect(result.current.refusal).toBeNull();
+      expect(result.current.shareRefusal).toBeNull();
       expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [bob], expect.anything(), mockFetch);
     });
 
-    it('reads and writes no access rule for a folder that a row names as one file, and says why', async () => {
+    it('opens a folder that a row names as one file to nobody more, and says why', async () => {
       // A row private/index.ttl names the whole folder private/.
       mockFetch.mockImplementation(async () => listing(aFolder));
       const { result } = renderWithRow();
@@ -319,12 +320,45 @@ describe('useAclManager', () => {
       await doLoadAcl(result);
       await act(async () => { await result.current.grant(bob); });
 
-      expect(result.current.refusal).toBe('notOneFile');
+      expect(result.current.refusal).toBeNull();
+      expect(result.current.shareRefusal).toBe('notOneFile');
       expect(result.current.loading).toBe(false);
-      expect(mockDiscoverAclUri).not.toHaveBeenCalled();
+      expect(result.current.grantees).toEqual([]);
       expect(mockWriteReadGrants).not.toHaveBeenCalled();
       expect(mockAppendToCatalog).not.toHaveBeenCalled();
       expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+    });
+
+    it('lists a contact who was given the file before its container got a second file, and takes the access back', async () => {
+      // Shared while it held one file; another app has added one since.
+      mockReadReadGrantAgents.mockResolvedValue([bob]);
+      mockFetch.mockImplementation(async () => listing([...theFile, `${containerUri}b.txt`]));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      expect(result.current.grantees).toEqual([bob]);
+      expect(result.current.shareRefusal).toBe('notOneFile');
+      await act(async () => { await result.current.revoke(bob); });
+
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [], expect.anything(), mockFetch);
+      expect(mockRemoveFromCatalog).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(bob)), sharedEntry.metadataUri, mockFetch);
+      expect(result.current.grantees).toEqual([]);
+      // Nothing about the container is written to the contact's catalog or discovery access on the way.
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+    });
+
+    it('still lists who can read when the container cannot be listed, and can take it back', async () => {
+      mockReadReadGrantAgents.mockResolvedValue([bob]);
+      mockFetch.mockImplementation(async () => new Response(null, { status: 503 }));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      expect(result.current.grantees).toEqual([bob]);
+      expect(result.current.error).not.toBeNull();
+      await act(async () => { await result.current.revoke(bob); });
+
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [], expect.anything(), mockFetch);
     });
 
     it('grants nothing when the container holds more by the time of the grant than when it was listed', async () => {
@@ -332,10 +366,10 @@ describe('useAclManager', () => {
       const { result } = renderWithRow();
 
       await doLoadAcl(result);
-      expect(result.current.refusal).toBeNull();
+      expect(result.current.shareRefusal).toBeNull();
       await act(async () => { await result.current.grant(bob); });
 
-      expect(result.current.refusal).toBe('notOneFile');
+      expect(result.current.shareRefusal).toBe('notOneFile');
       expect(mockWriteReadGrants).not.toHaveBeenCalled();
       expect(mockAppendToCatalog).not.toHaveBeenCalled();
     });
@@ -348,13 +382,12 @@ describe('useAclManager', () => {
         { initialProps: { row: fileRow } as { row?: { uri: string; accessURL?: string } } },
       );
       await doLoadAcl(result);
-      expect(result.current.refusal).toBe('notOneFile');
+      expect(result.current.shareRefusal).toBe('notOneFile');
 
       rerender({ row: undefined });
       await doLoadAcl(result);
 
-      expect(result.current.refusal).toBeNull();
-      expect(mockDiscoverAclUri).toHaveBeenCalled();
+      expect(result.current.shareRefusal).toBeNull();
     });
 
     it('lists nothing for a row that stands for another container', async () => {
@@ -363,6 +396,7 @@ describe('useAclManager', () => {
       await doLoadAcl(result);
 
       expect(result.current.refusal).toBe('notInLayout');
+      expect(result.current.shareRefusal).toBe('notInLayout');
       expect(mockFetch).not.toHaveBeenCalled();
       expect(mockDiscoverAclUri).not.toHaveBeenCalled();
     });

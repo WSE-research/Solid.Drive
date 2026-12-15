@@ -102,9 +102,11 @@ type SharePanelProps = {
 /**
  * Panel for granting and revoking file access to contacts.
  * Manages ACLs and per-contact shared catalog entries. For an item that
- * is no file or folder of the owner (see `catalogRowTarget`), or whose
- * file row names a container that holds more than that file, it only
- * says why it cannot be shared.
+ * is no file or folder of the owner (see `catalogRowTarget`), it only
+ * says why it cannot be shared. For an item whose file row names a
+ * container that holds more than that file, it says why it cannot be
+ * shared with anyone more, offers no contact, and still lists who can
+ * read it, with Revoke.
  *
  * @public
  */
@@ -121,7 +123,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   const { session } = useSolidAuth();
   const ownerWebId = session.webId ?? "";
 
-  const { refusal, grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
+  const { refusal, shareRefusal, grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
     containerUri,
     catalogUri,
     appContainerUri,
@@ -193,7 +195,13 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
             ))
           )}
 
-          {hasAvailableContacts && (
+          {shareRefusal && (
+            <p className="share-panel__error" role="alert">
+              {translate("catalogRowTarget.shareLimited", { reason: translate(`catalogRowTarget.${shareRefusal}`) })}
+            </p>
+          )}
+
+          {!shareRefusal && hasAvailableContacts && (
             <>
               <p className="share-panel__subheading">{translate("sharePanel.shareWith")}</p>
               {validAvailableContacts.map((webId) => (
@@ -207,12 +215,12 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
             </>
           )}
 
-          {hasNoOtherContacts && (
+          {!shareRefusal && hasNoOtherContacts && (
             <p className="share-panel__placeholder">
               {translate("sharePanel.addContacts")}
             </p>
           )}
-          {allContactsHaveAccess && (
+          {!shareRefusal && allContactsHaveAccess && (
             <p className="share-panel__placeholder">
               {translate("sharePanel.allHaveAccess")}
             </p>

@@ -8,6 +8,7 @@ const mockLoadAcl = vi.fn();
 
 let mockAclState = {
   refusal: null as string | null,
+  shareRefusal: null as string | null,
   grantees: [] as string[],
   loading: false,
   error: null as string | null,
@@ -87,6 +88,7 @@ describe('SharePanel', () => {
     };
     mockAclState = {
       refusal: null,
+      shareRefusal: null,
       grantees: [],
       loading: false,
       error: null,
@@ -99,10 +101,25 @@ describe('SharePanel', () => {
 
   it('says why an item that is no file or folder of the owner cannot be shared, and offers no contact', () => {
     mockAclState.refusal = 'profile';
+    mockAclState.shareRefusal = 'profile';
     render(<SharePanel {...baseProps} />);
     expect(screen.getByRole('alert')).toHaveTextContent('catalogRowTarget.shareRefused [catalogRowTarget.profile]');
     expect(screen.queryByText('Alice')).not.toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('lists who can read a file whose container holds more than the file, offers Revoke and no contact, and says why', () => {
+    mockAclState.shareRefusal = 'notOneFile';
+    mockAclState.grantees = ['https://alice.example/profile/card#me'];
+    render(<SharePanel {...baseProps} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('catalogRowTarget.shareLimited [catalogRowTarget.notOneFile]');
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('sharePanel.revoke'));
+    expect(mockRevoke).toHaveBeenCalledWith('https://alice.example/profile/card#me');
+    expect(screen.queryByText('Bob')).not.toBeInTheDocument();
+    expect(screen.queryByText('sharePanel.shareWith')).not.toBeInTheDocument();
+    expect(screen.queryByText('sharePanel.grant')).not.toBeInTheDocument();
   });
 
   it('calls loadAcl on mount to discover existing grantees', () => {

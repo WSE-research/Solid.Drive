@@ -261,7 +261,7 @@ describe("A row <folder>/index.ttl does not make a whole folder one file", () =>
       await act(async () => { await result.current.loadAcl(); });
       await act(async () => { await result.current.grant(CONTACT); });
 
-      expect(result.current.refusal).toBe("notOneFile");
+      expect(result.current.shareRefusal).toBe("notOneFile");
       expectFolderClosed();
     });
 
@@ -288,6 +288,29 @@ describe("A row <folder>/index.ttl does not make a whole folder one file", () =>
       expect(pod.descendants(`${ROOT}trash/`).some((url) => url.endsWith("payload"))).toBe(true);
       expectFolderUntouched();
     });
+  });
+
+  it("still lists and takes back a contact's access to a shared file after another app adds a file to its container", async () => {
+    setUp(true);
+    const { result: before } = renderShare(fromFolderList(REPORT, "Row 1"));
+    await act(async () => { await before.current.loadAcl(); });
+    await act(async () => { await before.current.grant(CONTACT); });
+    pod.write(`${REPORT}notes.txt`, "written by another app");
+    expect(pod.accessModes(CONTACT, `${REPORT}notes.txt`)).toContain("Read");
+
+    // The owner opens the share dialog again.
+    const { result: after } = renderShare(fromFolderList(REPORT, "Row 1"));
+    await act(async () => { await after.current.loadAcl(); });
+    expect(after.current.shareRefusal).toBe("notOneFile");
+    expect(after.current.grantees).toEqual([CONTACT]);
+    await act(async () => { await after.current.grant(STRANGER); });
+    await act(async () => { await after.current.revoke(CONTACT); });
+
+    for (const url of [`${REPORT}report.pdf`, `${REPORT}notes.txt`]) {
+      expect(pod.accessModes(CONTACT, url), url).toEqual([]);
+      expect(pod.accessModes(STRANGER, url), url).toEqual([]);
+    }
+    expect(pod.accessModes(OWNER, `${REPORT}notes.txt`)).toEqual(expect.arrayContaining(["Read", "Write", "Control"]));
   });
 
   it("grants the owner's own file when a file request names it", async () => {
