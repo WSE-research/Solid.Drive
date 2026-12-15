@@ -8,8 +8,8 @@ The catalog is read as Turtle or as JSON-LD, whichever the server answers with (
 
 A write never changes a document that could not be read completely. `CatalogReadError` names the reason:
 
-* `damaged`: a leading part parses, then the Turtle (or JSON-LD) breaks off. The rows before the damaged line are listed, and the owner is told; a write would drop the rows after it, so there is none.
-* `not-a-catalog`: the document holds text but no RDF statement, such as plain text or only comments. A document with nothing a write could lose (white space, `@prefix` lines) is an empty catalog and can be written to.
+* `damaged`: a leading part parses, then the Turtle (or JSON-LD) breaks off. The rows before the damaged line are listed, and the owner is told; a write would drop the rows after it, so there is none. Turtle that breaks in its first statement, or behind a stray first line, is `damaged` too, without rows, when rows or the type of the catalog follow the damaged line.
+* `not-a-catalog`: the document holds text but no RDF statement, such as plain text or only comments. A document with nothing a write could lose (white space, `@prefix` lines, JSON-LD with only a `@context`) is an empty catalog and can be written to.
 * `unreadable`: the server did not answer with the document (any status other than 404 or 410, or no answer).
 
 Every mutating function is also queued per `catalogUri`, so two writes from the same tab never race each other; the server-side preconditions above cover other tabs and other apps. See `catalogWriteQueues`'s comment in catalog.ts.

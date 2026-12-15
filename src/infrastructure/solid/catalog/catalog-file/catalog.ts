@@ -917,21 +917,73 @@ export interface ParsedCatalogDocument {
 }
 
 /**
+ * True when JSON-LD holds no node: white space, an empty array, or objects
+ * with nothing but a `@context` and perhaps an empty `@graph`.
+ *
+ * @internal
+ */
+function isEmptyJsonLd(text: string): boolean {
+  if (!text.trim()) return true;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  const isEmptyNode = (node: unknown): boolean =>
+    typeof node === "object" && node !== null && !Array.isArray(node) &&
+    Object.entries(node).every(([key, member]) => key === "@context" || (key === "@graph" && Array.isArray(member) && member.length === 0));
+  return Array.isArray(value) ? value.every(isEmptyNode) : isEmptyNode(value);
+}
+
+/**
  * True when a document without statements has nothing a write would lose:
  * white space and, in Turtle, `@prefix` and `@base` declarations (what a
- * serializer writes for an empty graph); in JSON-LD, an empty object or
- * array. A comment or anything else is the owner's text.
+ * serializer writes for an empty graph); in JSON-LD, an empty array or an
+ * object with only a `@context` ({@link isEmptyJsonLd}). A comment or
+ * anything else is the owner's text.
  *
  * @internal
  */
 function isEmptyDocument(text: string, isJsonLd: boolean, parseError: Error | null): boolean {
   if (parseError) return false;
-  if (isJsonLd) return /^\s*(\[\s*\]|\{\s*\})?\s*$/.test(text);
+  if (isJsonLd) return isEmptyJsonLd(text);
   try {
     return !new N3Lexer({ comments: true }).tokenize(text).some((token) => token.type === "comment");
   } catch {
     return false;
   }
+}
+
+/**
+ * True when Turtle of which nothing before the first error parses still
+ * holds statements about the catalog after it: the catalog is damaged at
+ * its start (a broken first statement, a stray line before the rest), not
+ * a document of another kind. Skips one line after another from the line
+ * the error names, keeping the lines before it for their prefixes, up to
+ * {@link MAX_RECOVERY_ATTEMPTS} lines.
+ *
+ * @internal
+ */
+function hasCatalogStatementsAfterDamage(text: string, catalogUri: string): boolean {
+  let errorLine: number | null = null;
+  try {
+    new N3Parser({ baseIRI: catalogUri }).parse(text);
+  } catch (error) {
+    errorLine = parseErrorLine(error instanceof Error ? error.message : String(error));
+  }
+  if (errorLine === null) return false;
+  const lines = text.split("\n");
+  const catalog = namedNode(catalogUri);
+  const lastSkip = Math.min(lines.length, errorLine + MAX_RECOVERY_ATTEMPTS);
+  for (let resumeAt = errorLine; resumeAt < lastSkip; resumeAt++) {
+    const rest = [...lines.slice(0, errorLine - 1), ...lines.slice(resumeAt)].join("\n");
+    const { quads } = parseQuadsRecovering(rest, catalogUri);
+    const aboutCatalog = (q: Quad) =>
+      q.subject.equals(catalog) && (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
+    if (quads.some(aboutCatalog)) return true;
+  }
+  return false;
 }
 
 /**
@@ -943,7 +995,9 @@ function isEmptyDocument(text: string, isJsonLd: boolean, parseError: Error | nu
  * would be lost by a write (white space, prefix declarations). One with
  * text but no statement, such as plain text or only comments, is
  * `not-a-catalog`. One of which only a leading part parses is `damaged`,
- * and `quads` holds that part.
+ * and `quads` holds that part. So is Turtle that is broken from its first
+ * statement on but states rows or the type of the catalog further down
+ * ({@link hasCatalogStatementsAfterDamage}); `quads` is then empty.
  *
  * @param text - The document's body
  * @param contentType - Its `Content-Type`, or null
@@ -956,7 +1010,8 @@ export async function parseCatalogDocument(text: string, contentType: string | n
   const { quads, error: parseError } = isJsonLd
     ? await parseJsonLdRecovering(text, catalogUri)
     : parseQuadsRecovering(text, catalogUri);
-  if (quads.length === 0 && !isEmptyDocument(text, isJsonLd, parseError)) {
+  const damagedFromStart = quads.length === 0 && parseError !== null && !isJsonLd && hasCatalogStatementsAfterDamage(text, catalogUri);
+  if (quads.length === 0 && !damagedFromStart && !isEmptyDocument(text, isJsonLd, parseError)) {
     const detail = parseError ? parseError.message : `${catalogUri} holds text but no RDF statement.`;
     return {
       quads,

@@ -171,6 +171,27 @@ describe('An unreadable line does not cost the rows after it', () => {
   });
 });
 
+describe('A catalog damaged from its first statement on is reported as damaged', () => {
+  it.each([
+    ['a broken first statement', `@prefix dcat: <${DCAT}> .\n<${catalogUri}> a dcat:Catalog ; dcat:dataset <${instanceOf('a.png')}> ; ;; broken\n${fileRow('after.png')}`],
+    ['a stray line before the catalog', `My catalog, do not touch\n${catalogHeader}\n${fileRow('after.png')}`],
+  ])('reports a catalog with %s as damaged, not as a document of another kind, and does not write to it', async (_label, text) => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, text, 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ entries: [], failure: 'damaged' });
+    await expect(upload(pod, 'new.png')).rejects.toMatchObject({ name: 'CatalogReadError', failure: 'damaged' });
+    expect(pod.body(catalogUri)).toBe(text);
+  });
+
+  it('still reports a stray line before a document that says nothing about the catalog as not a catalog', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, `My contacts\n<${root}contacts#alice> <http://www.w3.org/2006/vcard/ns#fn> "Alice" .\n`, 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ entries: [], failure: 'not-a-catalog' });
+  });
+});
+
 describe('Text in the catalog document is not overwritten', () => {
   it.each([
     ['only comments', '# My notes about the catalog\n# Do not delete this file.\n'],
@@ -235,6 +256,15 @@ describe('A catalog stored as JSON-LD can be used', () => {
 
     const titles = (await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.title).sort();
     expect(titles).toEqual(['Birthday', 'Holiday', 'new.png']);
+  });
+
+  it('takes JSON-LD that holds only a @context for an empty catalog, and writes to it', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, JSON.stringify({ '@context': { dcat: DCAT, dcterms: DCTERMS } }), 'application/ld+json');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ exists: true, entries: [], failure: null });
+    await upload(pod, 'first.png');
+    expect((await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.uri)).toEqual([instanceOf('first.png')]);
   });
 
   it('reports JSON-LD that is not valid JSON as not a catalog, and does not write to it', async () => {
