@@ -17,6 +17,8 @@ Writes to a Pod that only go through when the target is in the expected state, s
 
 `createContainer(uri, fetch)` is `createResource` for an empty container.
 
+`putIfAbsent` and `ResourceExistsError` are defined in link:../preconditions/[preconditions] and re-exported here. Every create-only write in the app therefore throws the same `ResourceExistsError`, and one `instanceof` check recognizes it whichever module the caller imported.
+
 == See also
 
 * link:../../../features/file-explorer/hooks/useFileUpload/[useFileUpload] creates a file's container and the file itself with it.
@@ -28,5 +30,6 @@ Writes to a Pod that only go through when the target is in the expected state, s
 link:../[infrastructure/solid]
 
 .Uses
+* link:../preconditions/[preconditions]
 * link:../../../config/[config]
 * link:../../../types/[types]

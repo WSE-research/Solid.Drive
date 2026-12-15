@@ -4,6 +4,8 @@ Reads a Solid container's `ldp:contains` triples and returns the absolute URIs o
 
 A listing that could not be read is not an empty container. `listContainerChildren` throws for every answer except 2xx and for a 2xx answer that is not valid Turtle, because its callers copy a tree and then delete the source: if a failed listing counted as "empty", a folder would be copied without its content and then deleted with it.
 
+The request bypasses the HTTP cache (`cache: "no-store"`). The callers decide from a listing what to copy, what to delete, and whether a place is free; a listing a cache kept from before could name fewer children than the container holds, and a folder move would then copy less than it deletes.
+
 The option `missingAsEmpty` turns a 404 or 410 into an empty list. It is for a caller to which "nothing is there" and "nothing is in it" lead to the same harmless outcome. Every other failure still throws.
 
 == Callers
@@ -27,6 +29,10 @@ The option `missingAsEmpty` turns a 404 or 410 into an empty list. It is for a c
 | `readTrashFolderContents` (link:../catalogSnapshot/[catalogSnapshot])
 | throws
 | The Recycle bin view catches the error for the whole payload walk and shows the snapshot's rows only. Nothing is deleted from what it reads.
+
+| link:../../../features/file-explorer/services/restoreTrashedFolder/[restoreTrashedFolder]
+| empty (`missingAsEmpty`) for `acl-snapshots/` itself, throws below it
+| It walks `acl-snapshots/` of a trash entry to find the saved ACLs of the resources inside the folder. An entry written before these were saved has no `acl-snapshots/`. Any other failed listing fails the restore before it writes anything, since the trash entry, with the only copy of the ACLs, is removed after a restore.
 |===
 
 == Navigation

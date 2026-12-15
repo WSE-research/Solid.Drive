@@ -90,11 +90,23 @@ type SharePanelProps = {
   appContainerUri: string;
   contacts: string[];
   sharedEntry: SharedEntry;
+  /** The owner's storage root; only a file or folder below it is shared. */
+  storageRootUri: string | null | undefined;
+  /**
+   * The catalog row the item is listed with, if any. A file row's
+   * container is shared only when it holds that one file.
+   */
+  catalogRow?: { uri: string; accessURL?: string };
 };
 
 /**
  * Panel for granting and revoking file access to contacts.
- * Manages ACLs and per-contact shared catalog entries.
+ * Manages ACLs and per-contact shared catalog entries. For an item that
+ * is no file or folder of the owner (see `catalogRowTarget`), it only
+ * says why it cannot be shared. For an item whose file row names a
+ * container that holds more than that file, it says why it cannot be
+ * shared with anyone more, offers no contact, and still lists who can
+ * read it, with Revoke.
  *
  * @public
  */
@@ -104,17 +116,21 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   appContainerUri,
   contacts,
   sharedEntry,
+  storageRootUri,
+  catalogRow,
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
   const ownerWebId = session.webId ?? "";
 
-  const { grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
+  const { refusal, shareRefusal, grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
     containerUri,
     catalogUri,
     appContainerUri,
     ownerWebId,
-    sharedEntry
+    sharedEntry,
+    storageRootUri,
+    catalogRow,
   );
 
   useEffect(() => {
@@ -135,6 +151,17 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   const hasNoGrantees = validGrantees.length === 0;
 
   if (!ownerWebId) return null;
+
+  if (refusal) {
+    return (
+      <share-panel>
+        <p className="share-panel__heading">{translate("sharePanel.access")}</p>
+        <p className="share-panel__error" role="alert">
+          {translate("catalogRowTarget.shareRefused", { reason: translate(`catalogRowTarget.${refusal}`) })}
+        </p>
+      </share-panel>
+    );
+  }
 
   return (
     <share-panel>
@@ -168,7 +195,13 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
             ))
           )}
 
-          {hasAvailableContacts && (
+          {shareRefusal && (
+            <p className="share-panel__error" role="alert">
+              {translate("catalogRowTarget.shareLimited", { reason: translate(`catalogRowTarget.${shareRefusal}`) })}
+            </p>
+          )}
+
+          {!shareRefusal && hasAvailableContacts && (
             <>
               <p className="share-panel__subheading">{translate("sharePanel.shareWith")}</p>
               {validAvailableContacts.map((webId) => (
@@ -182,12 +215,12 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
             </>
           )}
 
-          {hasNoOtherContacts && (
+          {!shareRefusal && hasNoOtherContacts && (
             <p className="share-panel__placeholder">
               {translate("sharePanel.addContacts")}
             </p>
           )}
-          {allContactsHaveAccess && (
+          {!shareRefusal && allContactsHaveAccess && (
             <p className="share-panel__placeholder">
               {translate("sharePanel.allHaveAccess")}
             </p>

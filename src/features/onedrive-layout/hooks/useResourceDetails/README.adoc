@@ -15,12 +15,15 @@ That is the documented disabled state for `@ldo/solid-react`, and it keeps the h
 
 | `selection` | Current selection from link:../useSelectedResource/[useSelectedResource]
 | `catalogByContainer` | `Map<containerUri, CatalogEntry>` built by `OneDriveLayout` from the user's DCAT catalog
+| `rowContext` | Storage root, WebID, and catalog, to check the selection's row with link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]
 |===
 
 == Returns
 
 `ResourceDetails | null`.
-A discriminated union of `{ kind: 'file', uri, name, metadataUri, description, mediaType, conformsTo, byteSize, modified, created }` and `{ kind: 'folder', uri, name, itemCount, modified }`.
+A discriminated union of `{ kind: 'file', uri, name, metadataUri, catalogEntryUri, binaryUri, rowRefusal, description, mediaType, conformsTo, byteSize, modified, created }` and `{ kind: 'folder', uri, name, itemCount, modified }`. `catalogEntryUri` is the IRI of the catalog row the file's details come from (`undefined` when the file has no row); the description editor saves to that row, so it writes where `description` is read.
+For a file, `metadataUri` is the file's `index.ttl` only when the file has a catalog row. A file without one, such as a plain file that another app put straight into a folder, has no `index.ttl` of its own; `metadataUri` is then undefined, and the detail panel offers no description field instead of writing one next to the file.
+The row is checked with `checkItemRow` first. `metadataUri` and `binaryUri` come from it only when it stands for exactly the selected file, and `binaryUri` only when the row names the file's own binary. For a row that stands for nothing of the owner's (a row of another app for `profile/card`, say), both are undefined and `rowRefusal` names the problem, so the panel neither writes a description to a made-up `index.ttl` nor reads what the row points to.
 
 == Navigation
 
@@ -31,5 +34,5 @@ link:../[onedrive-layout/hooks]
 * link:../useSelectedResource/[useSelectedResource]
 * link:../../../../infrastructure/solid/resourceGuards/[resourceGuards]
 * link:../../../../infrastructure/solid/fileMetadata/[fileMetadata]
-* link:../../../../config/[config]
+* link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]
 * link:../../../../types/[types]

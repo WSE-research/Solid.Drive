@@ -14,6 +14,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslation } from 'react-i18next';
 import type { SolidContainer } from '@ldo/connected-solid';
 import { folderCreationErrorKey, useCreateFolder } from '@/features/file-explorer/hooks/useCreateFolder';
+import { catalogWriteRefusalMessage } from '@/features/file-explorer/services/catalogReadFailure';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 
 interface NewFolderDialogProps {
@@ -73,7 +74,8 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
       await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
       onOpenChange(false);
     } catch (error) {
-      showError(translate(folderCreationErrorKey(error)));
+      const reason = catalogWriteRefusalMessage(error, translate);
+      showError(reason ? translate('fileExplorer.newFolderErrorReason', { reason }) : translate(folderCreationErrorKey(error)));
     }
   }, [
     folderName,

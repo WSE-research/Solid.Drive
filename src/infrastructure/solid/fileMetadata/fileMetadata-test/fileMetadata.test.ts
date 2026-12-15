@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
-import { Store, DataFactory } from "n3";
+import { describe, it, expect, vi } from "vitest";
+import { Store, DataFactory, Parser } from "n3";
 import { RDF_NAMESPACES } from "@/config";
-import { readFileMetadata, readResourceModified } from "../fileMetadata-file/fileMetadata";
+import { readFileMetadata, readResourceModified, setFileDescription } from "../fileMetadata-file/fileMetadata";
 
 const { namedNode, literal, quad } = DataFactory;
 
@@ -160,5 +160,133 @@ describe("readResourceModified", () => {
 
     state(store, FOLDER, FOLDER, `${RDF_NAMESPACES.DCTERMS}modified`, literal("2026-05-01T12:00:00Z"));
     expect(readResourceModified(store, FOLDER)).toBe("2026-05-01T12:00:00Z");
+  });
+});
+
+describe("setFileDescription", () => {
+  const indexWith = (description: string) => `
+    @prefix schema: <http://schema.org/> .
+    <${INDEX}> schema:name "report.pdf" ; schema:contentSize "10" ${description} .
+  `;
+
+  interface Request {
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body?: string;
+  }
+
+  /**
+   * One stored document. GET carries a strong ETag and, for `acceptsN3Patch`,
+   * `Accept-Patch: text/n3`; PUT replaces the document unless `putStatus`
+   * says otherwise; PATCH is answered 205 without applying it.
+   */
+  function pod(document: string | null, options: { acceptsN3Patch?: boolean; getStatus?: number; putStatus?: number } = {}) {
+    let stored = document;
+    const requests: Request[] = [];
+    const fetch = vi.fn(async (input: RequestInfo, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      requests.push({ method, url: String(input), headers, body: typeof init?.body === "string" ? init.body : undefined });
+      if (method === "GET") {
+        if (options.getStatus) return new Response(null, { status: options.getStatus });
+        if (stored === null) return new Response(null, { status: 404 });
+        const responseHeaders: Record<string, string> = { "Content-Type": "text/turtle", ETag: '"v1"' };
+        if (options.acceptsN3Patch) responseHeaders["Accept-Patch"] = "text/n3";
+        return new Response(stored, { status: 200, headers: responseHeaders });
+      }
+      if (method === "PUT") {
+        if (options.putStatus) return new Response(null, { status: options.putStatus });
+        stored = String(init?.body);
+        return new Response(null, { status: 205 });
+      }
+      return new Response(null, { status: 205 });
+    });
+    return { fetch, requests, document: () => stored ?? "" };
+  }
+
+  const objects = (turtle: string, predicate: string) =>
+    new Store(new Parser({ baseIRI: INDEX }).parse(turtle)).getObjects(INDEX, predicate, null).map((term) => term.value);
+
+  it("replaces the description in the file's own index.ttl and keeps its other statements", async () => {
+    const { fetch, document } = pod(indexWith(`; schema:description "Old text"`));
+    const result = await setFileDescription({ metadataUri: INDEX, description: "New text", fetch });
+
+    expect(result).toEqual({ updated: true });
+    expect(objects(document(), `${SCHEMA}description`)).toEqual(["New text"]);
+    expect(objects(document(), `${SCHEMA}name`)).toEqual(["report.pdf"]);
+    expect(objects(document(), `${SCHEMA}contentSize`)).toEqual(["10"]);
+  });
+
+  it("replaces every description the document states, so exactly one is left", async () => {
+    const { fetch, document } = pod(indexWith(`; schema:description "One", "Two"`));
+    await setFileDescription({ metadataUri: INDEX, description: "Only this", fetch });
+    expect(objects(document(), `${SCHEMA}description`)).toEqual(["Only this"]);
+  });
+
+  it("adds a description to a document that had none, without surrounding whitespace", async () => {
+    const { fetch, document } = pod(indexWith(""));
+    await setFileDescription({ metadataUri: INDEX, description: "  First text  ", fetch });
+    expect(objects(document(), `${SCHEMA}description`)).toEqual(["First text"]);
+  });
+
+  it("removes the description for a blank text", async () => {
+    const { fetch, document } = pod(indexWith(`; schema:description "Old text"`));
+    const result = await setFileDescription({ metadataUri: INDEX, description: "  ", fetch });
+
+    expect(result).toEqual({ updated: true });
+    expect(objects(document(), `${SCHEMA}description`)).toEqual([]);
+    expect(objects(document(), `${SCHEMA}name`)).toEqual(["report.pdf"]);
+  });
+
+  it("writes only to the metadata document, conditioned on the version it read", async () => {
+    const { fetch, requests } = pod(indexWith(`; schema:description "Old text"`));
+    await setFileDescription({ metadataUri: INDEX, description: "New text", fetch });
+
+    expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([`GET ${INDEX}`, `PUT ${INDEX}`]);
+    expect(requests[1].headers["If-Match"]).toBe('"v1"');
+  });
+
+  it("sends only the change as an N3 Patch when the server takes one", async () => {
+    const { fetch, requests } = pod(indexWith(`; schema:description "Old text"`), { acceptsN3Patch: true });
+    await setFileDescription({ metadataUri: INDEX, description: "New text", fetch });
+
+    expect(requests.map((request) => request.method)).toEqual(["GET", "PATCH"]);
+    const patch = requests[1].body ?? "";
+    expect(patch).toMatch(/solid:deletes \{[^}]*"Old text"[^}]*\}/);
+    expect(patch).toMatch(/solid:inserts \{[^}]*"New text"[^}]*\}/);
+    expect(patch).not.toContain("report.pdf");
+  });
+
+  it("does not create a metadata document that does not exist", async () => {
+    const { fetch, requests } = pod(null);
+    const result = await setFileDescription({ metadataUri: INDEX, description: "Text", fetch });
+
+    expect(result).toEqual({ updated: false });
+    expect(requests.map((request) => request.method)).toEqual(["GET"]);
+  });
+
+  it("leaves a document alone that says nothing about the file", async () => {
+    const { fetch, requests } = pod(`<https://alice.example/elsewhere/index.ttl> <${SCHEMA}name> "other" .`);
+    const result = await setFileDescription({ metadataUri: INDEX, description: "Text", fetch });
+
+    expect(result).toEqual({ updated: false });
+    expect(requests.map((request) => request.method)).toEqual(["GET"]);
+  });
+
+  it("throws, writing nothing, when the document does not parse", async () => {
+    const { fetch, requests } = pod(`<${INDEX}> <${SCHEMA}name> "unterminated .`);
+    await expect(setFileDescription({ metadataUri: INDEX, description: "Text", fetch })).rejects.toThrow();
+    expect(requests.map((request) => request.method)).toEqual(["GET"]);
+  });
+
+  it("throws when the document cannot be read", async () => {
+    const { fetch } = pod(indexWith(""), { getStatus: 403 });
+    await expect(setFileDescription({ metadataUri: INDEX, description: "Text", fetch })).rejects.toThrow(`Failed to read ${INDEX}`);
+  });
+
+  it("throws when the document cannot be written", async () => {
+    const { fetch } = pod(indexWith(""), { putStatus: 403 });
+    await expect(setFileDescription({ metadataUri: INDEX, description: "Text", fetch })).rejects.toThrow(`Failed to write ${INDEX}`);
   });
 });

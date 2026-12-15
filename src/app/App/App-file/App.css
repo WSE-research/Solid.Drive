@@ -407,10 +407,22 @@ search-input-clear button:hover {
 
 /* --- Search results wrapper + count header --- */
 search-results { display: block; margin-top: 4px; }
+search-result-refused { display: block; padding: 8px 4px; font-size: 13px; color: var(--text-muted); }
 .search-results__count {
   font-size: 12px;
   color: var(--text-muted);
   margin: 0 0 12px 4px;
+}
+
+/* --- Catalog problem notice (above a file list) --- */
+.catalog-problem-notice {
+  margin: 0 0 12px;
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: rgba(255, 138, 138, 0.12);
+  color: #ff8a8a;
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 /* --- Drop zone (inline, between SearchInput and content) --- */

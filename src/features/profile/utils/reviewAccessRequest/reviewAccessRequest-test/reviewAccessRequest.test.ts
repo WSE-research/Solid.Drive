@@ -5,6 +5,7 @@ import { isCatalogInStorage, reviewAccessRequest } from "../reviewAccessRequest-
 
 const ROOT = "https://owner.example/";
 const OWNER = `${ROOT}profile/card#me`;
+const OWNER_CONTEXT = { webId: OWNER, catalogUri: `${ROOT}catalog.ttl` };
 const REQUESTER = "https://requester.example/profile/card#me";
 const FOLDER_CLASS = "https://purl.org/solid-drive/catalog#Folder";
 const LEGACY_FOLDER_CLASS = "http://www.w3.org/ns/ldp#Container";
@@ -53,7 +54,7 @@ const typeRequest = (forClass?: string): AccessRequest => ({
 describe("reviewAccessRequest", () => {
   describe("file request", () => {
     it("opens the file row whose own container the request names", () => {
-      expect(reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), catalog, ROOT)).toEqual({
+      expect(reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), catalog, ROOT, OWNER_CONTEXT)).toEqual({
         approvable: true,
         entries: [holiday],
       });
@@ -75,23 +76,44 @@ describe("reviewAccessRequest", () => {
       ["an IRI that is no URL: no host", "https://:80/"],
       ["an IRI that is no URL: a host that is not valid percent-encoding", "https://%zz/"],
     ])("refuses %s", (_label, accessTo) => {
-      expect(reviewAccessRequest(fileRequest(accessTo), catalog, ROOT)).toEqual({
+      expect(reviewAccessRequest(fileRequest(accessTo), catalog, ROOT, OWNER_CONTEXT)).toEqual({
         approvable: false,
         reason: "target",
       });
     });
 
-    it("opens every file row that lives directly in the container", () => {
-      const legacyBinaryRow = row(`${ROOT}photos/holiday.png/holiday.png`, IMAGE_CLASS);
+    it("refuses a file's container when a row of another layout names something in it", () => {
+      // A row that points straight at a resource is no file of the app: it
+      // opens nothing, and says that the container holds more than the file.
+      const rowForBinary = row(`${ROOT}photos/holiday.png/holiday.png`, IMAGE_CLASS);
 
       expect(
-        reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), [...catalog, legacyBinaryRow], ROOT),
-      ).toEqual({ approvable: true, entries: [holiday, legacyBinaryRow] });
+        reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), [...catalog, rowForBinary], ROOT, OWNER_CONTEXT),
+      ).toEqual({ approvable: false, reason: "target" });
+    });
+
+    it.each([
+      ["the profile document", `${ROOT}profile/card`, `${ROOT}profile/`],
+      ["the profile's container as a file", `${ROOT}profile/index.ttl`, `${ROOT}profile/`],
+      ["a file in the Recycle Bin", `${ROOT}trash/abc/index.ttl`, `${ROOT}trash/abc/`],
+      ["a message in the inbox", `${ROOT}inbox/msg/index.ttl`, `${ROOT}inbox/msg/`],
+      ["a plain file in a folder", `${ROOT}private/diary.txt`, `${ROOT}private/`],
+    ])("does not open a row for %s, which is no file of the owner", (_label, rowUri, container) => {
+      const foreign = row(rowUri, DOCUMENT_CLASS);
+
+      expect(reviewAccessRequest(fileRequest(container), [rootRow, foreign], ROOT, OWNER_CONTEXT)).toEqual({
+        approvable: false,
+        reason: "target",
+      });
+      expect(reviewAccessRequest(typeRequest(DOCUMENT_CLASS), [rootRow, foreign], ROOT, OWNER_CONTEXT)).toEqual({
+        approvable: true,
+        entries: [],
+      });
     });
 
     it("refuses every target when the storage root is not a container address", () => {
       expect(
-        reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), catalog, "https://owner.example/pod").approvable,
+        reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), catalog, "https://owner.example/pod", OWNER_CONTEXT).approvable,
       ).toBe(false);
     });
 
@@ -99,60 +121,60 @@ describe("reviewAccessRequest", () => {
       const escaped = `${ROOT}alice/../bob/secret/`;
       const entries = [row(`${escaped}index.ttl`, DOCUMENT_CLASS)];
 
-      expect(reviewAccessRequest(fileRequest(escaped), entries, `${ROOT}alice/`).approvable).toBe(false);
+      expect(reviewAccessRequest(fileRequest(escaped), entries, `${ROOT}alice/`, OWNER_CONTEXT).approvable).toBe(false);
     });
 
     it("refuses every target when the storage root is not a URL", () => {
       const brokenRoot = "https://owner.example:99999/";
       const entries = [row(`${brokenRoot}photos/holiday.png/index.ttl`, IMAGE_CLASS)];
 
-      expect(reviewAccessRequest(fileRequest(`${brokenRoot}photos/holiday.png/`), entries, brokenRoot)).toEqual({
+      expect(reviewAccessRequest(fileRequest(`${brokenRoot}photos/holiday.png/`), entries, brokenRoot, OWNER_CONTEXT)).toEqual({
         approvable: false,
         reason: "target",
       });
     });
 
     it("refuses every target while the storage root is unknown", () => {
-      expect(reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), catalog, "").approvable).toBe(false);
+      expect(reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), catalog, "", OWNER_CONTEXT).approvable).toBe(false);
     });
 
     it("refuses the container of a file that lies directly in a folder with other content", () => {
       const plainFile = row(`${ROOT}docs/notes.txt`, DOCUMENT_CLASS, `${ROOT}docs/`);
 
-      expect(reviewAccessRequest(fileRequest(`${ROOT}docs/`), [rootRow, plainFile], ROOT).approvable).toBe(false);
+      expect(reviewAccessRequest(fileRequest(`${ROOT}docs/`), [rootRow, plainFile], ROOT, OWNER_CONTEXT).approvable).toBe(false);
     });
 
     it("refuses a container in which another row lives", () => {
       const nested = row(`${ROOT}photos/holiday.png/extra/index.ttl`, IMAGE_CLASS);
 
       expect(
-        reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), [...catalog, nested], ROOT).approvable,
+        reviewAccessRequest(fileRequest(`${ROOT}photos/holiday.png/`), [...catalog, nested], ROOT, OWNER_CONTEXT).approvable,
       ).toBe(false);
     });
 
     it("refuses a folder marked with the earlier folder class", () => {
       const legacyFolder = row(`${ROOT}old/`, LEGACY_FOLDER_CLASS, ROOT);
 
-      expect(reviewAccessRequest(fileRequest(`${ROOT}old/`), [rootRow, legacyFolder], ROOT).approvable).toBe(false);
+      expect(reviewAccessRequest(fileRequest(`${ROOT}old/`), [rootRow, legacyFolder], ROOT, OWNER_CONTEXT).approvable).toBe(false);
     });
 
     it("refuses a container row that is not marked as a folder", () => {
       const unmarked = row(`${ROOT}loose/`, DOCUMENT_CLASS, ROOT);
 
-      expect(reviewAccessRequest(fileRequest(`${ROOT}loose/`), [rootRow, unmarked], ROOT).approvable).toBe(false);
+      expect(reviewAccessRequest(fileRequest(`${ROOT}loose/`), [rootRow, unmarked], ROOT, OWNER_CONTEXT).approvable).toBe(false);
     });
   });
 
   describe("type request", () => {
     it("opens the file rows of a registered file class", () => {
-      expect(reviewAccessRequest(typeRequest(IMAGE_CLASS), catalog, ROOT)).toEqual({
+      expect(reviewAccessRequest(typeRequest(IMAGE_CLASS), catalog, ROOT, OWNER_CONTEXT)).toEqual({
         approvable: true,
         entries: [holiday, birthday],
       });
     });
 
     it("is approvable with nothing to open when no file has the class", () => {
-      expect(reviewAccessRequest(typeRequest("http://schema.org/VideoObject"), catalog, ROOT)).toEqual({
+      expect(reviewAccessRequest(typeRequest("http://schema.org/VideoObject"), catalog, ROOT, OWNER_CONTEXT)).toEqual({
         approvable: true,
         entries: [],
       });
@@ -165,7 +187,7 @@ describe("reviewAccessRequest", () => {
       ["the local name of a registered class", "ImageObject"],
       ["no class", undefined],
     ])("refuses %s", (_label, forClass) => {
-      expect(reviewAccessRequest(typeRequest(forClass), catalog, ROOT)).toEqual({
+      expect(reviewAccessRequest(typeRequest(forClass), catalog, ROOT, OWNER_CONTEXT)).toEqual({
         approvable: false,
         reason: "type",
       });
@@ -179,7 +201,7 @@ describe("reviewAccessRequest", () => {
       const review = reviewAccessRequest(
         typeRequest(IMAGE_CLASS),
         [...catalog, folderClaimingClass, plainFile, outside],
-        ROOT,
+        ROOT, OWNER_CONTEXT
       );
 
       expect(review).toEqual({ approvable: true, entries: [holiday, birthday] });
@@ -190,7 +212,7 @@ describe("reviewAccessRequest", () => {
     it("is approvable and opens no file", () => {
       const request: AccessRequest = { ...fileRequest(OWNER), requestType: "catalog" };
 
-      expect(reviewAccessRequest(request, catalog, ROOT)).toEqual({ approvable: true, entries: [] });
+      expect(reviewAccessRequest(request, catalog, ROOT, OWNER_CONTEXT)).toEqual({ approvable: true, entries: [] });
     });
   });
 
@@ -207,7 +229,7 @@ describe("reviewAccessRequest", () => {
       ];
 
       for (const request of requests) {
-        expect(reviewAccessRequest(request, catalog, ROOT)).toEqual({ approvable: false, reason: "requester" });
+        expect(reviewAccessRequest(request, catalog, ROOT, OWNER_CONTEXT)).toEqual({ approvable: false, reason: "requester" });
       }
     });
   });

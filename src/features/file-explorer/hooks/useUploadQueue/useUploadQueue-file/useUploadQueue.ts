@@ -15,8 +15,9 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
+import { catalogWriteRefusalMessage } from "@/features/file-explorer/services/catalogReadFailure";
 import { createMutex, createTransferPool } from "@/features/file-explorer/services/transferPool";
-import { entryHasFileName } from "@/features/file-explorer/services/catalogNameMatch";
+import { findFileInFolder } from "@/features/file-explorer/services/catalogNameMatch";
 import { knownUploadErrorMessage } from "@/features/file-explorer/services/uploadErrorMessage";
 import { validateFile } from "@/infrastructure/validation/validateFile";
 import { ENV } from "@/config";
@@ -58,28 +59,6 @@ export interface UseUploadQueueReturn {
 }
 
 /**
- * Finds a catalog entry, in any folder, whose title or stored file name is
- * `fileName`. Lets the queue reject a duplicate before any upload runs.
- */
-function findExistingEntryByFilename(entries: CatalogEntry[], fileName: string): CatalogEntry | undefined {
-  return entries.find((entry) => entryHasFileName(entry, fileName));
-}
-
-/**
- * Returns the parent folder name for a per-file container instance URI
- * such as `https://pod.example/backup/duplicate.txt/index.ttl`. The
- * file's own container sits one level above the index document, so the
- * folder name is two segments above the trailing slash.
- */
-function extractFolderName(instanceUri: string): string {
-  const trimmed = instanceUri.replace(/\/index\.ttl$/, "").replace(/\/$/, "");
-  const segments = trimmed.split("/").filter(Boolean);
-  // Drop the file's own container; the folder name sits one level above.
-  segments.pop();
-  return decodeURIComponent(segments[segments.length - 1] ?? "");
-}
-
-/**
  * Key under which two files would fight over the same per-file container.
  * The container is named after the exact file name, so only the same name
  * in the same folder collides.
@@ -90,6 +69,8 @@ function collisionKey(destinationUri: string, fileName: string): string {
 
 /** The message an upload row shows for an upload that threw `error`. */
 function uploadRowError(error: unknown, item: UploadQueueItem, translate: TFunction): string {
+  const refusal = catalogWriteRefusalMessage(error, translate);
+  if (refusal) return refusal;
   const target = { fileName: item.file.name, folderLabel: item.destinationLabel };
   const known = knownUploadErrorMessage(error, target, translate);
   if (known) return known;
@@ -185,11 +166,11 @@ export function useUploadQueue(
   /**
    * Runs one item end to end.
    *
-  * Errors are caught and recorded on the item rather than propagated.
-  * This includes failures from `getResource`, not just the upload itself.
-  * Without this, an unhandled rejection could leave the item stuck in
-  * the uploading state, keeping `hasActive` true and preventing the
-  * tray from closing.
+   * Errors are caught and recorded on the item rather than propagated.
+   * This includes failures from `getResource`, not just the upload itself.
+   * Without this, an unhandled rejection could leave the item stuck in
+   * the uploading state, keeping `hasActive` true and preventing the
+   * tray from closing.
    */
   const runItem = useCallback(async (item: UploadQueueItem) => {
     // The pool may have queued this item for a while, and the user can have
@@ -252,20 +233,13 @@ export function useUploadQueue(
     for (const item of [...modelRef.current.values()]) {
       if (item.status !== "queued" || inFlightRef.current.has(item.id)) continue;
 
-      const existingEntry = findExistingEntryByFilename(catalogEntriesRef.current, item.file.name);
-      if (existingEntry) {
-        patchItem(item.id, {
-          status: "error",
-          error: translate("fileExplorer.uploadDuplicate", {
-            name: item.file.name,
-            folder: extractFolderName(existingEntry.uri),
-          }),
-        });
-        continue;
-      }
-
+      // The catalog catches a file kept in an old lower-case container, whose
+      // URL the Pod's own create-only write would not see as taken; the claimed
+      // set catches a same-named file earlier in this batch, which the catalog
+      // does not list yet.
       const key = collisionKey(item.destinationUri, item.file.name);
-      if (claimedNamesRef.current.has(key)) {
+      const inFolder = findFileInFolder(catalogEntriesRef.current, item.destinationUri, item.file.name);
+      if (inFolder || claimedNamesRef.current.has(key)) {
         patchItem(item.id, {
           status: "error",
           error: translate("fileExplorer.uploadDuplicate", {

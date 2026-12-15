@@ -11,6 +11,7 @@ import type { SolidContainer } from "@ldo/connected-solid";
 import { useFileValidation } from "@/features/file-explorer/hooks/useFileValidation";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
 import { findFileInFolder } from "@/features/file-explorer/services/catalogNameMatch";
+import { catalogWriteRefusalMessage } from "@/features/file-explorer/services/catalogReadFailure";
 import { knownUploadErrorMessage } from "@/features/file-explorer/services/uploadErrorMessage";
 import { resourceFileName } from "@/infrastructure/solid/catalog";
 import type { CatalogEntry } from "@/types";
@@ -142,8 +143,9 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({
       resetForm();
       showSuccess(translate("fileUpload.uploadSuccess"));
     } catch (err) {
-      const known = knownUploadErrorMessage(err, target, translate);
-      const message = err instanceof Error ? err.message : String(err);
+      const refusal = catalogWriteRefusalMessage(err, translate);
+      const known = refusal ? undefined : knownUploadErrorMessage(err, target, translate);
+      const message = refusal ?? (err instanceof Error ? err.message : String(err));
       showError(known ?? translate("fileUpload.uploadError", { message }));
     }
   }, [

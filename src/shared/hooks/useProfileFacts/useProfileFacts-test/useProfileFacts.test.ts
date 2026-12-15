@@ -66,6 +66,7 @@ const USER_FACTS = {
   knows: [CONTACT],
   storage: ["https://user.example/"],
   catalog: "https://user.example/catalog.ttl",
+  catalogOnWebId: true,
 };
 
 describe("useProfileFacts", () => {
@@ -91,7 +92,7 @@ describe("useProfileFacts", () => {
 
   it("returns empty facts until the profile document is loaded, then the document's facts", async () => {
     const { result } = renderHook(() => useProfileFacts(USER));
-    expect(result.current).toEqual({ webId: USER, documentUri: USER_DOC, knows: [], storage: [] });
+    expect(result.current).toEqual({ webId: USER, documentUri: USER_DOC, knows: [], storage: [], catalogOnWebId: false });
 
     await load(USER_DOC);
 
@@ -112,7 +113,7 @@ describe("useProfileFacts", () => {
   it("does not take facts about the user from another origin's document that was loaded first", async () => {
     await load(OTHER_DOC);
     const { result } = renderHook(() => useProfileFacts(USER));
-    expect(result.current).toEqual({ webId: USER, documentUri: USER_DOC, knows: [], storage: [] });
+    expect(result.current).toEqual({ webId: USER, documentUri: USER_DOC, knows: [], storage: [], catalogOnWebId: false });
   });
 
   it("reads a contact's facts from the contact's own document only", async () => {
@@ -126,6 +127,7 @@ describe("useProfileFacts", () => {
       name: "Contact",
       knows: [],
       storage: ["https://contact.example/"],
+      catalogOnWebId: false,
     });
   });
 
@@ -158,7 +160,7 @@ describe("useProfileFacts", () => {
     delete documents[USER_DOC];
     await load(USER_DOC);
 
-    expect(result.current).toEqual({ webId: USER, documentUri: USER_DOC, knows: [], storage: [] });
+    expect(result.current).toEqual({ webId: USER, documentUri: USER_DOC, knows: [], storage: [], catalogOnWebId: false });
   });
 
   it("follows the WebID it is given", async () => {

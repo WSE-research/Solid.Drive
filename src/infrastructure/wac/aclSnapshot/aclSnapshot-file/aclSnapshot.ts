@@ -24,7 +24,7 @@ import type { Quad, Quad_Object, Quad_Subject } from "n3";
 import type { FetchFn } from "@/types";
 import { RDF_NAMESPACES } from "@/config";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
-import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
+import { AclLinkMissingError, discoverAclUri, readAclDocument, writeAcl, writeAclDocument, writeResourceAcl } from "@/infrastructure/wac/aclManager";
 
 const { namedNode, quad } = DataFactory;
 
@@ -43,19 +43,45 @@ const FOAF_AGENT = `${RDF_NAMESPACES.FOAF}Agent`;
 const ACL_PREFIXES = { acl: RDF_NAMESPACES.ACL };
 
 /**
+ * Options for {@link snapshotAcl}.
+ *
+ * @public
+ */
+export interface SnapshotAclOptions {
+  /**
+   * Count a resource for which the server announces no ACL (no
+   * `rel="acl"` link) as one without an ACL of its own, instead of
+   * throwing. A server that announces none has no ACL to lose.
+   */
+  noAclLinkMeansNoAcl?: boolean;
+}
+
+/**
  * Captures a resource's ACL document at the given snapshot URI.
  *
  * @param resourceUri - URI of the resource whose ACL should be captured.
  * @param snapshotUri - URI where the ACL snapshot should be stored.
  * @param fetch - Authenticated Solid fetch function.
+ * @param options - See {@link SnapshotAclOptions}.
  *
  * @returns `true` when the snapshot is written, or `false` when no ACL exists.
  * @throws If ACL discovery or writing the snapshot fails.
  *
  * @public
  */
-export async function snapshotAcl(resourceUri: string, snapshotUri: string, fetch: FetchFn): Promise<boolean> {
-  const aclUri = await discoverAclUri(resourceUri, fetch);
+export async function snapshotAcl(
+  resourceUri: string,
+  snapshotUri: string,
+  fetch: FetchFn,
+  options: SnapshotAclOptions = {},
+): Promise<boolean> {
+  let aclUri: string;
+  try {
+    aclUri = await discoverAclUri(resourceUri, fetch);
+  } catch (error) {
+    if (options.noAclLinkMeansNoAcl && error instanceof AclLinkMissingError) return false;
+    throw error;
+  }
   const turtle = await readAclDocument(aclUri, fetch);
   if (turtle === null) return false;
   await writeAclDocument(snapshotUri, turtle, fetch);
@@ -200,4 +226,47 @@ export async function restoreAclFromSnapshot(args: RestoreAclFromSnapshotArgs): 
 
   await writeAclDocument(targetAclUri, isRelocated ? serializeTurtle(rule, ACL_PREFIXES) : snapshot, fetch);
   return true;
+}
+
+/**
+ * Writes an access rule that admits only the signed-in user to a
+ * resource, with full access. A container's rule is also its default, so
+ * what it holds without a rule of its own is closed to others too.
+ *
+ * @throws When there is no signed-in user, or ACL discovery or the write fails.
+ *
+ * @public
+ */
+export async function writeOwnerOnlyAcl(resourceUri: string, ownerWebId: string | undefined, fetch: FetchFn): Promise<void> {
+  if (!ownerWebId) throw new Error(`Nobody is signed in to keep ${resourceUri} private to.`);
+  const aclUri = await discoverAclUri(resourceUri, fetch);
+  if (resourceUri.endsWith("/")) await writeAcl(aclUri, resourceUri, ownerWebId, [], fetch);
+  else await writeResourceAcl(aclUri, resourceUri, ownerWebId, [], fetch);
+}
+
+/**
+ * Writes a saved access rule back, as {@link restoreAclFromSnapshot}
+ * does, and when that writes nothing (no snapshot, or a rule that would
+ * not leave the signed-in user in control), a rule that admits only the
+ * signed-in user ({@link writeOwnerOnlyAcl}).
+ *
+ * @remarks
+ * A restored resource that had a rule of its own must not fall under the
+ * rule of its folder: that rule can admit people that its own rule did
+ * not. When the saved rule cannot be written as saved, the resource is
+ * therefore closed to everybody but its owner, who can share it again.
+ * Fewer people than before may have access, never more.
+ *
+ * @returns `true` when the saved rule was written, `false` when the
+ * owner-only rule was written instead.
+ * @throws If reading the snapshot, ACL discovery, parsing, or a write
+ * fails, or nobody is signed in when the owner-only rule is needed. A
+ * restore then rolls back, so that its trash entry keeps the saved rule.
+ *
+ * @public
+ */
+export async function restoreAclOrKeepPrivate(args: RestoreAclFromSnapshotArgs): Promise<boolean> {
+  if (await restoreAclFromSnapshot(args)) return true;
+  await writeOwnerOnlyAcl(args.targetResourceUri, args.ownerWebId, args.fetch);
+  return false;
 }

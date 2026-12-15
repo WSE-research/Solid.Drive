@@ -39,6 +39,7 @@ import { useTrashEntries } from '../useTrashEntries-file/useTrashEntries';
 
 const storageRootUri = 'https://pod.example/';
 const trashCatalogUri = 'https://pod.example/trash/catalog.ttl';
+const catalogUri = 'https://pod.example/settings/drive-catalog.ttl';
 const FOLDER_CLASS_URI = 'https://purl.org/solid-drive/catalog#Folder';
 
 function trashRow(id: string): CatalogEntry {
@@ -128,12 +129,27 @@ describe('useTrashEntries', () => {
   });
 
   it('requests the trash catalog through the shared catalog loader', () => {
-    renderHook(() => useTrashEntries(storageRootUri));
+    renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     expect(mockUseCatalog).toHaveBeenCalledWith(trashCatalogUri);
   });
 
+  it('passes on what is wrong with the Recycle bin\'s catalog, with its address, so the view can say so', () => {
+    mockUseCatalog.mockReturnValue({ entries: [], loading: false, error: new Error('damaged'), problem: 'damaged' });
+
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
+
+    expect(result.current.catalogProblem).toBe('damaged');
+    expect(result.current.trashCatalogUri).toBe(trashCatalogUri);
+  });
+
+  it('reports no problem with a Recycle bin catalog that was read completely', () => {
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
+
+    expect(result.current.catalogProblem).toBeNull();
+  });
+
   it('returns no entries and fetches nothing when the user\'s storage location is not known yet', () => {
-    const { result } = renderHook(() => useTrashEntries(undefined));
+    const { result } = renderHook(() => useTrashEntries(undefined, undefined));
     expect(mockUseCatalog).toHaveBeenCalledWith(undefined);
     expect(result.current.entries).toEqual([]);
     expect(mockFetch).not.toHaveBeenCalled();
@@ -149,7 +165,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
 
     expect(result.current.entries[0]).toEqual({
@@ -176,7 +192,7 @@ describe('useTrashEntries', () => {
     mockUseCatalog.mockReturnValue({ entries: [], folderEntries: [row], loading: false, error: null });
     mockFetch.mockResolvedValue(new Response('', { status: 404 }));
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].kind).toBe('folder');
     expect(result.current.entries[0].containerUri).toBe('https://pod.example/trash/vacation-photos/');
@@ -192,7 +208,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].kind).toBe('folder');
   });
@@ -221,7 +237,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
 
     expect(result.current.entries[0].contents).toEqual({
@@ -248,7 +264,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 }); // catalog-snapshot.ttl 404s too
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].contents).toEqual({ entries: [], fileCount: 0, folderCount: 0 });
   });
@@ -268,7 +284,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].contents).toBeNull();
   });
@@ -278,7 +294,7 @@ describe('useTrashEntries', () => {
     mockUseCatalog.mockReturnValue({ entries: [], folderEntries: [row], loading: false, error: null });
     mockFetch.mockResolvedValue(new Response('', { status: 404 }));
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].contents).toBeNull();
   });
@@ -293,7 +309,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].contents).toBeNull();
   });
@@ -308,7 +324,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(mockDeleteResource).toHaveBeenCalledTimes(1));
 
     expect(mockDeleteResource).toHaveBeenCalledWith({
@@ -335,7 +351,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    renderHook(() => useTrashEntries(storageRootUri));
+    renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(mockDeleteResource).toHaveBeenCalledTimes(2));
     expect(mockNotifyCatalogChanged).toHaveBeenCalledTimes(1);
   });
@@ -351,7 +367,7 @@ describe('useTrashEntries', () => {
     });
     mockDeleteResource.mockResolvedValue({ ok: false, reason: '403 Forbidden' });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(mockDeleteResource).toHaveBeenCalledTimes(1));
 
     expect(result.current.entries).toHaveLength(1);
@@ -386,7 +402,7 @@ describe('useTrashEntries', () => {
       });
     });
 
-    renderHook(() => useTrashEntries(storageRootUri));
+    renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(resolveFirst).toBeDefined());
     expect(secondCallStartedBeforeFirstResolved).toBe(true);
     resolveFirst?.();
@@ -406,7 +422,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.error?.message).toBe('unexpected throw');
   });
@@ -416,7 +432,7 @@ describe('useTrashEntries', () => {
     mockUseCatalog.mockReturnValue({ entries: [row], loading: false, error: null });
     mockFetch.mockResolvedValue(new Response('', { status: 404 }));
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     expect(result.current.entries[0].tombstone).toBeNull();
     expect(mockDeleteResource).not.toHaveBeenCalled();
@@ -432,7 +448,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result, rerender } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result, rerender } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
     const fetchCountAfterFirst = mockFetch.mock.calls.length;
 
@@ -442,7 +458,7 @@ describe('useTrashEntries', () => {
   });
 
   it('permanently deletes an item, removing its files and its trash catalog entry', async () => {
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     const item = {
       kind: 'file' as const,
       entry: { metadataUri: 'x/index.ttl', binaryUri: 'x/photo.jpg', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
@@ -469,7 +485,7 @@ describe('useTrashEntries', () => {
     ['the storage root', 'https://pod.example/'],
     ['a container on another server', 'https://elsewhere.example/trash/x/'],
   ])('refuses to purge %s, which a row of the trash catalog can name but which is not an entry', async (_label, containerUri) => {
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     const item = {
       kind: 'file' as const,
       entry: { metadataUri: `${containerUri}index.ttl`, binaryUri: `${containerUri}payload`, classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
@@ -494,7 +510,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(result.current.entries).toHaveLength(1));
 
     expect(result.current.entries[0]).toMatchObject({ containerUri: 'https://pod.example/docs/thesis.pdf/', tombstone: null, contents: null });
@@ -502,8 +518,8 @@ describe('useTrashEntries', () => {
     expect(mockDeleteResource).not.toHaveBeenCalled();
   });
 
-  it('restoring a file sends the current user\'s storage location and identity, to put it back in the right place', async () => {
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+  it('restoring a file sends the current user\'s storage location, catalog, and identity, to put it back in the right place', async () => {
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     const item = {
       kind: 'file' as const,
       entry: { metadataUri: 'x/index.ttl', binaryUri: 'x/photo.jpg', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
@@ -519,6 +535,7 @@ describe('useTrashEntries', () => {
       storageRootUri,
       entry: item.entry,
       ownerWebId: mockWebId,
+      catalogUri,
       fetch: mockFetch,
     });
     expect(mockRestoreTrashedFolder).not.toHaveBeenCalled();
@@ -526,7 +543,7 @@ describe('useTrashEntries', () => {
 
   it('restoring a folder does not require a logged-in user, unlike restoring a file', async () => {
     currentWebId = undefined;
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     const item = {
       kind: 'folder' as const,
       entry: { metadataUri: 'x/', binaryUri: '', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
@@ -540,6 +557,7 @@ describe('useTrashEntries', () => {
     expect(mockRestoreTrashedFolder).toHaveBeenCalledWith({
       trashItemContainerUri: item.containerUri,
       storageRootUri,
+      catalogUri,
       fetch: mockFetch,
       trashedModified: '',
     });
@@ -548,7 +566,7 @@ describe('useTrashEntries', () => {
 
   it('restoring a file fails immediately when no user is logged in', async () => {
     currentWebId = undefined;
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     const item = {
       kind: 'file' as const,
       entry: { metadataUri: 'x/index.ttl', binaryUri: 'x/photo.jpg', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
@@ -578,7 +596,7 @@ describe('useTrashEntries', () => {
       return new Response('', { status: 404 });
     });
 
-    const { result, unmount } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result, unmount } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(resolveTombstoneFetch).toBeDefined());
     unmount();
     resolveTombstoneFetch?.(new Response(buildTombstoneTurtle('x', tombstone), { status: 200 }));
@@ -590,7 +608,7 @@ describe('useTrashEntries', () => {
   });
 
   it('restoring a file fails immediately when the user\'s storage location is not known yet', async () => {
-    const { result } = renderHook(() => useTrashEntries(undefined));
+    const { result } = renderHook(() => useTrashEntries(undefined, undefined));
     const item = {
       kind: 'file' as const,
       entry: { metadataUri: 'x/index.ttl', binaryUri: 'x/photo.jpg', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
@@ -605,10 +623,27 @@ describe('useTrashEntries', () => {
     expect(mockRestoreTrashedFile).not.toHaveBeenCalled();
   });
 
+  it.each(['file', 'folder'] as const)('restoring a %s fails without a request while the user\'s catalog is not known yet, instead of using the one its tombstone names', async (kind) => {
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, undefined));
+    const item = {
+      kind,
+      entry: { metadataUri: 'x/index.ttl', binaryUri: 'x/photo.jpg', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
+      containerUri: 'https://pod.example/trash/x/',
+      tombstone: null,
+      contents: null,
+    };
+
+    const outcome = await result.current.restore(item);
+
+    expect(outcome).toEqual({ ok: false, reason: 'failed', detail: 'No catalog resolved yet' });
+    expect(mockRestoreTrashedFile).not.toHaveBeenCalled();
+    expect(mockRestoreTrashedFolder).not.toHaveBeenCalled();
+  });
+
   it('reflects the trash catalog\'s loading and error state', () => {
     const boom = new Error('boom');
     mockUseCatalog.mockReturnValue({ entries: [], loading: true, error: boom });
-    const { result } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     expect(result.current.loading).toBe(true);
     expect(result.current.error).toBe(boom);
   });

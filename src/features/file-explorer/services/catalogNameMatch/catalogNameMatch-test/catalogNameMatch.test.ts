@@ -27,10 +27,6 @@ describe('entryHasFileName', () => {
     expect(entryHasFileName(entryAt(`${folder}my-report.txt/`, 'My%20Report.txt', 'Quarterly'), 'My Report.txt')).toBe(true);
   });
 
-  it('matches by title when the stored file name is different', () => {
-    expect(entryHasFileName(entryAt(`${folder}x/`, 'other.txt', 'notes.txt'), 'notes.txt')).toBe(true);
-  });
-
   it('does not match a name that differs only in case', () => {
     expect(entryHasFileName(entryAt(`${folder}Notes.txt/`, 'Notes.txt', 'Notes.txt'), 'notes.txt')).toBe(false);
   });

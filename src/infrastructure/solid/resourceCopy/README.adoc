@@ -2,11 +2,15 @@
 
 GET-then-PUT copy of a single Solid resource (`copyResource`), tolerant container creation (`ensureContainer`), and a recursive whole-tree copy (`copyContainerTree`). One implementation for both binaries and Turtle documents.
 
-`copyResource` takes the target's content type from the source response's `Content-Type` header, falling back to a caller-supplied default, then `application/octet-stream`.
+`copyResource` takes the target's content type from the source response's `Content-Type` header, falling back to a caller-supplied default, then `application/octet-stream`. It returns the validators of the source representation it copied (`versionOf` of link:../preconditions/[preconditions]), so that a caller can delete the source later only if it is still that version.
 
-`ensureContainer` PUTs an empty Turtle body and treats 409 (already exists) as success, matching how Community Solid Server creates containers.
+With the option `createOnly`, `copyResource` writes with `If-None-Match: *` (`putIfAbsent` of link:../preconditions/[preconditions]) and throws a `ResourceExistsError` when the target exists, so that a copy never writes over what another client saved there. The restores use it.
 
-`copyContainerTree` mirrors a source container's whole subtree to the same relative paths under a target root, reading the live pod tree rather than catalog data, so uncatalogued files and subfolders come along too. It throws instead of trusting a malformed listing: a child outside its own container, or a container that lists itself again. It also throws when a container of the source tree cannot be listed (any answer but 2xx, or a body that is not valid Turtle): the callers delete the source after a successful copy, so a failed listing must never be copied as an empty folder.
+`ensureContainer` PUTs an empty Turtle body and treats 409 (already exists) as success, matching how Community Solid Server creates containers. `createContainerIfAbsent` creates a container only where nothing exists and tells whether this call created it, so that a rollback removes only a container its own caller created.
+
+`versionOfOwnCopy` reads a copy that this client wrote together with its source, and returns the copy's validators only if it still holds exactly the source's bytes. A rollback needs it because a server need not send an entity tag with its answer to a `PUT` (the Community Solid Server sends none): only the bytes tell that nobody wrote over the copy since, and only the validators read now let the rollback delete it as exactly that version. `ownCopyState` tells the same apart further, for a rollback that must know whether something of its own may be left: the own copy with its validators, a copy that is gone (404 or 410), one that someone wrote over, and one that cannot be told because the copy or its source cannot be read.
+
+`copyContainerTree` mirrors a source container's whole subtree to the same relative paths under a target root, reading the live pod tree rather than catalog data, so uncatalogued files and subfolders come along too. It throws instead of trusting a malformed listing: a child outside its own container, or a container that lists itself again. It also throws when a container of the source tree cannot be listed (any answer but 2xx, or a body that is not valid Turtle): the callers delete the source after a successful copy, so a failed listing must never be copied as an empty folder. It returns a `CopiedTree`: `paths` holds the path, relative to the source root, of every resource it copied below the root, each container (with its trailing `/`) before what it holds, and `versions` the validators of each copied document by its path. `softDeleteFolder` saves the ACL of each of them, and deletes only these resources of the source, each document only while it is still the copied version. With `createOnly`, every container and document is created only where nothing exists, the target root included, and `onWrite` is called before each write so that a caller can remove its own writes later. `onContainer` is awaited once each target container is in place, the root included, before anything is copied into it, so that a caller can give it an access rule first; an error it throws stops the copy. `restoreTrashedFolder` uses all three.
 
 == See also
 
@@ -21,4 +25,5 @@ link:../[infrastructure/solid]
 
 .Uses
 * link:../../../config/[config]
+* link:../preconditions/[preconditions]
 * link:../../../types/[types]

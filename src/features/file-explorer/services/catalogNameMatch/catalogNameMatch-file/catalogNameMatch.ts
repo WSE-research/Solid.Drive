@@ -9,14 +9,21 @@ import { resourceFileName } from "@/infrastructure/solid/catalog";
 import type { CatalogEntry } from "@/types";
 
 /**
- * Checks whether the catalog entry's title or stored file name matches
- * `fileName`. Supports both the current container layout and the legacy
- * lowercase container layout (e.g. `my-report.txt/My%20Report.txt`).
+ * Checks whether the catalog entry stores its file under `fileName`.
+ * Supports both the current container layout and the legacy lowercase
+ * container layout (e.g. `my-report.txt/My%20Report.txt`).
+ *
+ * @remarks
+ * The title is free text, so a file titled "Budget" must not block a file
+ * named `Budget`, which gets a container of its own. The title stands in
+ * only for a row whose `accessURL` names no file.
  *
  * @public
  */
 export function entryHasFileName(entry: CatalogEntry, fileName: string): boolean {
-  return entry.title === fileName || resourceFileName(entry.accessURL) === fileName;
+  const storedName = resourceFileName(entry.accessURL);
+  if (storedName === "") return entry.title === fileName;
+  return storedName === fileName;
 }
 
 /**

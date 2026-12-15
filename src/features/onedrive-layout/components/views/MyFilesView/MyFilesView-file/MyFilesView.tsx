@@ -31,6 +31,7 @@ import { useCatalogVersion } from '@/shared/hooks/useCatalogVersion';
 import { useFileSearch } from '@/features/file-explorer/hooks/useFileSearch';
 import { useUploadQueue } from '@/features/file-explorer/hooks/useUploadQueue';
 import { DropZone } from '@/features/file-explorer/components/DropZone';
+import { CatalogProblemNotice } from '@/features/file-explorer/components/CatalogProblemNotice';
 import { UploadTray } from '@/features/file-explorer/components/UploadTray';
 import { NewFolderDialog } from '@/features/onedrive-layout/components/NewFolderDialog';
 import { FileUpload } from '@/features/file-explorer/components/FileUpload';
@@ -102,6 +103,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
     catalogContainerUris,
     folderTitles,
     breadcrumbs,
+    catalogProblem,
   } = useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel });
   // Drives the container re-read below so uploads and deletes show up
   // without a manual refresh.
@@ -323,6 +325,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handlePanelDrop}
     >
+      <CatalogProblemNotice problem={catalogProblem} catalogUri={catalogUri} />
       {isSearching ? (
         <MyFilesSearchTable
           query={debouncedQuery}

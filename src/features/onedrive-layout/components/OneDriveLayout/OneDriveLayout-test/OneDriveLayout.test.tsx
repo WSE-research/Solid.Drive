@@ -142,8 +142,17 @@ vi.mock('@/features/onedrive-layout/components/ContextualToolbar', () => ({
   },
 }));
 
+const mockTrashViewProps = vi.fn<(props: { catalogUri?: string }) => void>();
+vi.mock('@/features/onedrive-layout/components/views/TrashView', () => ({
+  TrashView: (props: { catalogUri?: string }) => {
+    mockTrashViewProps(props);
+    return <div data-testid="view-trash" />;
+  },
+}));
+
 interface MockDetailPanelProps {
   open: boolean;
+  catalogUri?: string;
   onClose: () => void;
 }
 const mockDetailPanelProps = vi.fn<(props: MockDetailPanelProps) => void>();
@@ -167,7 +176,10 @@ vi.mock('@/features/onedrive-layout/components/DetailPanel', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => [(key: string, fallback?: string) => fallback ?? key],
+  useTranslation: () => [
+    (key: string, fallback?: unknown) =>
+      typeof fallback === 'string' ? fallback : ((fallback as { defaultValue?: string } | undefined)?.defaultValue ?? key),
+  ],
 }));
 
 const loadedResourceUris: (string | undefined)[] = [];
@@ -195,12 +207,15 @@ vi.mock('@/features/file-explorer/services/deleteResource', () => ({
 }));
 
 const mockSoftDeleteFile = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/doc/' });
-vi.mock('@/features/file-explorer/services/softDeleteFile', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFile', async (importOriginal) => ({
+  FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFile')>()).FILE_CHANGED_DURING_DELETE,
   softDeleteFile: (...args: unknown[]) => mockSoftDeleteFile(...args),
 }));
 
 const mockSoftDeleteFolder = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/folder/' });
-vi.mock('@/features/file-explorer/services/softDeleteFolder', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOriginal) => ({
+  FOLDER_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_DURING_DELETE,
+  FOLDER_CHANGED_WHILE_MOVED: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_WHILE_MOVED,
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 
@@ -235,9 +250,10 @@ const sampleCatalogEntry = {
   accessURL: 'https://pod/app/doc/binary',
 };
 
+const mockExtraCatalogEntries: { current: Array<typeof sampleCatalogEntry> } = { current: [] };
 vi.mock('@/features/file-explorer/hooks/useCatalog', () => ({
   useCatalog: () => ({
-    entries: [sampleCatalogEntry],
+    entries: [sampleCatalogEntry, ...mockExtraCatalogEntries.current],
     containerUris: new Set(['https://pod/app/doc/']),
     loading: false,
     error: null,
@@ -255,9 +271,16 @@ vi.mock('@/infrastructure/solid/resourceGuards', () => ({
 const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string>(
   () => 'https://pod/catalog',
 );
+const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/solid/catalog', () => ({
   resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
-  removeFromCatalog: vi.fn().mockResolvedValue(undefined),
+  removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
+}));
+
+const mockRemoveCatalogRow = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalogRowTarget')>()),
+  removeCatalogRow: (...args: unknown[]) => mockRemoveCatalogRow(...args),
 }));
 
 const mockClear = vi.fn();
@@ -483,6 +506,21 @@ describe('OneDriveLayout', () => {
       'data-open',
       'false',
     );
+  });
+
+  it('gives the detail panel the catalog it reads the details from, so a description is saved there', () => {
+    window.history.replaceState({}, '', '/?view=my-files');
+    render(<OneDriveLayout />);
+    expect(mockDetailPanelProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ catalogUri: 'https://pod/catalog' }),
+    );
+  });
+
+  it('gives the Recycle bin the signed-in user\'s catalog, so a restore puts its rows there', () => {
+    window.history.replaceState({}, '', '/?view=trash');
+    render(<OneDriveLayout />);
+    expect(screen.getByTestId('view-trash')).toBeInTheDocument();
+    expect(mockTrashViewProps).toHaveBeenLastCalledWith({ catalogUri: 'https://pod/catalog' });
   });
 
   it('close button on the detail panel collapses it', () => {
@@ -757,6 +795,32 @@ describe('OneDriveLayout — handler outcomes', () => {
     expect(mockSoftDeleteFile).not.toHaveBeenCalled();
     expect(mockShowSuccess).toHaveBeenCalled();
     expect(mockClear).toHaveBeenCalled();
+  });
+
+  it('offers Move to bin for a row that points at the app\'s own folder, and the delete removes only that row', async () => {
+    const appFolder = 'https://pod/my-solid-app/';
+    mockExtraCatalogEntries.current = [{ ...sampleCatalogEntry, uri: appFolder, accessURL: '' }];
+    mockSelected.current = { kind: 'folder', uri: appFolder, name: 'my-solid-app' };
+    try {
+      const user = userEvent.setup();
+      window.history.replaceState({}, '', '/?view=my-files');
+      render(<OneDriveLayout />);
+      await user.click(screen.getByRole('button', { name: 'Move to bin' }));
+      expect(mockConfirm).toHaveBeenCalledWith('catalogRowTarget.removeRowConfirm');
+      expect(mockRemoveCatalogRow).toHaveBeenCalledWith('https://pod/catalog', appFolder, expect.any(Function));
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    } finally {
+      mockExtraCatalogEntries.current = [];
+    }
+  });
+
+  it('offers no Move to bin for the app\'s own folder when no row names it', () => {
+    mockSelected.current = { kind: 'folder', uri: 'https://pod/my-solid-app/', name: 'my-solid-app' };
+    window.history.replaceState({}, '', '/?view=my-files');
+    render(<OneDriveLayout />);
+    expect(screen.queryByRole('button', { name: 'Move to bin' })).not.toBeInTheDocument();
   });
 
   it('falls back to hard-deleting a folder, using its own URI as the catalog key, when no owner webId is resolved', async () => {

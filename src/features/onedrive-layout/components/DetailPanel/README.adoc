@@ -6,7 +6,7 @@ Stateless.
 The parent shell controls `open`, `selected`, and `details`.
 The closed state is reported through `aria-hidden`, which lets CSS collapse the grid column with a transition.
 
-For files the panel shows a thumbnail preview, an inline editable description, the Has access row, and Type, Size, Created, and Modified rows.
+For files the panel shows a thumbnail preview, an inline editable description, the Has access row, and Type, Size, Created, and Modified rows. A file without a catalog row, such as a plain file that another app put straight into a folder, has no `index.ttl` to hold a description, so the panel offers no description field for it (`metadataUri` of link:../../hooks/useResourceDetails/[useResourceDetails] is undefined). The same holds for a catalog row that stands for nothing of the owner's (`rowRefusal`); the panel then says why Solid.drive does not change what the row points to (`catalogRowTarget.detailsNotice`).
 For folders the layout is the same minus the thumbnail, the description, and Type, and Size is replaced with an item count.
 
 The preview kind comes from link:../../../file-explorer/hooks/useFilePreview/[useFilePreview], which derives it from the MIME type.
@@ -22,12 +22,13 @@ Everything else, SVG included, falls back to the branded chip icon.
 | `open` | Whether the panel is currently visible
 | `selected` | Current selection from link:../../hooks/useSelectedResource/[useSelectedResource]
 | `details` | Resolved details from link:../../hooks/useResourceDetails/[useResourceDetails]
+| `catalogUri` | The catalog `details` were read from; the description editor saves the file's row there
 | `onClose` | Fired when the user clicks the close button
 |===
 
 == Subcomponents
 
-link:EditableDescription/[EditableDescription]:: Inline editable description input that persists to `schema:description` in the file's `index.ttl` via LDO.
+link:EditableDescription/[EditableDescription]:: Inline editable description input that saves to the file's catalog row (`dcterms:description`), where this panel reads it, and to `schema:description` in the file's `index.ttl`. One editor per file.
 link:HasAccessRow/[HasAccessRow]:: Horizontal strip of avatar circles, one per non owner agent in the WAC ACL.
 
 == See also

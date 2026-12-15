@@ -142,6 +142,35 @@
     "deleteFolderConfirmPermanent": "Delete this folder and its contents permanently? This cannot be undone.",
     "deleteFolderFail": "Delete failed",
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
+    "deleteCatalogNotRead": {
+      "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
+      "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
+      "not-a-catalog": "The document at the address of your catalog is not a Solid.Drive catalog, so nothing was moved to the Recycle bin."
+    },
+    "catalogProblem": {
+      "unreadable": "The catalog of your files ({{catalog}}) could not be loaded, so titles, descriptions, Home, and search may be incomplete. Try again later.",
+      "damaged": "Part of the catalog of your files ({{catalog}}) cannot be read, so some files may be missing from Home and search, or be shown without their titles and descriptions. Solid.Drive does not write to the catalog until the damaged part is repaired, so that no entry in it is lost.",
+      "not-a-catalog": "The document at the address of your catalog ({{catalog}}) is not a Solid.Drive catalog, for example a catalog of another app or an address book. Solid.Drive does not change it, and saves no uploads or new folders until there is a Solid.Drive catalog at that address. A Solid.Drive catalog states <{{catalog}}> <http://purl.org/dc/terms/conformsTo> <https://purl.org/solid-drive/spec>. Move the document to another address, and Solid.Drive starts a new catalog here; if it is the catalog of your files after all, add that statement to it."
+    },
+    "trashCatalogProblem": {
+      "unreadable": "The catalog of the Recycle bin ({{catalog}}) could not be loaded, so the Recycle bin may look empty or incomplete. Try again later.",
+      "damaged": "Part of the catalog of the Recycle bin ({{catalog}}) cannot be read, so some deleted items may be missing here. Solid.Drive does not write to it until the damaged part is repaired, so that no entry in it is lost; until then nothing can be moved to the Recycle bin.",
+      "not-a-catalog": "The document at the address of the Recycle bin's catalog ({{catalog}}) is not a Solid.Drive catalog. Solid.Drive does not change it, and moves nothing to the Recycle bin until there is a Solid.Drive catalog at that address. A Solid.Drive catalog states <{{catalog}}> <http://purl.org/dc/terms/conformsTo> <https://purl.org/solid-drive/spec>. Move the document to another address, and Solid.Drive starts a new catalog here; if it is the Recycle bin's catalog after all, add that statement to it."
+    },
+    "catalogWriteRefused": {
+      "unreadable": "The catalog of your files could not be loaded, so nothing was saved. Try again later.",
+      "damaged": "Part of the catalog of your files cannot be read, so nothing was saved: writing to the catalog now could lose the entries after the damaged part.",
+      "not-a-catalog": "The document at the address of your catalog is not a Solid.Drive catalog, so nothing was saved.",
+      "unsafe-write": "Your Pod's server offers no way to change the catalog without risking changes that other apps make at the same time, so nothing was saved.",
+      "kept-changing": "The catalog of your files changed again and again while Solid.Drive tried to save, perhaps because another app is writing to it, so nothing was saved. Try again in a moment."
+    },
+    "newFolderErrorReason": "Failed to create folder: {{reason}}",
+    "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
+    "deleteChangedByOthers": {
+      "file": "Someone else changed the file while it was being moved to the Recycle bin, so it was kept. Check the current version.",
+      "folder": "Someone else changed the folder while it was being moved to the Recycle bin, so it was kept. Check its current content.",
+      "folderWhileMoved": "Someone else changed the folder while it was being moved to the Recycle bin, so the move stopped. What was not moved yet, their changes included, is still in the folder, and the Recycle bin holds a copy of the whole folder as it was."
+    },
     "deleteProtected": {
       "storageRoot": "This is the root of your Pod storage. It cannot be deleted.",
       "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",
@@ -369,6 +398,7 @@
       "addDescription": "Add a description…",
       "saving": "Saving…",
       "saveError": "Could not save description",
+      "saveFileMetadataError": "Description saved, but the file's own metadata could not be updated",
       "sharedWith": "Shared with {{name}}"
     },
     "createMenu": {
@@ -489,10 +519,15 @@
         "restoreSuccess": "\"{{name}}\" restored",
         "restoreFail": "Restore failed",
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
+        "restoreFailAfterPartialReplace": "Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.",
+        "restoredCopiesLeft": "Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.",
         "purgeSuccess": "\"{{name}}\" permanently deleted",
         "purgeFail": "Delete failed",
         "notATrashEntry": "This is not an item of the Recycle bin, so it was left alone.",
-        "aclNotRestored": "Restored, but sharing permissions could not be restored",
+        "aclNotRestored": "Restored, but its sharing settings could not be restored, so only you have access to it now. Share it again if others need it.",
+        "accessRulesNotRestored": "Restored, but the sharing settings of these items could not be restored, so only you have access to them now: {{names}}. Share them again if others need them.",
+        "catalogSnapshotDamaged": "Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.",
+        "catalogSnapshotNotACatalog": "Restored, but the saved details of the files in it are not a catalog that Solid.Drive can read: the files are back without their titles and descriptions.",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"
       },
@@ -526,5 +561,29 @@
       "invalidConfiguration": "{{issuer}} did not return a valid sign-in configuration, so sign-in was stopped. Check the address, or pick a different provider.",
       "unsafeEndpoint": "{{issuer}} announces a sign-in address that is not a secure web address ({{detail}}), so sign-in was stopped for your safety."
     }
+  },
+  "catalogRowTarget": {
+    "storageUnknown": "The storage of your Pod is not known yet.",
+    "outsideStorage": "The entry points outside your Pod storage.",
+    "storageRoot": "The entry points at the root of your Pod storage.",
+    "notInLayout": "The entry does not stand for a file or folder that Solid.drive stores.",
+    "accessRule": "The entry points at an access rule or a description document.",
+    "profile": "The entry points at your profile.",
+    "catalog": "The entry points at the list of your files.",
+    "trash": "The entry points into the Recycle bin.",
+    "inbox": "The entry points at your inbox.",
+    "settings": "The entry points at your settings.",
+    "appData": "The entry points at the folder where Solid.drive keeps its own data.",
+    "notOneFile": "The entry stands for a folder that holds more than one file.",
+    "binaryUnknown": "The entry does not name the file’s content.",
+    "deleteRefused": "Nothing was moved or deleted. {{reason}}",
+    "shareRefused": "This item cannot be shared, and who has access to it stays as it is. {{reason}}",
+    "shareLimited": "This item cannot be shared with anyone else; you can still take back access given before. {{reason}}",
+    "downloadRefused": "This item cannot be downloaded. {{reason}}",
+    "approveRefused": "Access was not granted. {{reason}}",
+    "openRefused": "This item cannot be opened. {{reason}}",
+    "removeRowConfirm": "{{reason}} Remove only the entry “{{name}}” from your file list? What it points to stays as it is.",
+    "removeRowSuccess": "The entry “{{name}}” was removed from your file list",
+    "detailsNotice": "Solid.drive does not change what this entry points to. {{reason}}"
   }
 }

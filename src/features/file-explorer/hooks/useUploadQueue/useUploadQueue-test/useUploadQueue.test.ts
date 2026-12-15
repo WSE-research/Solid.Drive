@@ -158,7 +158,7 @@ describe('useUploadQueue', () => {
   it('rejects a duplicate even when its accessURL has a malformed percent-escape', async () => {
     const existingCatalog = [
       {
-        uri: 'https://pod.example/backup/odd%file/index.ttl',
+        uri: 'https://pod.example/photos/odd%file/index.ttl',
         conformsTo: '',
         title: 'something-else.txt',
         description: '',
@@ -166,7 +166,7 @@ describe('useUploadQueue', () => {
         publisher: '',
         mediaType: 'text/plain',
         byteSize: 1,
-        accessURL: 'https://pod.example/backup/%E0%A4%A/odd.txt',
+        accessURL: 'https://pod.example/photos/%E0%A4%A/odd.txt',
       },
     ];
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, existingCatalog));
@@ -181,7 +181,7 @@ describe('useUploadQueue', () => {
   it('rejects an item with a duplicate filename without calling upload', async () => {
     const existingCatalog = [
       {
-        uri: 'https://pod.example/backup/duplicate.txt/index.ttl',
+        uri: 'https://pod.example/photos/duplicate.txt/index.ttl',
         conformsTo: '',
         title: 'duplicate.txt',
         description: '',
@@ -189,7 +189,7 @@ describe('useUploadQueue', () => {
         publisher: '',
         mediaType: 'text/plain',
         byteSize: 1,
-        accessURL: 'https://pod.example/backup/duplicate.txt/duplicate.txt',
+        accessURL: 'https://pod.example/photos/duplicate.txt/duplicate.txt',
       },
     ];
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, existingCatalog));
@@ -197,9 +197,7 @@ describe('useUploadQueue', () => {
       result.current.enqueueInstant([makeFile('duplicate.txt')], DESTINATION_URI, 'My Drive');
     });
     await waitFor(() => expect(result.current.items[0].status).toBe('error'));
-    expect(result.current.items[0].error).toContain('fileExplorer.uploadDuplicate');
-    expect(result.current.items[0].error).toContain('duplicate.txt');
-    expect(result.current.items[0].error).toContain('backup');
+    expect(result.current.items[0].error).toBe('fileExplorer.uploadDuplicate:{"name":"duplicate.txt","folder":"My Drive"}');
     expect(mockUpload).not.toHaveBeenCalled();
   });
 });

@@ -4,15 +4,20 @@ Provides helpers for finding files and folders by name in the catalog.
 These checks prevent duplicate names before a file is uploaded or a
 folder is created.
 
-`entryHasFileName(entry, fileName)` checks whether the catalog entry's
-title or stored file name matches `fileName`.
+`entryHasFileName(entry, fileName)` checks whether the catalog entry
+stores its file under `fileName`, the last segment of its `accessURL`.
+The title is free text, so a file titled "Budget" does not block a file
+named `Budget`. Only a row whose `accessURL` names no file is matched by
+its title.
 
 `findFileInFolder(entries, folderUri, fileName)` finds a matching file
 directly within the specified folder.
 
 `findFolderInFolder(folderTitles, parentUri, title)` finds the URL of a
 folder with the given title directly within its parent folder.
-`folderTitles` maps folder URLs to their catalog titles.
+`folderTitles` maps folder URLs to their catalog titles. Matching folders
+by title is deliberate: a folder's title is the name it was created with,
+and a folder in an old lower-case container has no other record of it.
 
 All three functions support both the current container layout and the
 legacy lowercase container layout (e.g. `my-report.txt/My%20Report.txt`
@@ -24,7 +29,7 @@ are treated as distinct names.
 == See also
 
 * link:../../components/FileUpload/[FileUpload] refuses a file whose name is already in the folder.
-* link:../../hooks/useUploadQueue/[useUploadQueue] refuses a dropped file whose name the catalog already lists.
+* link:../../hooks/useUploadQueue/[useUploadQueue] refuses a dropped file whose name the destination folder already holds.
 * link:../../hooks/useCreateFolder/[useCreateFolder] refuses a folder title the parent already holds.
 
 == Navigation

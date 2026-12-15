@@ -6,6 +6,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { createContainer, createResource, putIfAbsent, ResourceExistsError } from '../conditionalWrite-file/conditionalWrite';
+import { ResourceExistsError as PreconditionsResourceExistsError } from '@/infrastructure/solid/preconditions';
 import type { FetchFn } from '@/types/solid';
 
 interface ReceivedRequest {
@@ -94,5 +95,13 @@ describe('createContainer', () => {
 
   it('throws an already-exists error that names the URL when the container is there', async () => {
     await expect(createContainer(folder, serverAnswering(409).fetch)).rejects.toThrow(expect.objectContaining({ uri: folder }));
+  });
+});
+
+describe('the error for a resource that is already there', () => {
+  it('is the class the Recycle Bin services check for, so an upload refusal and a restore refusal read the same way', async () => {
+    const error = await createResource(uri, text, serverAnswering(412).fetch).catch((thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(PreconditionsResourceExistsError);
   });
 });

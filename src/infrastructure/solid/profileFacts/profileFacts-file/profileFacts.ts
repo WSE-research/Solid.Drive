@@ -48,8 +48,16 @@ export interface ProfileFacts {
   readonly knows: readonly string[];
   /** `pim:storage`, in document order, without duplicates */
   readonly storage: readonly string[];
-  /** `dcat:catalog` */
+  /**
+   * `dcat:catalog` of the WebID, or else the one that earlier versions of
+   * Solid.Drive stated about the profile document itself
+   */
   readonly catalog?: string;
+  /**
+   * True when `catalog` is stated about the WebID; false or absent when it
+   * is the profile document's or there is none
+   */
+  readonly catalogOnWebId?: boolean;
 }
 
 function parseHttpUrl(uri: string): URL | undefined {
@@ -89,7 +97,10 @@ export function profileDocumentUri(webId: string): string | undefined {
  * @remarks
  * A statement about `webId` in any other graph is ignored, whoever made
  * it. IRI-valued properties accept only IRIs, and name properties only
- * literals. Returns undefined when `webId` is missing or is not an
+ * literals. The catalog link is the one exception to "about `webId`":
+ * without one on the WebID, the link that earlier versions of Solid.Drive
+ * wrote about the profile document is read, from the same graph, so that
+ * an upload does not add a second link next to it. Returns undefined when `webId` is missing or is not an
  * `http(s)` URL; otherwise always an object, with empty lists while the
  * document has not been loaded.
  *
@@ -104,6 +115,7 @@ export function readProfileFacts(
 ): ProfileFacts | undefined {
   const own = ownStatementsOf(dataset, webId);
   if (!webId || !own) return undefined;
+  const webIdCatalog = own.iris(DCAT_CATALOG)[0];
 
   return {
     webId,
@@ -113,7 +125,8 @@ export function readProfileFacts(
     img: own.iris(FOAF_IMG)[0],
     knows: own.iris(FOAF_KNOWS),
     storage: own.iris(PIM_STORAGE),
-    catalog: own.iris(DCAT_CATALOG)[0],
+    catalog: webIdCatalog ?? ownStatementsOf(dataset, own.documentUri)?.iris(DCAT_CATALOG)[0],
+    catalogOnWebId: webIdCatalog !== undefined,
   };
 }
 

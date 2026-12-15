@@ -33,7 +33,7 @@ The page heading and the Sort and Details toggle live in `OneDriveLayout`'s page
 == Internal pieces
 
 * `MyFilesTable` renders folder and file rows with selection, the sharing column, and drag and drop targets.
-* `MyFilesSearchTable` renders the flat search results table.
+* `MyFilesSearchTable` renders the flat search results table. Every hit looks like a file, but a hit whose row stands for a folder (a container URI, or the folder class) is selected as a folder, so that Move to bin moves the folder.
 * `MyFilesTableHead`, `SharingCell`, `myFilesColumns`, and `sortEntries` carry the column definitions, the sharing column renderer, and the pure sort helper.
 
 == Navigation

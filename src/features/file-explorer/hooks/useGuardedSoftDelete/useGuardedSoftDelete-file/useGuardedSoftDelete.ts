@@ -11,6 +11,21 @@ import { useTranslation } from "react-i18next";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { deleteProtectionKindOfReason } from "@/features/file-explorer/services/deleteProtection";
 import { HOLDS_MORE_THAN_ONE_FILE } from "@/features/file-explorer/services/resourceBoundaries";
+import { catalogReadFailureOfReason } from "@/features/file-explorer/services/catalogReadFailure";
+import { CATALOG_ENTRY_NOT_REMOVED } from "@/features/file-explorer/services/deleteResource";
+import { FILE_CHANGED_DURING_DELETE } from "@/features/file-explorer/services/softDeleteFile";
+import { FOLDER_CHANGED_DURING_DELETE, FOLDER_CHANGED_WHILE_MOVED } from "@/features/file-explorer/services/softDeleteFolder";
+import { rowTargetProblemOfReason } from "@/infrastructure/solid/catalogRowTarget";
+
+/**
+ * Translation keys of the reasons a move to the Recycle Bin gives when
+ * another client changed the item meanwhile.
+ */
+const CHANGED_BY_OTHERS_KEYS: ReadonlyMap<string, string> = new Map([
+  [FILE_CHANGED_DURING_DELETE, "fileExplorer.deleteChangedByOthers.file"],
+  [FOLDER_CHANGED_DURING_DELETE, "fileExplorer.deleteChangedByOthers.folder"],
+  [FOLDER_CHANGED_WHILE_MOVED, "fileExplorer.deleteChangedByOthers.folderWhileMoved"],
+]);
 
 /**
  * Result shape both {@link deleteResource} and {@link softDeleteFile}
@@ -62,10 +77,20 @@ export interface UseGuardedSoftDeleteReturn {
  * so a delete never fails silently.
  *
  * When a service refuses to delete something the Pod or the app needs
- * (see `deleteProtection`), or refuses to delete for good a folder that
- * only looks like a file (`HOLDS_MORE_THAN_ONE_FILE`), the toast is the
- * translated explanation of that refusal instead of `failedMessage` with
- * the service's reason.
+ * (see `deleteProtection`), refuses a catalog row that stands for no file
+ * or folder of the owner (see `catalogRowTarget`; the toast names the
+ * reason), refuses to delete for good a folder that
+ * only looks like a file (`HOLDS_MORE_THAN_ONE_FILE`), or did not move a
+ * folder because the catalog could not be read completely (see
+ * `catalogReadFailure`), the toast is the translated explanation of that
+ * refusal instead of `failedMessage` with the service's reason. The same
+ * holds for a delete that removed the item but not its catalog row
+ * (`CATALOG_ENTRY_NOT_REMOVED`): it is no success, so `onSuccess` does
+ * not run, and the toast says that the item is still listed and that
+ * deleting it again removes the entry. And it holds for a move that
+ * another client's change stopped (`FILE_CHANGED_DURING_DELETE`,
+ * `FOLDER_CHANGED_DURING_DELETE`, `FOLDER_CHANGED_WHILE_MOVED`): the
+ * toast says what was kept.
  *
  * @public
  */
@@ -86,10 +111,21 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
         const result = await run();
         if (!result.ok) {
           const protection = deleteProtectionKindOfReason(result.reason);
+          const catalogFailure = catalogReadFailureOfReason(result.reason);
+          const changedByOthers = CHANGED_BY_OTHERS_KEYS.get(result.reason);
+          const rowProblem = rowTargetProblemOfReason(result.reason);
           if (protection) {
             showError(translate(`fileExplorer.deleteProtected.${protection}`));
+          } else if (rowProblem) {
+            showError(translate("catalogRowTarget.deleteRefused", { reason: translate(`catalogRowTarget.${rowProblem}`) }));
+          } else if (catalogFailure) {
+            showError(translate(`fileExplorer.deleteCatalogNotRead.${catalogFailure}`));
           } else if (result.reason === HOLDS_MORE_THAN_ONE_FILE) {
             showError(translate("fileExplorer.deleteHoldsMoreThanOneFile"));
+          } else if (result.reason === CATALOG_ENTRY_NOT_REMOVED) {
+            showError(translate("fileExplorer.deleteCatalogEntryLeft"));
+          } else if (changedByOthers) {
+            showError(translate(changedByOthers));
           } else {
             showError(`${failedMessage}: ${result.reason}`);
           }

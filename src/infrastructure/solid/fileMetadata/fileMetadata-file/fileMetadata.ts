@@ -12,14 +12,20 @@
  * metadata from its own `index.ttl`, a container's modified date from the
  * container's own listing. They are the only place file metadata is taken
  * from the dataset.
+ *
+ * {@link setFileDescription} is the one writer here: it changes the
+ * description in the file's own `index.ttl` on the Pod, not in the dataset.
  */
 
-import { DataFactory } from "n3";
+import { DataFactory, Parser as N3Parser } from "n3";
 import type { DatasetCore } from "@rdfjs/types";
+import type { FetchFn } from "@/types";
 import { RDF_NAMESPACES } from "@/config";
 import { ownStatementsOf } from "@/infrastructure/solid/ownStatements";
+import { updateRdfDocument } from "@/infrastructure/solid/rdfDocumentUpdate";
+import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 
-const { namedNode } = DataFactory;
+const { namedNode, literal, quad } = DataFactory;
 
 const SCHEMA_NAME = namedNode(`${RDF_NAMESPACES.SCHEMA}name`);
 const SCHEMA_DESCRIPTION = namedNode(`${RDF_NAMESPACES.SCHEMA}description`);
@@ -127,4 +133,81 @@ export function readResourceModified(
   const seconds = Number(mtime);
   if (Number.isNaN(seconds)) return undefined;
   return new Date(seconds * 1000).toISOString();
+}
+
+/**
+ * Parameters for {@link setFileDescription}.
+ *
+ * @public
+ */
+export interface SetFileDescriptionParams {
+  /** The file's metadata document, `<container>index.ttl` */
+  metadataUri: string;
+  /** The new description; blank removes it */
+  description: string;
+  /** Authenticated fetch function */
+  fetch: FetchFn;
+}
+
+/**
+ * Result of {@link setFileDescription}.
+ *
+ * @public
+ */
+export interface SetFileDescriptionResult {
+  /** False when the document does not exist or does not describe the file, so nothing was written */
+  updated: boolean;
+}
+
+/**
+ * Parses a metadata document for a write. Unlike the catalog, a document
+ * that does not parse in full is not rewritten from what could be read:
+ * the write fails instead of dropping statements.
+ *
+ * @internal
+ */
+function parseMetadataDocument(text: string, documentUri: string) {
+  return { quads: new N3Parser({ baseIRI: documentUri }).parse(text), damaged: false };
+}
+
+/**
+ * Sets `schema:description` in a file's own `index.ttl`, replacing every
+ * value it had, or removes it when the description is blank.
+ *
+ * @remarks
+ * Writes only to `metadataUri`, through the conflict-safe read-modify-write
+ * of `updateRdfDocument`: the document is read from the Pod, so the change
+ * replaces what is stored there, not what some loaded copy says, and a
+ * concurrent writer's statements are kept. A missing document, or one
+ * that says nothing about the file, is left alone (`updated` is false):
+ * this never creates a metadata document.
+ *
+ * @throws Error if the document cannot be read, parsed, or written.
+ *
+ * @public
+ */
+export async function setFileDescription(params: SetFileDescriptionParams): Promise<SetFileDescriptionResult> {
+  const { metadataUri, description, fetch } = params;
+  const text = description.trim();
+  const file = namedNode(metadataUri);
+
+  let updated = false;
+  await updateRdfDocument(
+    metadataUri,
+    fetch,
+    (store, { exists }) => {
+      // The mutation runs again on a retry, against the document read again.
+      updated = false;
+      if (!exists || store.countQuads(file, null, null, null) === 0) return false;
+
+      store.removeQuads(store.getQuads(file, SCHEMA_DESCRIPTION, null, null));
+      if (text) store.addQuad(quad(file, SCHEMA_DESCRIPTION, literal(text)));
+      updated = true;
+    },
+    {
+      parse: parseMetadataDocument,
+      serialize: (quads) => serializeTurtle(quads, { schema: RDF_NAMESPACES.SCHEMA, xsd: RDF_NAMESPACES.XSD }),
+    },
+  );
+  return { updated };
 }

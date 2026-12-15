@@ -20,27 +20,94 @@ import { PurgeIcon } from '@/features/onedrive-layout/icons';
 import { RestoreConflictDialog } from '@/features/onedrive-layout/components/RestoreConflictDialog';
 import type {
   RestoreConflict,
+  RestoreFailureNotes,
   RestoreResolution,
   RestoreTrashedFileResult,
 } from '@/features/file-explorer/services/restoreTrashedFile';
 import type { RestoreTrashedFolderResult } from '@/features/file-explorer/services/restoreTrashedFolder';
 import { NOT_A_TRASH_ENTRY } from '@/features/file-explorer/services/resourceBoundaries';
+import { containerUriFromCatalogUri, safeDecodeUriTail } from '@/features/onedrive-layout/formatting';
+import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
+import { CatalogProblemNotice } from '@/features/file-explorer/components/CatalogProblemNotice';
 import { TrashTable } from './TrashTable';
+
+/** How many items a toast names before it cuts the list short. */
+const MAX_NAMED_ITEMS = 3;
+
+/**
+ * The names of the restored items whose access rule was not written back,
+ * the first few of them, for a toast. A file's description document and
+ * its binary count as the file.
+ *
+ * @internal
+ */
+function namesOfItems(uris: readonly string[]): string {
+  const names = [...new Set(uris.map((uri) => safeDecodeUriTail(containerUriFromCatalogUri(uri))))];
+  const shown = names.slice(0, MAX_NAMED_ITEMS).join(', ');
+  return names.length > MAX_NAMED_ITEMS ? `${shown}, …` : shown;
+}
+
+/**
+ * Props of {@link TrashView}.
+ *
+ * @public
+ */
+export interface TrashViewProps {
+  /** The signed-in user's catalog, where a restore puts its catalog rows; `undefined` while it's still resolving. */
+  catalogUri?: string;
+}
 
 /**
  * Renders the Recycle bin view body.
  *
  * @public
  */
-export const TrashView: FunctionComponent = () => {
+export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => {
   const [translate] = useTranslation();
   const { storageRootUri } = useDriveInitialization();
-  const { entries, loading, error, restore, purge } = useTrashEntries(storageRootUri);
+  const { entries, loading, error, catalogProblem, trashCatalogUri, restore, purge } = useTrashEntries(storageRootUri, catalogUri);
   const { showSuccess, showError, confirm } = useNotifications();
   const [busyContainerUri, setBusyContainerUri] = useState<string | undefined>(undefined);
   const [emptying, setEmptying] = useState(false);
   const [conflict, setConflict] = useState<{ item: TrashEntry; conflict: RestoreConflict } | null>(null);
   const [resolvingConflict, setResolvingConflict] = useState(false);
+
+  /**
+   * What a failed restore also changed: a "replace" that moved all or part
+   * of the item in the way, and restored items that the rollback could
+   * not remove. Shown for "occupied" too, which can follow either.
+   */
+  const reportFailureNotes = useCallback(
+    (result: RestoreFailureNotes): boolean => {
+      const notes: string[] = [];
+      if (result.occupantPartlyMovedToTrash) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoreFailAfterPartialReplace',
+            'Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.',
+          ),
+        );
+      } else if (result.occupantMovedToTrash) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
+            'Restore failed, but the file that was in the way is now in the Recycle Bin',
+          ),
+        );
+      }
+      if (result.restoredCopiesLeft) {
+        notes.push(
+          translate(
+            'oneDriveLayout.trashView.toast.restoredCopiesLeft',
+            'Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.',
+          ),
+        );
+      }
+      notes.forEach((note) => showError(note));
+      return notes.length > 0;
+    },
+    [showError, translate],
+  );
 
   const reportRestoreOutcome = useCallback(
     (item: TrashEntry, result: RestoreTrashedFileResult | RestoreTrashedFolderResult) => {
@@ -51,29 +118,46 @@ export const TrashView: FunctionComponent = () => {
             name: item.entry.title,
           }),
         );
-        if (!result.aclRestored && item.tombstone?.hasAclSnapshot) {
+        const accessRulesNotRestored = 'accessRulesNotRestored' in result ? result.accessRulesNotRestored ?? [] : [];
+        if (accessRulesNotRestored.length > 0) {
+          showError(
+            translate('oneDriveLayout.trashView.toast.accessRulesNotRestored', {
+              defaultValue:
+                'Restored, but the sharing settings of these items could not be restored, so only you have access to them now: {{names}}. Share them again if others need them.',
+              names: namesOfItems(accessRulesNotRestored),
+            }),
+          );
+        } else if (!result.aclRestored && item.tombstone?.hasAclSnapshot) {
           showError(
             translate(
               'oneDriveLayout.trashView.toast.aclNotRestored',
-              'Restored, but sharing permissions could not be restored',
+              'Restored, but its sharing settings could not be restored, so only you have access to it now. Share it again if others need it.',
+            ),
+          );
+        }
+        if ('catalogSnapshotDamaged' in result && result.catalogSnapshotDamaged) {
+          showError(
+            translate(
+              'oneDriveLayout.trashView.toast.catalogSnapshotDamaged',
+              'Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.',
+            ),
+          );
+        }
+        if ('catalogSnapshotNotACatalog' in result && result.catalogSnapshotNotACatalog) {
+          showError(
+            translate(
+              'oneDriveLayout.trashView.toast.catalogSnapshotNotACatalog',
+              'Restored, but the saved details of the files in it are not a catalog that Solid.Drive can read: the files are back without their titles and descriptions.',
             ),
           );
         }
         return;
       }
       if (result.reason === 'occupied') return;
-      if (result.occupantMovedToTrash) {
-        showError(
-          translate(
-            'oneDriveLayout.trashView.toast.restoreFailAfterReplace',
-            'Restore failed, but the file that was in the way is now in the Recycle Bin',
-          ),
-        );
-        return;
-      }
+      if (reportFailureNotes(result)) return;
       showError(translate('oneDriveLayout.trashView.toast.restoreFail', 'Restore failed'));
     },
-    [showSuccess, showError, translate],
+    [showSuccess, showError, translate, reportFailureNotes],
   );
 
   const handleRestore = useCallback(
@@ -83,11 +167,12 @@ export const TrashView: FunctionComponent = () => {
 
       if (!result.ok && result.reason === 'occupied') {
         setConflict({ item, conflict: result.conflict });
+        reportFailureNotes(result);
         return;
       }
       reportRestoreOutcome(item, result);
     },
-    [restore, reportRestoreOutcome],
+    [restore, reportRestoreOutcome, reportFailureNotes],
   );
 
   const handleResolveConflict = useCallback(
@@ -97,6 +182,12 @@ export const TrashView: FunctionComponent = () => {
       setResolvingConflict(true);
       try {
         const result = await restore(item, resolution);
+        if (!result.ok && result.reason === 'occupied') {
+          // Another client took the place after the check: ask again, with what is there now.
+          setConflict({ item, conflict: result.conflict });
+          reportFailureNotes(result);
+          return;
+        }
         setConflict(null);
         reportRestoreOutcome(item, result);
       } catch {
@@ -106,7 +197,7 @@ export const TrashView: FunctionComponent = () => {
         setResolvingConflict(false);
       }
     },
-    [conflict, restore, reportRestoreOutcome, showError, translate],
+    [conflict, restore, reportRestoreOutcome, reportFailureNotes, showError, translate],
   );
 
   const handleCancelConflict = useCallback(() => setConflict(null), []);
@@ -135,15 +226,20 @@ export const TrashView: FunctionComponent = () => {
       }
 
       // A row of the trash catalog that names something outside the
-      // Recycle bin is not deleted; say so in the user's language.
-      showError(
-        result.reason === NOT_A_TRASH_ENTRY
-          ? translate(
-              'oneDriveLayout.trashView.toast.notATrashEntry',
-              'This is not an item of the Recycle bin, so it was left alone.',
-            )
-          : `${translate('oneDriveLayout.trashView.toast.purgeFail', 'Delete failed')}: ${result.reason}`,
-      );
+      // Recycle bin is not deleted, and an item whose row could not be
+      // removed is still listed; say so in the user's language.
+      if (result.reason === NOT_A_TRASH_ENTRY) {
+        showError(
+          translate(
+            'oneDriveLayout.trashView.toast.notATrashEntry',
+            'This is not an item of the Recycle bin, so it was left alone.',
+          ),
+        );
+      } else if (result.reason === CATALOG_ENTRY_NOT_REMOVED) {
+        showError(translate('fileExplorer.deleteCatalogEntryLeft'));
+      } else {
+        showError(`${translate('oneDriveLayout.trashView.toast.purgeFail', 'Delete failed')}: ${result.reason}`);
+      }
     },
     [confirm, purge, showSuccess, showError, translate],
   );
@@ -230,6 +326,7 @@ export const TrashView: FunctionComponent = () => {
             </button>
           )}
         </trash-header>
+        <CatalogProblemNotice problem={catalogProblem} catalogUri={trashCatalogUri} scope="trash" />
         {body}
       </onedrive-view>
       {conflict && (

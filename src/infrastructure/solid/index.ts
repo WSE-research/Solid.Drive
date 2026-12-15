@@ -23,6 +23,10 @@ export {
   getTrashCatalogSnapshotUri,
   getTombstoneUri,
   getAclSnapshotUri,
+  getTrashNestedAclSnapshotsContainerUri,
+  getTrashNestedAclSnapshotUri,
+  getNestedAclSnapshotRelativePath,
+  isNestedAclSnapshotsSubcontainer,
 } from "./trashPaths";
 export {
   buildTombstoneTurtle,
@@ -36,7 +40,9 @@ export type { Tombstone } from "./tombstone";
 export { listContainerChildren } from "./containerListing";
 export { copyResource, ensureContainer, copyContainerTree } from "./resourceCopy";
 export { collectSubtreeCatalogEntries } from "./catalogSubtree";
-export { readTrashCatalogSnapshot, summarizeTrashFolder, readTrashFolderContents, writeCatalogEntry } from "./catalogSnapshot";
-export type { TrashFolderContents } from "./catalogSnapshot";
+export { resolveCatalogRowTarget, checkItemRow, isTargetContainer, rowBinaryUri, isRemovableRow, rowTargetProblemOfReason, ROW_TARGET_REASONS, holdsOnlyTheFile, containerHoldsOnlyTheFile, removeCatalogRow } from "./catalogRowTarget";
+export type { ItemRowCheck, RowTarget, RowTargetContext, RowTargetProblem, RowTargetResult } from "./catalogRowTarget";
+export { CatalogReadError, readWholeCatalog, readTrashCatalogSnapshot, summarizeTrashFolder, readTrashFolderContents, writeCatalogEntry } from "./catalogSnapshot";
+export type { CatalogReadFailure, TrashCatalogSnapshot, TrashFolderContents } from "./catalogSnapshot";
 // Re-export storage config for convenience
 export { APP_CONTAINER_PATH, SHARED_CATALOG_PREFIX } from "@/config";

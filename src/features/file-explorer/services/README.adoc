@@ -6,6 +6,7 @@ No React hooks, no shared state.
 == Contents
 
 link:catalogNameMatch/[catalogNameMatch]:: Finds an existing catalog entry by file or folder name across both current and legacy container layouts to prevent duplicate names.
+link:catalogReadFailure/[catalogReadFailure]:: The failure reasons a Recycle bin service returns when it stopped because the catalog could not be read completely, and their mapping to translated text.
 link:deleteProtection/[deleteProtection]:: Tells whether a URI is, or holds, something the Pod or the app needs (the WebID document, the catalog, the app container, the Recycle bin, the storage root), so that deletes refuse it and the UI does not offer them.
 link:deleteResource/[deleteResource]:: Recursively deletes a Solid resource and removes its catalog entry. Returns a result envelope rather than throwing.
 link:downloadResource/[downloadResource]:: Fetches a Solid resource through the session bound fetch and triggers a browser download.

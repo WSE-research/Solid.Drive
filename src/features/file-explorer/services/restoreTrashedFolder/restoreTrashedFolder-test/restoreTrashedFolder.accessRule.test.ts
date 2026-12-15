@@ -47,7 +47,7 @@ async function seedTrashedSharedFolder(): Promise<FakePod> {
 }
 
 const restore = (pod: FakePod, resolution?: 'replace' | 'keepBoth', ownerWebId: string | undefined = owner) =>
-  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch, resolution });
 
 describe('restoreTrashedFolder and the saved access rule', () => {
   it('keep both: the owner can read, change, and delete the restored folder and its files, and the contact can still read them', async () => {
@@ -79,7 +79,7 @@ describe('restoreTrashedFolder and the saved access rule', () => {
     expect(pod.accessModes(bob, file)).toEqual(['Read']);
   });
 
-  it('does not write a saved rule in which the owner has no control, and restores the folder under the access it inherits', async () => {
+  it('does not write a saved rule in which the owner has no control, and restores the folder with a rule that admits only the owner', async () => {
     const pod = await seedTrashedSharedFolder();
     pod.write(
       `${trashItem}acl-snapshot.ttl`,
@@ -90,20 +90,41 @@ describe('restoreTrashedFolder and the saved access rule', () => {
 
     const restored = await restore(pod);
 
-    // aclRestored: false is what makes the Recycle bin say that sharing was not restored.
-    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
-    expect(pod.has(`${folder}.acl`)).toBe(false);
+    // aclRestored: false and the folder named in accessRulesNotRestored are what make the Recycle bin say that sharing was not restored.
+    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false, accessRulesNotRestored: [folder] });
+    expect(pod.body(`${folder}.acl`)).not.toContain(bob);
     expect(pod.urlsWithBody(SHARED)).toEqual([file]);
     expect(pod.accessModes(owner, file)).toEqual(FULL);
     expect(pod.accessModes(bob, file)).toEqual([]);
   });
 
-  it('does not write the saved rule when no signed-in user is known to keep control', async () => {
+  it('restores nothing, and keeps the trash entry with its saved rule, when no signed-in user is known to keep control', async () => {
     const pod = await seedTrashedSharedFolder();
+    const entryBefore = pod.descendants(trashItem);
 
     const restored = await restore(pod, undefined, '');
 
-    expect(restored).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: false });
-    expect(pod.has(`${folder}.acl`)).toBe(false);
+    expect(restored).toMatchObject({ ok: false, reason: 'failed' });
+    expect(pod.has(folder)).toBe(false);
+    expect(pod.descendants(trashItem)).toEqual(entryBefore);
+  });
+
+  it('restores nothing, and keeps the trash entry with its saved rule, when the saved rule cannot be read', async () => {
+    const pod = await seedTrashedSharedFolder();
+    const entryBefore = pod.descendants(trashItem);
+    pod.intercept = (request, nth) =>
+      request.method === 'GET' && request.url === `${trashItem}acl-snapshot.ttl` && nth === 1
+        ? new Response(null, { status: 503, statusText: 'Service Unavailable' })
+        : undefined;
+
+    const restored = await restore(pod);
+
+    expect(restored).toMatchObject({ ok: false, reason: 'failed', detail: expect.stringContaining('503') });
+    expect(pod.has(folder)).toBe(false);
+    expect(pod.descendants(trashItem)).toEqual(entryBefore);
+
+    // Once the rule can be read again, the folder comes back with it.
+    expect(await restore(pod)).toEqual({ ok: true, restoredContainerUri: folder, aclRestored: true });
+    expect(pod.accessModes(bob, file)).toEqual(['Read']);
   });
 });

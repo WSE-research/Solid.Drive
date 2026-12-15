@@ -70,7 +70,7 @@ async function seedTrashedFile(name: string, content: string, location = locatio
 function restore(pod: FakePod, resolution?: 'replace' | 'keepBoth') {
   const row = parseCatalog(pod.body(trashCatalogUri)!, trashCatalogUri)[0];
   return restoreTrashedFile({
-    trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch, resolution,
+    trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, catalogUri, fetch: pod.fetch, resolution,
     entry: {
       metadataUri: row.uri, binaryUri: row.accessURL, classUri: row.conformsTo, mediaType: row.mediaType, byteSize: row.byteSize,
       title: row.title, description: row.description, modified: row.modified,
@@ -121,6 +121,21 @@ describe('restoring a file with special characters in its name', () => {
     expect(pod.body(binary)).toBe('a newer copy');
     expect(pod.urlsWithBody('the trashed copy')).toEqual([`${target}${segment}`]);
   });
+
+  // Only the file is back at the place, without its description: the
+  // restore must find it at the encoded URL, or it reads the place as
+  // unknown and fails instead of asking which copy to keep.
+  it.each(['My Report.txt', 'hash#tag.txt', 'a+b.txt', '日本語.txt'])(
+    'reports the place of %s as taken when only the file itself is back there',
+    async (name) => {
+      const pod = await seedTrashedFile(name, 'the trashed copy');
+      pod.write(locationOf(name).binary, 'a newer copy');
+
+      const restored = await restore(pod);
+
+      expect(restored).toMatchObject({ ok: false, reason: 'occupied' });
+    },
+  );
 });
 
 describe('a Recycle Bin entry that names a file the pod must not hold', () => {

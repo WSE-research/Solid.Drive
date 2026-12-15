@@ -78,7 +78,7 @@ describe('softDeleteFile on a folder that another app wrote and that holds an in
     const pod = seed();
     await moveToBin(pod, book, entry);
 
-    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch });
+    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch });
 
     expect(restored).toMatchObject({ ok: true, restoredContainerUri: book });
     for (const [url, body] of Object.entries(resources)) expect(pod.body(url)).toBe(body);
@@ -149,7 +149,7 @@ describe('softDeleteFile on a catalogued file', () => {
     expect(mainCatalogRows(pod)).toEqual([]);
     expect(trashRows(pod)).toEqual([expect.objectContaining({ uri: trashItem, title: 'Quarterly report' })]);
 
-    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch });
+    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch });
     expect(restored).toMatchObject({ ok: true, restoredContainerUri: container });
     expect(pod.body(extra)).toBe('EXTRA');
     expect(pod.body(binary)).toBe(REPORT);
@@ -186,7 +186,7 @@ describe('softDeleteFile on a catalogued file', () => {
       title: row.title, description: row.description, modified: row.modified,
     };
     const restore = (resolution?: 'keepBoth') =>
-      restoreTrashedFile({ trashItemContainerUri: trashItem, storageRootUri: root, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution });
+      restoreTrashedFile({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, entry: trashEntry, ownerWebId: owner, fetch: pod.fetch, resolution });
 
     expect(await restore()).toMatchObject({ ok: false, reason: 'occupied' });
     expect(await restore('keepBoth')).toMatchObject({ ok: true, restoredContainerUri: `${root}docs/report.txt%20(restored)/` });

@@ -178,6 +178,20 @@ export const SHARED_CATALOG_PREFIX = ".shared-";
 export const DEFAULT_CATALOG_FILENAME = "catalog.ttl";
 
 /**
+ * The Solid.Drive specification, as the marker of a catalog names it:
+ * `<catalog> dcterms:conformsTo <https://purl.org/solid-drive/spec>`.
+ *
+ * @remarks
+ * Names the specification in `docs/spec/` as a whole, not one of its
+ * versions, so that every version of every client recognizes a catalog
+ * that any other version marked. It is not the SHACL shape of a catalog,
+ * which any DCAT catalog would match.
+ *
+ * @public
+ */
+export const SOLID_DRIVE_SPECIFICATION_URI = "https://purl.org/solid-drive/spec";
+
+/**
  * System files that should be hidden from the user in the file explorer.
  *
  * @remarks
@@ -364,6 +378,16 @@ export const TRASH_TOMBSTONE_FILE = "tombstone.ttl";
 export const TRASH_ACL_SNAPSHOT_FILE = "acl-snapshot.ttl";
 
 /**
+ * Container name holding the raw ACL snapshots of the resources inside a
+ * trashed folder that had an access rule of their own, each under the
+ * resource's path relative to the folder. The folder's own rule stays in
+ * {@link TRASH_ACL_SNAPSHOT_FILE}.
+ *
+ * @public
+ */
+export const TRASH_NESTED_ACL_SNAPSHOTS_CONTAINER_NAME = "acl-snapshots/";
+
+/**
  * Default retention period for soft-deleted resources.
  *
  * @public
@@ -524,6 +548,8 @@ export const CONTENT_TYPES = {
   TURTLE: "text/turtle",
   /** N3 RDF format */
   N3: "text/n3",
+  /** JSON-LD RDF format */
+  JSON_LD: "application/ld+json",
   /** SPARQL Update format */
   SPARQL_UPDATE: "application/sparql-update",
   /** Generic binary fallback */

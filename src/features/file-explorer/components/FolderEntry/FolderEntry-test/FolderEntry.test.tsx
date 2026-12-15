@@ -18,12 +18,15 @@ vi.mock('@/shared/contexts/NotificationContext', () => ({
 }));
 
 const mockDeleteResource = vi.fn();
-vi.mock('@/features/file-explorer/services/deleteResource', () => ({
+vi.mock('@/features/file-explorer/services/deleteResource', async (importOriginal) => ({
+  CATALOG_ENTRY_NOT_REMOVED: (await importOriginal<typeof import('@/features/file-explorer/services/deleteResource')>()).CATALOG_ENTRY_NOT_REMOVED,
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
 }));
 
 const mockSoftDeleteFolder = vi.fn();
-vi.mock('@/features/file-explorer/services/softDeleteFolder', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOriginal) => ({
+  FOLDER_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_DURING_DELETE,
+  FOLDER_CHANGED_WHILE_MOVED: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_WHILE_MOVED,
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 

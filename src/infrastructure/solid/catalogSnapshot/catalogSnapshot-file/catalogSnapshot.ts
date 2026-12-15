@@ -1,13 +1,14 @@
 /**
  * @packageDocumentation
- * Reads a trashed folder's catalog snapshot, reconciles it against what's
+ * Reads a whole catalog, or a trashed folder's catalog snapshot, without
+ * losing a row to a failed read, reconciles a snapshot against what's
  * actually in the trash payload so an uncatalogued file or folder isn't
  * invisible, and writes one entry back into a target catalog. The shared
  * piece between snapshotting a folder's subtree at delete time and
  * replaying that snapshot back into the original catalog on restore.
  */
 
-import { FOLDER_CLASS_URI, appendFolderToCatalog, appendToCatalog, isFolderEntry, parseCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { FOLDER_CLASS_URI, appendFolderToCatalog, appendToCatalog, isFolderEntry, readCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubtree";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
@@ -16,21 +17,72 @@ import { INDEX_FILE, RDF_NAMESPACES } from "@/config";
 import type { CatalogEntry } from "@/types";
 import type { FetchFn } from "@/types/solid";
 
+// The error a whole read throws lives with the catalog reader; it is
+// exported from here as well, where the Recycle Bin services import it.
+export { CatalogReadError } from "@/infrastructure/solid/catalog";
+export type { CatalogReadFailure } from "@/infrastructure/solid/catalog";
+
+/**
+ * Reads every row of a catalog document, for a caller that removes or
+ * replaces rows based on what it read.
+ *
+ * @remarks
+ * Only a document that is not there (404 or 410) has no rows. Every other
+ * failed read throws, instead of counting as an empty catalog: a rejected
+ * request, any other answer, a document of which any part is not valid
+ * RDF, and one that holds text but no statement. The views list such a
+ * document with the recovering parser, but rows after the damaged part
+ * may be missing from what was read. The request asks for Turtle, accepts
+ * JSON-LD, and bypasses the HTTP cache, since a stored copy may lack rows
+ * written since.
+ *
+ * @throws {@link CatalogReadError} when not every row could be read.
+ *
+ * @public
+ */
+export async function readWholeCatalog(documentUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
+  const read = await readCatalog(documentUri, fetch);
+  if (read.error) throw read.error;
+  return read.entries;
+}
+
+/**
+ * A trashed folder's catalog snapshot as {@link readTrashCatalogSnapshot}
+ * read it.
+ *
+ * @public
+ */
+export interface TrashCatalogSnapshot {
+  /** The rows that could be read: all of them, or those before the first part that is not valid Turtle. */
+  entries: CatalogEntry[];
+  /** True when part of the snapshot is not valid RDF, so rows after it are missing from `entries`. */
+  damaged: boolean;
+  /** True when the snapshot is not a catalog at all, so `entries` is empty. */
+  notACatalog: boolean;
+}
+
 /**
  * Fetches and parses a trashed folder's catalog snapshot: its own catalog
  * row and every descendant's, taken at soft-delete time.
  *
- * @returns The parsed entries, or `[]` if the snapshot can't be read. A
- * missing or unreadable snapshot degrades to "nothing to show" rather than
- * throwing, since the trash item itself is still valid without it.
+ * @remarks
+ * A snapshot that is not there (404 or 410) has no rows. A snapshot of
+ * which part is not valid RDF gives the rows before that part, marked
+ * `damaged`; one that is not a catalog gives none, marked `notACatalog`.
+ * Neither reads better later, so failing on it would keep the files in the
+ * Recycle Bin until they expire.
+ *
+ * @throws {@link CatalogReadError} with `failure: "unreadable"` when the
+ * request is rejected or the server answers with another error. That may
+ * pass, and a restore that went on would delete the trash entry, and with
+ * it the only copy of the rows.
  *
  * @public
  */
-export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
-  const snapshotUri = getTrashCatalogSnapshotUri(trashItemContainerUri);
-  const response = await fetch(snapshotUri);
-  if (!response.ok) return [];
-  return parseCatalog(await response.text(), snapshotUri);
+export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<TrashCatalogSnapshot> {
+  const read = await readCatalog(getTrashCatalogSnapshotUri(trashItemContainerUri), fetch);
+  if (read.failure === "unreadable") throw read.error;
+  return { entries: read.entries, damaged: read.failure === "damaged", notACatalog: read.failure === "not-a-catalog" };
 }
 
 /**
@@ -186,7 +238,10 @@ async function collectBarePayloadEntries(
  * The payload walk is best-effort: a listing failure anywhere in it
  * degrades to the snapshot-only result rather than hiding entries that
  * did parse fine. That is safe because the result is only shown, never
- * used to decide what to delete.
+ * used to decide what to delete. A snapshot that cannot be read throws
+ * (see {@link readTrashCatalogSnapshot}), so a caller can show the
+ * contents as unknown instead of as empty. Of a damaged snapshot, the
+ * rows that parse are used, and the payload walk adds the rest.
  *
  * @param trashItemContainerUri - The trash item's own container URI
  * @param originalContainerUri - The trashed folder's original URI, from its tombstone
@@ -198,7 +253,7 @@ export async function readTrashFolderContents(
   originalContainerUri: string,
   fetch: FetchFn,
 ): Promise<TrashFolderContents> {
-  const snapshotEntries = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
+  const { entries: snapshotEntries } = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
   const catalogued = summarizeTrashFolder(snapshotEntries, originalContainerUri);
 
   // A file's own snapshot entry is keyed by its index.ttl, one level

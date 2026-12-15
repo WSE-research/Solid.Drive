@@ -24,15 +24,15 @@ const WEBID_DOCUMENT = 'WEBID DOCUMENT';
 const PHOTO = 'a photo that lived in the trashed folder';
 const FOLDER_CLASS = 'https://purl.org/solid-drive/catalog#Folder';
 
-/** A pod with a trashed folder whose tombstone names `originalContainerUri`. */
-async function seed(originalContainerUri: string, item = trashItem): Promise<FakePod> {
+/** A pod with a trashed folder whose tombstone names `originalContainerUri`, and `originalCatalogUri` as its catalog. */
+async function seed(originalContainerUri: string, item = trashItem, originalCatalogUri = catalogUri): Promise<FakePod> {
   const pod = new FakePod(root);
   pod.write(`${root}profile/card`, WEBID_DOCUMENT, 'text/turtle');
   pod.write(catalogUri, '', 'text/turtle');
   pod.write(`${item}payload/photo.jpg/photo.jpg`, PHOTO);
   pod.write(`${item}payload/photo.jpg/index.ttl`, '<> a <http://schema.org/ImageObject> .', 'text/turtle');
   await writeTombstone(`${item}tombstone.ttl`, {
-    kind: 'folder', originalContainerUri, originalParentUri: root, originalCatalogUri: catalogUri,
+    kind: 'folder', originalContainerUri, originalParentUri: root, originalCatalogUri,
     originalInstanceUri: originalContainerUri, originalBinaryName: '', originalClassUri: FOLDER_CLASS,
     hasAclSnapshot: false, deletedAt: '2026-11-01T00:00:00.000Z', expiresAt: '2027-11-01T00:00:00.000Z',
   }, pod.fetch);
@@ -40,7 +40,7 @@ async function seed(originalContainerUri: string, item = trashItem): Promise<Fak
 }
 
 const restore = (pod: FakePod, resolution?: RestoreResolution, item = trashItem) =>
-  restoreTrashedFolder({ trashItemContainerUri: item, storageRootUri: root, ownerWebId: owner, fetch: pod.fetch, resolution });
+  restoreTrashedFolder({ trashItemContainerUri: item, storageRootUri: root, catalogUri, ownerWebId: owner, fetch: pod.fetch, resolution });
 
 const PROTECTED_DETAIL = 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.';
 
@@ -99,7 +99,7 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
       const writesBefore = pod.writes().length;
 
       const result = await restoreTrashedFolder({
-        trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
+        trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
       });
 
       expect(result).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
@@ -130,5 +130,44 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     expect(result).toEqual({ ok: true, restoredContainerUri: restored, aclRestored: false });
     expect(pod.urlsWithBody(PHOTO)).toEqual([`${restored}photo.jpg/photo.jpg`]);
     expect(pod.descendants(`${root}my-solid-app/`)).toEqual([]);
+  });
+});
+
+describe('restoreTrashedFolder with a tombstone that names another catalog', () => {
+  const sessionCatalog = `${root}settings/drive-catalog.ttl`;
+  const restoreWithSessionCatalog = (pod: FakePod, resolution?: RestoreResolution) =>
+    restoreTrashedFolder({
+      trashItemContainerUri: trashItem, storageRootUri: root, catalogUri: sessionCatalog, ownerWebId: owner, fetch: pod.fetch, resolution,
+    });
+
+  it('puts the restored rows into the signed-in user\'s catalog, and does not write to the one the tombstone names', async () => {
+    const named = `${root}docs/other-catalog.ttl`;
+    const pod = await seed(`${root}photos/`, trashItem, named);
+    pod.write(sessionCatalog, '', 'text/turtle');
+    pod.write(`${trashItem}catalog-snapshot.ttl`, [
+      `<${trashItem}catalog-snapshot.ttl> <http://www.w3.org/ns/dcat#dataset> <${root}photos/> .`,
+      `<${root}photos/> <http://purl.org/dc/terms/title> "photos" .`,
+      `<${root}photos/> <http://purl.org/dc/terms/conformsTo> <${FOLDER_CLASS}> .`,
+    ].join('\n'), 'text/turtle');
+
+    const result = await restoreWithSessionCatalog(pod);
+
+    expect(result).toMatchObject({ ok: true, restoredContainerUri: `${root}photos/` });
+    expect(pod.body(sessionCatalog)).toContain(`${root}photos/`);
+    expect(pod.has(named)).toBe(false);
+    expect(pod.requests.some(({ url }) => url.startsWith(`${root}docs/`))).toBe(false);
+  });
+
+  it('refuses to replace the folder that holds the signed-in user\'s catalog, wherever the profile puts it', async () => {
+    // The tombstone names the default catalog, so the folder of the real one looks like any other folder.
+    const pod = await seed(`${root}settings/`);
+    pod.write(sessionCatalog, 'THE CATALOG', 'text/turtle');
+    const writesBefore = pod.writes().length;
+
+    expect(await restoreWithSessionCatalog(pod)).toMatchObject({ ok: false, reason: 'occupied' });
+    expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(sessionCatalog)).toBe('THE CATALOG');
   });
 });

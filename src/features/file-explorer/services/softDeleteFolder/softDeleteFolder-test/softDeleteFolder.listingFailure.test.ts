@@ -116,9 +116,10 @@ describe('softDeleteFolder when a container listing fails', () => {
     expect(pod.requests.filter(({ method, url }) => method === 'DELETE' && url.startsWith(folder))).toEqual([]);
   });
 
-  it('keeps what was not deleted, and the complete trash copy, when a listing fails during the delete of the original', async () => {
+  it('deletes nothing and removes its trash copy again when a listing fails while the original is checked before the delete', async () => {
     const pod = await seedFolderWithSubfolder();
-    // The copy lists docs/sub/ first; the delete of the original lists it a second time.
+    const rowsBefore = mainCatalogRows(pod);
+    // The copy lists docs/sub/ first; the check before the delete lists it a second time.
     pod.intercept = (request, nth) =>
       request.method === 'GET' && request.url === sub && nth === 2
         ? new Response(null, { status: 503, statusText: 'Service Unavailable' })
@@ -127,6 +128,40 @@ describe('softDeleteFolder when a container listing fails', () => {
     const result = await moveDocsToBin(pod);
 
     expect(result).toEqual({ ok: false, reason: `Failed to list ${sub}: 503 Service Unavailable` });
+    expect(pod.urlsWithBody(NESTED)).toEqual([nestedFile]);
+    expect(pod.urlsWithBody(TOP)).toEqual([topFile]);
+    expect(pod.requests.filter(({ method, url }) => method === 'DELETE' && url.startsWith(folder))).toEqual([]);
+    expect(mainCatalogRows(pod)).toEqual(rowsBefore);
+    expect(pod.has(`${root}trash/item-1/`)).toBe(false);
+    expect(trashCatalogRows(pod)).toEqual([]);
+  });
+
+  it('does not say that part of the folder was moved when the listing of the folder fails before anything of it is deleted', async () => {
+    const pod = await seedFolderWithSubfolder();
+    // The copy lists docs/ first, the check before the delete second, and the delete of the original a third time.
+    pod.intercept = (request, nth) =>
+      request.method === 'GET' && request.url === folder && nth === 3
+        ? new Response(null, { status: 503, statusText: 'Service Unavailable' })
+        : undefined;
+
+    const result = await moveDocsToBin(pod);
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${folder}: 503 Service Unavailable` });
+    expect(pod.requests.filter(({ method, url }) => method === 'DELETE' && url.startsWith(folder))).toEqual([]);
+    expect(pod.urlsWithBody(TOP)).toEqual([`${root}trash/item-1/payload/report.txt/report.txt`, topFile].sort());
+  });
+
+  it('keeps what was not deleted, and the complete trash copy, when a listing fails during the delete of the original', async () => {
+    const pod = await seedFolderWithSubfolder();
+    // The copy lists docs/sub/ first, the check before the delete second, and the delete of the original a third time.
+    pod.intercept = (request, nth) =>
+      request.method === 'GET' && request.url === sub && nth === 3
+        ? new Response(null, { status: 503, statusText: 'Service Unavailable' })
+        : undefined;
+
+    const result = await moveDocsToBin(pod);
+
+    expect(result).toEqual({ ok: false, reason: `Failed to list ${sub}: 503 Service Unavailable`, partlyMoved: true });
     // The subfolder was not taken for empty: nothing in it, and not its access rule, was deleted.
     expect(pod.urlsWithBody(NESTED)).toEqual([`${root}trash/item-1/payload/sub/notes.txt/notes.txt`, nestedFile].sort());
     expect(pod.requests.filter(({ method, url }) => method === 'DELETE' && url.startsWith(sub))).toEqual([]);
@@ -152,7 +187,7 @@ describe('softDeleteFolder when a container listing fails', () => {
     expect(pod.has(`${trashItem}payload/`)).toBe(true);
     expect(pod.has(`${trashItem}tombstone.ttl`)).toBe(false);
     expect(trashCatalogRows(pod)).toEqual([]);
-    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, ownerWebId, fetch: pod.fetch });
+    const restored = await restoreTrashedFolder({ trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch });
     expect(restored).toEqual({ ok: false, reason: 'missing-tombstone' });
   });
 });

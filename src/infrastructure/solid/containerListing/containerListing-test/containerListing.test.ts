@@ -72,10 +72,10 @@ describe('listContainerChildren', () => {
     );
   });
 
-  it('requests the container with an Accept: text/turtle header', async () => {
+  it('requests the container as Turtle and past the HTTP cache, so a listing that decides about deletes is current', async () => {
     const containerUri = 'https://pod.example/app/folder/';
     const fetchFn = vi.fn<FetchFn>(async () => new Response('', { status: 200 }));
     await listContainerChildren(containerUri, fetchFn);
-    expect(fetchFn).toHaveBeenCalledWith(containerUri, { headers: { Accept: 'text/turtle' } });
+    expect(fetchFn).toHaveBeenCalledWith(containerUri, { headers: { Accept: 'text/turtle' }, cache: 'no-store' });
   });
 });

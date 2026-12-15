@@ -8,7 +8,7 @@ import { useSolidAuth } from "@ldo/solid-react";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
-import { isFolderEntry, parseCatalog } from "@/infrastructure/solid/catalog";
+import { isFolderEntry, readCatalog } from "@/infrastructure/solid/catalog";
 import { isVisibleResourceUri } from "@/features/file-explorer/services/fileFilter";
 import { getAppContainerUri, getCandidateSharedCatalogUris, hasAccess } from "@/infrastructure/solid/sharedCatalog";
 import { useSharedCatalogVersion } from "@/shared/hooks/useSharedCatalogVersion";
@@ -59,8 +59,12 @@ function cacheKey(
   return `${catalogUris.join("|")}::${mainCatalogUri ?? ""}#v${version}`;
 }
 
-function parseVisibleCatalog(turtleText: string, baseUri: string): CatalogEntry[] {
-  return parseCatalog(turtleText, baseUri).filter((entry) => isVisibleResourceUri(entry.uri));
+// Read like the file list reads a catalog (`readCatalog`). Null when there
+// is no catalog to read: none at the address, or not readable for this user.
+async function readVisibleCatalog(catalogUri: string, solidFetch: SolidFetch): Promise<CatalogEntry[] | null> {
+  const read = await readCatalog(catalogUri, solidFetch);
+  if (!read.exists || read.failure === "unreadable") return null;
+  return read.entries.filter((entry) => isVisibleResourceUri(entry.uri));
 }
 
 // Groups the entries a viewer can ask access to. Folders are left out: an
@@ -87,10 +91,8 @@ async function loadSharedCatalog(
 
   for (const catalogUri of catalogUris) {
     try {
-      const response = await solidFetch(catalogUri);
-      if (!response.ok) continue;
-      const text = await response.text();
-      const parsed = parseVisibleCatalog(text, catalogUri);
+      const parsed = await readVisibleCatalog(catalogUri, solidFetch);
+      if (!parsed) continue;
       perContactAccessible = true;
       if (parsed.length > 0) {
         foundShared = parsed;
@@ -120,10 +122,8 @@ async function loadSharedCatalog(
     const extraAccessible: CatalogEntry[] = [];
     if (mainCatalogUri) {
       try {
-        const mainResponse = await solidFetch(mainCatalogUri);
-        if (mainResponse.ok) {
-          const mainText = await mainResponse.text();
-          const allMainEntries = parseVisibleCatalog(mainText, mainCatalogUri);
+        const allMainEntries = await readVisibleCatalog(mainCatalogUri, solidFetch);
+        if (allMainEntries) {
           const sharedUris = new Set(foundShared.map((entry) => entry.uri));
           const notYetShared = allMainEntries.filter((entry) => !sharedUris.has(entry.uri));
 
@@ -155,10 +155,8 @@ async function loadSharedCatalog(
 
   if (mainCatalogUri) {
     try {
-      const response = await solidFetch(mainCatalogUri);
-      if (response.ok) {
-        const text = await response.text();
-        const parsed = parseVisibleCatalog(text, mainCatalogUri);
+      const parsed = await readVisibleCatalog(mainCatalogUri, solidFetch);
+      if (parsed) {
         if (parsed.length > 0) {
           const accessChecks = await Promise.all(
             parsed.map(async (entry) => ({
