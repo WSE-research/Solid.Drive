@@ -100,6 +100,7 @@ describe("a profile loaded with useProfileDocument is the profile useProfileFact
       name: "Alice",
       knows: ["https://bob.example/profile/card#me"],
       storage: ["https://pod.example/alice/"],
+      catalogOnWebId: false,
     });
     expect(requested).toEqual([document]);
   });

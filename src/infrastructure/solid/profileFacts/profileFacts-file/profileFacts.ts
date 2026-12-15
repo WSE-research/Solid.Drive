@@ -53,6 +53,11 @@ export interface ProfileFacts {
    * Solid.Drive stated about the profile document itself
    */
   readonly catalog?: string;
+  /**
+   * True when `catalog` is stated about the WebID; false or absent when it
+   * is the profile document's or there is none
+   */
+  readonly catalogOnWebId?: boolean;
 }
 
 function parseHttpUrl(uri: string): URL | undefined {
@@ -110,6 +115,7 @@ export function readProfileFacts(
 ): ProfileFacts | undefined {
   const own = ownStatementsOf(dataset, webId);
   if (!webId || !own) return undefined;
+  const webIdCatalog = own.iris(DCAT_CATALOG)[0];
 
   return {
     webId,
@@ -119,7 +125,8 @@ export function readProfileFacts(
     img: own.iris(FOAF_IMG)[0],
     knows: own.iris(FOAF_KNOWS),
     storage: own.iris(PIM_STORAGE),
-    catalog: own.iris(DCAT_CATALOG)[0] ?? ownStatementsOf(dataset, own.documentUri)?.iris(DCAT_CATALOG)[0],
+    catalog: webIdCatalog ?? ownStatementsOf(dataset, own.documentUri)?.iris(DCAT_CATALOG)[0],
+    catalogOnWebId: webIdCatalog !== undefined,
   };
 }
 

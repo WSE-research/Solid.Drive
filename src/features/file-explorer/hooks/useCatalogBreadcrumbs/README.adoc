@@ -23,7 +23,7 @@ The root entry is registered only in a catalog that was read completely: not bef
 | Key | Type | Description
 
 | `catalogUri`            | `string \| undefined`   | The resolved catalog address
-| `profileHasCatalog`     | `boolean`                | True once the profile links directly to a catalog
+| `profileHasCatalog`     | `boolean`                | True when the WebID links a catalog, wherever it points (writing one more would give it two), or when the old link on the profile document names the catalog in use; an old link outside the storage, which is not used, does not count, so the first upload or new folder writes the WebID link
 | `catalogEntries`        | `CatalogEntry[]`         | The files in the catalog
 | `catalogContainerUris`  | `Set<string>`            | Each file's own folder address
 | `folderTitles`          | `Map<string, string>`    | Each folder's address mapped to its catalog title

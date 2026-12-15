@@ -77,7 +77,11 @@ export function useCatalogBreadcrumbs({
   const { showError } = useNotifications();
 
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
-  const profileHasCatalog = !!profile?.catalog;
+  // A link on the WebID counts wherever it points: writing one more would
+  // give the WebID two. The old link on the profile document counts only
+  // when it names the catalog in use; one outside the storage, which is
+  // not used, must not keep the WebID link from being written.
+  const profileHasCatalog = !!profile?.catalog && (profile.catalogOnWebId || profile.catalog === catalogUri);
 
   const { entries, containerUris, folderTitles, folderIndex, loading, problem, marked, hasComments } = useCatalog(catalogUri);
 

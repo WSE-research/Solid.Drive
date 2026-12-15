@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
+import type { ProfileFacts } from '@/infrastructure/solid/profileFacts';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string, opts?: Record<string, unknown>) =>
@@ -57,7 +58,15 @@ import { useCatalogBreadcrumbs } from '../useCatalogBreadcrumbs-file/useCatalogB
 
 const storageRootUri = 'https://pod.example/';
 const currentUri = 'https://pod.example/docs/';
-const profile = { catalog: { '@id': 'https://pod.example/catalog.ttl' } } as never;
+const profileWith = (catalog: string | undefined, catalogOnWebId: boolean): ProfileFacts => ({
+  webId: 'https://pod.example/profile/card#me',
+  documentUri: 'https://pod.example/profile/card',
+  knows: [],
+  storage: [storageRootUri],
+  catalog,
+  catalogOnWebId,
+});
+const profile = profileWith('https://pod.example/catalog.ttl', true);
 
 describe('useCatalogBreadcrumbs', () => {
   beforeEach(() => {
@@ -86,6 +95,26 @@ describe('useCatalogBreadcrumbs', () => {
       useCatalogBreadcrumbs({ profile: undefined, storageRootUri, currentUri, rootLabel: 'My Pod' }),
     );
     expect(withoutCatalog.current.profileHasCatalog).toBe(false);
+  });
+
+  it('counts the old link on the profile document only when it names the catalog in use, so that the WebID link is written otherwise', () => {
+    const { result: inUse } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile: profileWith('https://pod.example/catalog.ttl', false), storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
+    expect(inUse.current.profileHasCatalog).toBe(true);
+
+    // resolveCatalogUri does not use a link outside the storage: the catalog in use is the default one.
+    const { result: outside } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile: profileWith('https://elsewhere.example/catalog.ttl', false), storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
+    expect(outside.current.profileHasCatalog).toBe(false);
+  });
+
+  it('counts a link on the WebID wherever it points, so that the WebID does not get a second one', () => {
+    const { result } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile: profileWith('https://elsewhere.example/catalog.ttl', true), storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
+    expect(result.current.profileHasCatalog).toBe(true);
   });
 
   it('passes through entries, containerUris, and folderTitles from useCatalog', () => {

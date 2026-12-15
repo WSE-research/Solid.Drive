@@ -259,3 +259,24 @@ test("an upload does not give a profile that has only the old catalog link on th
     await patchProfile(peach, { inserts: webIdLink });
   }
 });
+
+test("an upload links the catalog from the WebID when the only link, on the profile document, points outside the storage", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+  const outside = `<${profileDocumentOf(peach)}> <${DCAT}catalog> <https://elsewhere.example/catalog.ttl> .`;
+  const webIdLink = `<${peach.pod.webId}> <${DCAT}catalog> <${peach.pod.catalogUri}> .`;
+  await patchProfile(peach, { deletes: defaultLinks(peach), inserts: outside });
+  try {
+    const { page, close } = await freshLogin(browser, peach);
+    await openMyFiles(page);
+    await uploadThroughCreateMenu(page, `notes-${Date.now()}.txt`);
+    await expect(page.getByText("File uploaded successfully")).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await close();
+
+    expect(await profileCatalogLinks(peach)).toEqual(
+      [`${profileDocumentOf(peach)} -> https://elsewhere.example/catalog.ttl`, `${peach.pod.webId} -> ${peach.pod.catalogUri}`].sort(),
+    );
+  } finally {
+    const links = await profileCatalogLinks(peach);
+    await patchProfile(peach, { deletes: [outside, ...(links.includes(`${peach.pod.webId} -> ${peach.pod.catalogUri}`) ? [webIdLink] : [])].join(" "), inserts: defaultLinks(peach) });
+  }
+});
