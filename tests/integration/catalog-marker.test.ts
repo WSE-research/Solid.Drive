@@ -15,6 +15,7 @@ import { englishTranslate } from '@/features/file-explorer/services/catalogReadF
 import { catalogWriteRefusalMessage } from '@/features/file-explorer/services/catalogReadFailure';
 import { readWholeCatalog } from '@/infrastructure/solid/catalogSnapshot';
 import { readProfileFacts } from '@/infrastructure/solid/profileFacts';
+import { removeCatalogRow } from '@/infrastructure/solid/catalogRowTarget';
 import {
   appendFolderToCatalog,
   appendToCatalog,
@@ -145,7 +146,7 @@ const otherAppCatalogs: [string, string][] = [
 `,
   ],
   [
-    'under the document itself, with a title',
+    'under the document itself, with a title and a publisher',
     `@prefix dcat: <${DCAT}> .
 @prefix dcterms: <${DCTERMS}> .
 <> a dcat:Catalog ;
@@ -201,6 +202,16 @@ describe("Another app's catalog is left alone", () => {
     await expect(openMyFiles(pod)).rejects.toMatchObject({ name: 'CatalogReadError', failure: 'not-a-catalog' });
     await expect(upload(pod, 'new.png')).rejects.toMatchObject({ name: 'CatalogReadError', failure: 'not-a-catalog' });
     await expect(newFolder(pod, 'projects')).rejects.toMatchObject({ name: 'CatalogReadError', failure: 'not-a-catalog' });
+
+    expect(pod.body(catalogUri)).toBe(document);
+    expect(catalogWrites(pod)).toEqual([]);
+  });
+
+  it.each(otherAppCatalogs)('refuses to remove a row from a catalog %s, which the delete of a refused row would do', async (_label, document) => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, document, 'text/turtle');
+
+    await expect(removeCatalogRow(catalogUri, 'https://lab.example/data/survey', pod.fetch)).rejects.toMatchObject({ name: 'CatalogReadError', failure: 'not-a-catalog' });
 
     expect(pod.body(catalogUri)).toBe(document);
     expect(catalogWrites(pod)).toEqual([]);
@@ -367,6 +378,21 @@ describe('A catalog written by an earlier version gets the marker', () => {
 
     pod.write(catalogUri, JSON.stringify({ '@id': catalogUri, '@type': `${DCAT}Catalog` }), 'application/ld+json');
     expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ failure: null, marked: false, hasComments: false });
+  });
+
+  it('marks it when a refused row is removed from it, keeping every other statement', async () => {
+    const pod = new FakePod(root);
+    const [, document] = earlierCatalogs[1];
+    const foreignRow = `${root}private/diary.txt`;
+    pod.write(catalogUri, `${document}<${catalogUri}> <${DCAT}dataset> <${foreignRow}> .\n<${foreignRow}> a <${DCAT}Dataset> .\n`, 'text/turtle');
+
+    await removeCatalogRow(catalogUri, foreignRow, pod.fetch);
+
+    const after = pod.body(catalogUri)!;
+    expect(isMarked(after)).toBe(true);
+    expect(after).not.toContain(foreignRow);
+    const kept = new Set(quadsOf(after).map((statement) => `${statement.subject.value} ${statement.predicate.value} ${statement.object.value}`));
+    for (const statement of quadsOf(document)) expect(kept.has(`${statement.subject.value} ${statement.predicate.value} ${statement.object.value}`)).toBe(true);
   });
 
   it('marks it with the first upload, keeping every row', async () => {
