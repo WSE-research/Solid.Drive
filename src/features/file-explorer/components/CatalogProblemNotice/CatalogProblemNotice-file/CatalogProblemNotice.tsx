@@ -18,7 +18,7 @@ interface CatalogProblemNoticeProps {
 
 /**
  * Says that the catalog could not be loaded, is damaged, or that the
- * document at its address is not a catalog (`fileExplorer.catalogProblem.*`).
+ * document at its address is not a Solid.Drive catalog (`fileExplorer.catalogProblem.*`).
  * Renders nothing when there is no problem.
  *
  * @public

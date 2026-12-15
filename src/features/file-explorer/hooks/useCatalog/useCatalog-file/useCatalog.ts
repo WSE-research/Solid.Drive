@@ -32,6 +32,12 @@ interface UseCatalogReturn {
    * catalog. Null when it was read completely or does not exist yet.
    */
   problem: CatalogReadFailure | null;
+  /**
+   * Whether the catalog carries the Solid.Drive marker. False while it
+   * loads, when it does not exist yet, when an earlier version wrote it
+   * (the next write adds the marker), and when it cannot be used.
+   */
+  marked: boolean;
 }
 
 interface CatalogCacheEntry {
@@ -44,6 +50,7 @@ interface CatalogCacheEntry {
   // part or not at all. `entries` still holds whatever was recovered.
   parseError: Error | null;
   problem: CatalogReadFailure | null;
+  marked: boolean;
 }
 
 const EMPTY_RESULT: Omit<CatalogCacheEntry, "signal"> = {
@@ -53,6 +60,7 @@ const EMPTY_RESULT: Omit<CatalogCacheEntry, "signal"> = {
   folderIndex: new Map(),
   parseError: null,
   problem: null,
+  marked: false,
 };
 
 // Splits parsed entries into files and folders.
@@ -94,9 +102,11 @@ const catalogInflight = new Map<string, Promise<CatalogCacheEntry>>();
  * Runs again when `catalogUri` changes. Reads with `readCatalog`: Turtle
  * preferred, JSON-LD accepted. A missing catalog (404 or 410) is empty. A
  * catalog that could not be loaded is empty too, but with `problem`
- * `unreadable`; one that is damaged or not a catalog returns the entries
- * read before the damaged part, with `problem` saying which. `error`
- * carries the details in each of these cases.
+ * `unreadable`; one that is damaged returns the entries read before the
+ * damaged part, with `problem` `damaged`; a document that is not a
+ * Solid.Drive catalog is empty, with `problem` `not-a-catalog`. `error`
+ * carries the details in each of these cases. `marked` says whether the
+ * catalog carries the Solid.Drive marker.
  *
  * @param catalogUri - URI of the DCAT catalog Turtle document
  *
@@ -109,6 +119,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
   const [folderIndex, setFolderIndex] = useState<FolderIndex>(new Map());
   const [error, setError] = useState<Error | null>(null);
   const [problem, setProblem] = useState<CatalogReadFailure | null>(null);
+  const [marked, setMarked] = useState(false);
   const [settledAttemptKey, setSettledAttemptKey] = useState<string | undefined>(undefined);
   // Which catalogUri the current entries/folderIndex belong to, so a
   // same-catalog refetch can keep serving them instead of going empty.
@@ -148,6 +159,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
             folderIndex: buildFolderIndex(folderEntries),
             parseError: read.error,
             problem: read.failure,
+            marked: read.marked,
           };
           catalogCache.set(catalogUri, entry);
           return entry;
@@ -168,6 +180,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
         setEntriesCatalogUri(catalogUri);
         setError(result.parseError);
         setProblem(result.problem);
+        setMarked(result.marked);
       },
       (err: unknown) => {
         if (cancelled) return;
@@ -178,6 +191,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
         setEntriesCatalogUri(catalogUri);
         setError(err instanceof Error ? err : new Error(String(err)));
         setProblem("unreadable");
+        setMarked(false);
       },
     );
 
@@ -206,6 +220,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
       loading,
       error: cached.parseError,
       problem: cached.problem,
+      marked: cached.marked,
     };
   }
 
@@ -214,12 +229,12 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
   // serving its last-known entries instead of flashing empty.
   if (!isSettled) {
     if (entriesCatalogUri === catalogUri) {
-      return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem };
+      return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem, marked };
     }
     return { ...EMPTY_RESULT, folderTitles: new Map(), loading, error: null };
   }
 
-  return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem };
+  return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem, marked };
 }
 
 /**

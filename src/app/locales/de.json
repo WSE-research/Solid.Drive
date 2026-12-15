@@ -136,17 +136,17 @@
     "deleteCatalogNotRead": {
       "unreadable": "Der Katalog Ihrer Dateien konnte nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben. Versuchen Sie es später erneut.",
       "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben: Die Titel und Beschreibungen der enthaltenen Dateien gingen sonst verloren.",
-      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Katalog, deshalb wurde nichts in den Papierkorb verschoben."
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Solid.Drive-Katalog, deshalb wurde nichts in den Papierkorb verschoben."
     },
     "catalogProblem": {
       "unreadable": "Der Katalog Ihrer Dateien ({{catalog}}) konnte nicht geladen werden, deshalb können Titel, Beschreibungen, die Startseite und die Suche unvollständig sein. Versuchen Sie es später erneut.",
       "damaged": "Ein Teil des Katalogs Ihrer Dateien ({{catalog}}) kann nicht gelesen werden, deshalb fehlen manche Dateien eventuell auf der Startseite und in der Suche oder werden ohne Titel und Beschreibung angezeigt. Solid.Drive schreibt nicht in den Katalog, bis der beschädigte Teil repariert ist, damit kein Eintrag verloren geht.",
-      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ({{catalog}}) ist kein Katalog. Solid.Drive ändert es nicht und speichert keine Uploads und keine neuen Ordner, bis unter dieser Adresse ein Katalog liegt."
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ({{catalog}}) ist kein Solid.Drive-Katalog, zum Beispiel der Katalog einer anderen App oder ein Adressbuch. Solid.Drive ändert es nicht und speichert keine Uploads und keine neuen Ordner, bis unter dieser Adresse ein Solid.Drive-Katalog liegt."
     },
     "catalogWriteRefused": {
       "unreadable": "Der Katalog Ihrer Dateien konnte nicht geladen werden, deshalb wurde nichts gespeichert. Versuchen Sie es später erneut.",
       "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts gespeichert: Ein Schreiben in den Katalog könnte jetzt die Einträge nach dem beschädigten Teil löschen.",
-      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Katalog, deshalb wurde nichts gespeichert.",
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Solid.Drive-Katalog, deshalb wurde nichts gespeichert.",
       "unsafe-write": "Der Server Ihres Pods bietet keinen Weg, den Katalog zu ändern, ohne gleichzeitige Änderungen anderer Apps zu gefährden, deshalb wurde nichts gespeichert."
     },
     "newFolderErrorReason": "Ordner konnte nicht erstellt werden: {{reason}}",

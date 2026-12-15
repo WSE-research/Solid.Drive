@@ -27,6 +27,7 @@ const useCatalogDefaults = () => ({
   loading: false,
   error: null,
   problem: null as 'unreadable' | 'damaged' | 'not-a-catalog' | null,
+  marked: true,
 });
 const mockUseCatalog = vi.fn(useCatalogDefaults);
 vi.mock('@/features/file-explorer/hooks/useCatalog', () => ({
@@ -103,6 +104,18 @@ describe('useCatalogBreadcrumbs', () => {
     renderHook(() => useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }));
     expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(
       'https://pod.example/catalog.ttl', storageRootUri, true,
+    );
+  });
+
+  it('writes once more into a catalog an earlier version wrote, which lists the root but lacks the marker, so the write adds the marker', () => {
+    mockUseCatalog.mockImplementation(() => ({
+      ...useCatalogDefaults(),
+      marked: false,
+      folderIndex: new Map([[storageRootUri, { uri: storageRootUri, title: '', parentUri: '', conformsTo: '' }]]),
+    }));
+    renderHook(() => useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }));
+    expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(
+      'https://pod.example/catalog.ttl', storageRootUri, false,
     );
   });
 

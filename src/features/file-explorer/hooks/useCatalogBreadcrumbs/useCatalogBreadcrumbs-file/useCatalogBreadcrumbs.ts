@@ -58,7 +58,9 @@ interface UseCatalogBreadcrumbsReturn {
  * read and has no problem: a catalog that could not be loaded, that is
  * damaged, or that is not a catalog is not written to at startup. (The
  * write itself refuses such a document as well; waiting keeps it from
- * being attempted and reported as a failure.)
+ * being attempted and reported as a failure.) The startup write also runs
+ * when the catalog lists the root but lacks the Solid.Drive marker, which
+ * a catalog of an earlier version does: the write adds the marker.
  *
  * @public
  */
@@ -74,9 +76,11 @@ export function useCatalogBreadcrumbs({
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
   const profileHasCatalog = !!profile?.catalog;
 
-  const { entries, containerUris, folderTitles, folderIndex, loading, problem } = useCatalog(catalogUri);
+  const { entries, containerUris, folderTitles, folderIndex, loading, problem, marked } = useCatalog(catalogUri);
 
-  const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri);
+  // A catalog that an earlier version wrote lists the root but lacks the
+  // marker; the startup write then still runs, and adds the marker.
+  const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri) && marked;
   // The catalog whose first read has settled. A reload of the same catalog
   // after a write keeps it, so the root registration is neither attempted
   // again nor reported as pending on every reload.

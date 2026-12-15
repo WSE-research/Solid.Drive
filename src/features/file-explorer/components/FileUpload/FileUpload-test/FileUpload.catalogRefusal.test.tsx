@@ -47,13 +47,13 @@ async function submit() {
 describe('FileUpload: an upload into an unusable catalog says what is wrong', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('says that the document at the catalog address is not a catalog', async () => {
+  it('says that the document at the catalog address is not a Solid.Drive catalog', async () => {
     const refusal = new CatalogReadError('not-a-catalog', catalogUri, `${catalogUri} is not a catalog: it holds text but no RDF statement.`);
     mockUpload.mockRejectedValue(new Error(`Catalog could not be updated. ${refusal.message}`, { cause: refusal }));
 
     await submit();
 
-    expect(mockShowError).toHaveBeenCalledWith('Upload failed: The document at the address of your catalog is not a catalog, so nothing was saved.');
+    expect(mockShowError).toHaveBeenCalledWith('Upload failed: The document at the address of your catalog is not a Solid.Drive catalog, so nothing was saved.');
   });
 
   it('says that the catalog is damaged', async () => {

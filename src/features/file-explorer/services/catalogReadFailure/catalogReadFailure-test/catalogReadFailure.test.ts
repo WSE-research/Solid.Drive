@@ -63,9 +63,9 @@ describe('catalogWriteRefusal', () => {
     expect(catalogWriteRefusal(loop)).toBeNull();
   });
 
-  it('says that the document at the catalog address is not a catalog', () => {
+  it('says that the document at the catalog address is not a Solid.Drive catalog', () => {
     expect(catalogWriteRefusalMessage(wrapped(new CatalogReadError('not-a-catalog', catalogUri, 'detail')), translate)).toBe(
-      'The document at the address of your catalog is not a catalog, so nothing was saved.',
+      'The document at the address of your catalog is not a Solid.Drive catalog, so nothing was saved.',
     );
   });
 
