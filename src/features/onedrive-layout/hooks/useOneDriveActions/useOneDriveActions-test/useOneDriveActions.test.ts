@@ -608,6 +608,16 @@ describe('useOneDriveActions', () => {
       expect(onAfterDelete).not.toHaveBeenCalled();
     });
 
+    it('reports any other failure of the removal with its message', async () => {
+      mockRemoveCatalogRow.mockRejectedValueOnce(new Error('Network down'));
+      const { result } = renderHook(() => useOneDriveActions(foreignArgs()));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('Delete failed: Network down');
+      expect(mockShowSuccess).not.toHaveBeenCalled();
+    });
+
     it('keeps the row when the owner cancels', async () => {
       mockConfirm.mockResolvedValueOnce(false);
       const { result } = renderHook(() => useOneDriveActions(foreignArgs()));
