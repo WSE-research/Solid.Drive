@@ -3,7 +3,9 @@
 Manages WAC/ACL permissions for a specific file container.
 Handles granting and revoking access, syncing shared catalogs, and cleaning up legacy broader discovery access.
 
-Only an item whose catalog row (`sharedEntry.metadataUri`) stands for exactly the container, as a file or folder of the owner's storage in the app's layout, is shared (see link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]); the storage root is the hook's sixth argument. For any other item, such as a row of another app that points at the profile, `refusal` says why, and no access rule and no shared catalog is read or written. A grant or revoke changes only the read grants of the access rule and keeps every other rule in it, such as public read or a co-editor's write access (`writeReadGrants`).
+Only an item whose catalog row (`sharedEntry.metadataUri`) stands for exactly the container, as a file or folder of the owner's storage in the app's layout, is shared (see link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]); the storage root is the hook's sixth argument. For any other item, such as a row of another app that points at the profile, `refusal` says why, and no access rule and no shared catalog is read or written.
+
+A grant or revoke changes only the read grants that Solid.drive writes (see link:../../../../infrastructure/wac/aclManager/[aclManager]) and keeps every other rule of the access rule, such as public read, a co-editor's write access, or another app's Read and Append. `grantees` lists only the agents of those read grants (`readReadGrantAgents`).
 
 == Actions
 

@@ -390,22 +390,110 @@ export const CONTAINER_READ: ReadGrantScope = { readersInherit: true, ownerInher
  */
 const termKey = (term: Quad["subject"]): string => `${term.termType}:${term.value}`;
 
+/** The predicates a read grant of this module has, and no other. @internal */
+const READ_GRANT_PREDICATES = [RDF_TYPE, ACL.agent, ACL.accessTo, ACL.default, ACL.mode];
+
+/**
+ * The authorizations of a parsed ACL document that are read grants as this
+ * module writes them for `resourceUri` in `scope`, keyed by subject.
+ *
+ * @remarks
+ * A read grant has the modes exactly `{Read}`, names agents and nothing
+ * else (no `acl:agentClass`, `acl:agentGroup`, or `acl:origin`), and
+ * applies to exactly the resource: `acl:accessTo` the resource, and
+ * `acl:default` the resource when the scope's readers inherit, otherwise
+ * none. Every other authorization is someone else's rule: a public or
+ * group rule, an app's rule limited to an origin, a poster's Read and
+ * Append, a list-only rule on a container, a co-editor's write access, the
+ * owner's own rule.
+ *
+ * @internal
+ */
+function readGrantSubjects(quads: readonly Quad[], resourceUri: string, scope: ReadGrantScope): Set<string> {
+  const bySubject = new Map<string, Quad[]>();
+  for (const parsed of quads) {
+    const key = termKey(parsed.subject);
+    bySubject.set(key, [...(bySubject.get(key) ?? []), parsed]);
+  }
+  const grants = new Set<string>();
+  for (const [subject, statements] of bySubject) {
+    const objectsOf = (predicate: Quad["predicate"]) =>
+      [...new Set(statements.filter((parsed) => parsed.predicate.equals(predicate)).map((parsed) => parsed.object.value))];
+    const isAuthorization = statements.some((parsed) => parsed.predicate.equals(RDF_TYPE) && parsed.object.equals(ACL.Authorization));
+    const onlyKnownPredicates = statements.every((parsed) => READ_GRANT_PREDICATES.some((predicate) => parsed.predicate.equals(predicate)));
+    const types = objectsOf(RDF_TYPE);
+    const modes = objectsOf(ACL.mode);
+    const accessTo = objectsOf(ACL.accessTo);
+    const defaults = objectsOf(ACL.default);
+    const agents = statements.filter((parsed) => parsed.predicate.equals(ACL.agent));
+    const isReadGrant =
+      isAuthorization && onlyKnownPredicates
+      && types.length === 1
+      && modes.length === 1 && modes[0] === ACL.Read.value
+      && agents.length > 0 && agents.every((parsed) => parsed.object.termType === "NamedNode")
+      && accessTo.length === 1 && accessTo[0] === resourceUri
+      && (scope.readersInherit ? defaults.length === 1 && defaults[0] === resourceUri : defaults.length === 0);
+    if (isReadGrant) grants.add(subject);
+  }
+  return grants;
+}
+
+/**
+ * The WebIDs that the read grants of a parsed ACL document name (see
+ * {@link readGrantSubjects}), in document order, without duplicates.
+ *
+ * @internal
+ */
+function readGrantAgentsOf(quads: readonly Quad[], resourceUri: string, scope: ReadGrantScope): string[] {
+  const grants = readGrantSubjects(quads, resourceUri, scope);
+  const agents = quads
+    .filter((parsed) => grants.has(termKey(parsed.subject)) && parsed.predicate.equals(ACL.agent))
+    .map((parsed) => parsed.object.value);
+  return [...new Set(agents)];
+}
+
+/**
+ * Reads whom the read grants of this module give access to a resource:
+ * the agents of the authorizations that {@link mergeReadGrantsTurtle}
+ * rewrites. Agents that only another app's rule names (a poster's Read
+ * and Append, an origin-limited rule, a list-only rule) are not listed:
+ * Solid.drive did not grant that access and does not take it back.
+ *
+ * @param aclUri - URI of the ACL document
+ * @param resourceUri - URI of the resource the document controls
+ * @param scope - Whether the grants cover the container's content
+ * @param fetch - Authenticated fetch function
+ * @returns The WebIDs, or an empty list when there is no document
+ *
+ * @public
+ */
+export async function readReadGrantAgents(
+  aclUri: string,
+  resourceUri: string,
+  scope: ReadGrantScope,
+  fetch: FetchFn,
+): Promise<string[]> {
+  const turtle = await readAclDocument(aclUri, fetch);
+  if (turtle === null) return [];
+  return readGrantAgentsOf(new Parser({ baseIRI: aclUri }).parse(turtle), resourceUri, scope);
+}
+
 /**
  * Builds an ACL document that sets who may read a resource, and keeps every
  * other rule of the document as it is.
  *
  * @remarks
- * The read grants this module writes are the authorizations that give
- * `acl:Read` without `acl:Write` (the set {@link readAclAgents} lists).
- * Their `acl:agent` statements are replaced by `readers`; an authorization
- * left without anyone it applies to (no `acl:agentClass` or
- * `acl:agentGroup`) is dropped. Every other
- * authorization stays: public or group access, an origin rule, a
- * co-editor's write access, and the owner's own rule. The owner's
- * Read, Write, and Control rule is added only when no rule of the
- * document gives the owner `acl:Control` over the resource. Without an
- * existing document, the result holds the owner's rule and the read
- * grants alone, as {@link buildAclTurtle} builds them.
+ * Only the read grants this module writes are rewritten (see
+ * {@link readGrantSubjects}: modes exactly `{Read}`, agents only, no
+ * origin, and the resource with `acl:default` exactly as the scope has
+ * it). They are replaced by one grant per reader. Every other
+ * authorization keeps all of its statements: public or group access, an
+ * origin rule, Read and Append, a list-only rule, a co-editor's write
+ * access, and the owner's own rule. The owner's Read, Write, and Control
+ * rule is added only when no rule that is kept gives the owner
+ * `acl:Control` over the resource. Without an existing document, the
+ * result holds the owner's rule and the read grants alone, as
+ * {@link buildAclTurtle} builds them.
  *
  * @param existing - The current ACL document, or null when there is none
  * @param aclUri - URI of the ACL document, the base of its relative IRIs
@@ -434,29 +522,16 @@ export function mergeReadGrantsTurtle(
   }
 
   const quads = new Parser({ baseIRI: aclUri }).parse(existing);
-  const statementsOf = (subject: string) => quads.filter((parsed) => termKey(parsed.subject) === subject);
-  const authorizations = new Set(
-    quads.filter((parsed) => parsed.predicate.equals(RDF_TYPE) && parsed.object.equals(ACL.Authorization)).map((parsed) => termKey(parsed.subject)),
-  );
-  const modesOf = (subject: string) => statementsOf(subject).filter((parsed) => parsed.predicate.equals(ACL.mode)).map((parsed) => parsed.object.value);
-  const readGrants = new Set(
-    [...authorizations].filter((subject) => modesOf(subject).includes(ACL.Read.value) && !modesOf(subject).includes(ACL.Write.value)),
-  );
+  const readGrants = readGrantSubjects(quads, resourceUri, scope);
+  const kept = quads.filter((parsed) => !readGrants.has(termKey(parsed.subject)));
 
-  // Without its agents, a read grant still applies to a class or a group of agents, or to nobody.
-  const emptied = new Set(
-    [...readGrants].filter(
-      (subject) => !statementsOf(subject).some((parsed) => parsed.predicate.equals(ACL.agentClass) || parsed.predicate.equals(ACL.agentGroup)),
-    ),
+  // Whether the owner keeps control is decided on the rules that stay.
+  const keptStatementsOf = (subject: string) => kept.filter((parsed) => termKey(parsed.subject) === subject);
+  const keptAuthorizations = new Set(
+    kept.filter((parsed) => parsed.predicate.equals(RDF_TYPE) && parsed.object.equals(ACL.Authorization)).map((parsed) => termKey(parsed.subject)),
   );
-  const kept = quads.filter((parsed) => {
-    const subject = termKey(parsed.subject);
-    if (emptied.has(subject)) return false;
-    return !(readGrants.has(subject) && parsed.predicate.equals(ACL.agent));
-  });
-
-  const ownerControls = [...authorizations].some((subject) => {
-    const statements = statementsOf(subject);
+  const ownerControls = [...keptAuthorizations].some((subject) => {
+    const statements = keptStatementsOf(subject);
     const has = (predicate: Quad["predicate"], object: string) =>
       statements.some((parsed) => parsed.predicate.equals(predicate) && parsed.object.value === object);
     return has(ACL.agent, ownerWebId) && has(ACL.mode, ACL.Control.value) && has(ACL.accessTo, resourceUri)
@@ -464,7 +539,7 @@ export function mergeReadGrantsTurtle(
   });
 
   const documentUri = aclUri.split("#")[0];
-  const taken = new Set(quads.map((parsed) => parsed.subject.value));
+  const taken = new Set(kept.map((parsed) => parsed.subject.value));
   const freshIds = (prefix: string): (() => string) => {
     let next = 0;
     return () => {
@@ -477,7 +552,7 @@ export function mergeReadGrantsTurtle(
   const nextReadId = freshIds("read");
   const added = [
     ...(ownerControls ? [] : ownerQuads(freshIds("owner")(), resourceUri, ownerWebId, scope.ownerInherits)),
-    ...readers.flatMap((webId) => agentReadQuads(nextReadId(), resourceUri, webId, scope.readersInherit)),
+    ...[...new Set(readers)].flatMap((webId) => agentReadQuads(nextReadId(), resourceUri, webId, scope.readersInherit)),
   ];
   return serializeTurtle([...kept, ...added], ACL_PREFIXES);
 }
@@ -521,7 +596,7 @@ export async function grantContainerReadAccess(
   fetch: FetchFn
 ): Promise<void> {
   const aclUri = await discoverAclUri(containerUri, fetch);
-  const existingAgents = await readAclAgents(aclUri, fetch);
+  const existingAgents = await readReadGrantAgents(aclUri, containerUri, CONTAINER_READ, fetch);
   if (existingAgents.includes(contactWebId)) return;
   await writeReadGrants(aclUri, containerUri, ownerWebId, [...existingAgents, contactWebId], CONTAINER_READ, fetch);
 }
@@ -542,9 +617,9 @@ export async function ensureDiscoveryAccess(
 ): Promise<void> {
   try {
     const catalogAclUri = await discoverAclUri(catalogUri, fetch);
-    const existingCatalogAgents = await readAclAgents(catalogAclUri, fetch);
+    const scope = { readersInherit: false, ownerInherits: false };
+    const existingCatalogAgents = await readReadGrantAgents(catalogAclUri, catalogUri, scope, fetch);
     if (!existingCatalogAgents.includes(contactWebId)) {
-      const scope = { readersInherit: false, ownerInherits: false };
       await writeReadGrants(catalogAclUri, catalogUri, ownerWebId, [...existingCatalogAgents, contactWebId], scope, fetch);
     }
   } catch {
@@ -552,9 +627,9 @@ export async function ensureDiscoveryAccess(
   }
   try {
     const appAclUri = await discoverAclUri(appContainerUri, fetch);
-    const existingAppAgents = await readAclAgents(appAclUri, fetch);
+    const scope = { readersInherit: false, ownerInherits: true };
+    const existingAppAgents = await readReadGrantAgents(appAclUri, appContainerUri, scope, fetch);
     if (!existingAppAgents.includes(contactWebId)) {
-      const scope = { readersInherit: false, ownerInherits: true };
       await writeReadGrants(appAclUri, appContainerUri, ownerWebId, [...existingAppAgents, contactWebId], scope, fetch);
     }
   } catch {

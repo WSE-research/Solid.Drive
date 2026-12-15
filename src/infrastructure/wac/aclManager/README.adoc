@@ -13,6 +13,7 @@ All ACL documents are serialized using N3 via `rdfUtils.serializeTurtle`.
 | `readAclDocument(aclUri, fetch)` | Returns an ACL document's raw Turtle text, or `null` on 404
 | `writeAclDocument(aclUri, turtle, fetch)` | PUTs raw Turtle to an ACL document
 | `readAclAgents(aclUri, fetch)` | Parses an ACL Turtle document and returns agent WebIDs with read (but not write) access
+| `readReadGrantAgents(aclUri, resourceUri, scope, fetch)` | Returns the agents of the read grants this module writes for the resource in that scope (see below), the ones `mergeReadGrantsTurtle` rewrites
 | `writeAcl(aclUri, containerUri, ownerWebId, agentWebIds, fetch)` | Writes a full ACL: owner with Read/Write/Control + `acl:default`; grantees with Read + `acl:default`
 | `writeListOnlyAcl(...)` | Writes an ACL where grantees can list the container but do not inherit access to child resources
 | `writeResourceAcl(...)` | Writes an ACL for a single resource (no `acl:default` propagation)
@@ -24,7 +25,7 @@ All ACL documents are serialized using N3 via `rdfUtils.serializeTurtle`.
 
 == Read grants keep the other rules
 
-Sharing, approving a request, and revoking change who may read a resource, and nothing else. The read grants this module manages are the authorizations that give `acl:Read` without `acl:Write`, the same set `readAclAgents` lists. `mergeReadGrantsTurtle` replaces their `acl:agent` statements with the new readers, drops a read grant that is then left without anyone it applies to (no `acl:agentClass` or `acl:agentGroup`), and keeps every other authorization as it was: public or group read, a co-editor's write access, an origin rule, and the owner's own rule. The owner's Read, Write, and Control rule is added only when no rule gives the owner `acl:Control` over the resource. Without an existing document, the result is what `buildAclTurtle` (or, with `scope` without inheritance, `buildResourceAclTurtle`) builds. `ReadGrantScope` says whether the readers' grants and an added owner rule cover the container's content (`acl:default`); `CONTAINER_READ` covers it for both.
+Sharing, approving a request, and revoking change who may read a resource, and nothing else. The read grants this module manages are exactly the authorizations it writes itself: modes exactly `{Read}`, agents named with `acl:agent` and nothing else (no `acl:agentClass`, `acl:agentGroup`, or `acl:origin`, and no other predicate), `acl:accessTo` the resource, and `acl:default` the resource when the scope's readers inherit, otherwise none. `mergeReadGrantsTurtle` replaces those with one grant per new reader and keeps every other authorization with all of its statements: public or group read, a co-editor's write access, another app's Read and Append, an origin rule, a list-only rule without `acl:default`, a read rule for another resource, and the owner's own rules. An agent that only such a rule names is not listed as a reader (`readReadGrantAgents`), so a grant to someone else neither widens nor drops its access. The owner's Read, Write, and Control rule is added only when no rule that is kept gives the owner `acl:Control` over the resource; a rule of the owner with Read and Control but without Write is kept, so the owner keeps control. Without an existing document, the result is what `buildAclTurtle` (or, with `scope` without inheritance, `buildResourceAclTurtle`) builds. `ReadGrantScope` says whether the readers' grants and an added owner rule cover the container's content (`acl:default`); `CONTAINER_READ` covers it for both.
 
 Two risks remain. A resource without an ACL document of its own inherits the `acl:default` rules of the nearest container above it; the first grant creates its own document, which holds only the owner and the readers, so the inherited rules (for example public read of a public folder) no longer apply to it. And the document is read and written back without a precondition, so a change another client makes in between is lost.
 
@@ -37,7 +38,7 @@ Every ACL document of this module is built from three kinds of values: the resou
 * link:../solid/rdfUtils/[rdfUtils] provides `serializeTurtle`, which this module uses to build every ACL document body.
 * link:../../features/sharing/hooks/useAclManager/[useAclManager] is the React hook that orchestrates these low-level ACL operations for a specific file container.
 * link:../../features/file-explorer/hooks/useFileSharing/[useFileSharing] calls `discoverAclUri` and `readAclAgents` from here to detect whether a container has been shared.
-* link:../../features/profile/hooks/useAccessRequests/[useAccessRequests] calls `grantContainerReadAccess` and `ensureDiscoveryAccess` from here when approving file, type, and catalog access requests.
+* link:../../features/profile/hooks/useAccessRequests/[useAccessRequests] calls `grantContainerReadAccess` and `ensureDiscoveryAccess` from here when approving file, type, and catalog access requests. Both add the contact to the read grants of `readReadGrantAgents`.
 
 == Navigation
 

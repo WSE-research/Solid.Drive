@@ -5,7 +5,7 @@
 
 import { useState, useCallback, useMemo } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
-import { CONTAINER_READ, discoverAclUri, ensureDiscoveryAccess, readAclAgents, writeReadGrants } from "@/infrastructure/wac/aclManager";
+import { CONTAINER_READ, discoverAclUri, ensureDiscoveryAccess, readReadGrantAgents, writeReadGrants } from "@/infrastructure/wac/aclManager";
 import { removeFromCatalog } from "@/infrastructure/solid/catalog";
 import { isTargetContainer, resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import type { RowTargetProblem } from "@/infrastructure/solid/catalogRowTarget";
@@ -37,8 +37,9 @@ const wait = (ms: number): Promise<void> =>
 const isTransientFetchError = (err: unknown): boolean => err instanceof TypeError;
 
 /**
- * Discovers the container's ACL and reads its read-only grantees,
- * retrying only on transient network rejections.
+ * Discovers the container's ACL and reads whom Solid.drive's read grants
+ * name (see `readReadGrantAgents`), retrying only on transient network
+ * rejections.
  */
 async function readGranteesWithRetry(
   containerUri: string,
@@ -48,7 +49,7 @@ async function readGranteesWithRetry(
   for (let attempt = 1; attempt <= ACL_READ_ATTEMPTS; attempt += 1) {
     try {
       const aclUri = await discoverAclUri(containerUri, fetch);
-      const grantees = await readAclAgents(aclUri, fetch);
+      const grantees = await readReadGrantAgents(aclUri, containerUri, CONTAINER_READ, fetch);
       return { aclUri, grantees };
     } catch (err) {
       lastError = err;

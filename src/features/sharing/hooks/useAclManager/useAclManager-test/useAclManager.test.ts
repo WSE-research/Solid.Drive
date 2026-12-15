@@ -3,7 +3,7 @@ import { renderHook, act } from '@testing-library/react';
 
 const mockFetch = vi.fn();
 const mockDiscoverAclUri = vi.fn();
-const mockReadAclAgents = vi.fn();
+const mockReadReadGrantAgents = vi.fn();
 const mockWriteReadGrants = vi.fn();
 const mockWriteResourceAcl = vi.fn();
 const mockEnsureDiscoveryAccess = vi.fn();
@@ -16,7 +16,7 @@ vi.mock('@ldo/solid-react', () => ({
 
 vi.mock('@/infrastructure/wac/aclManager', () => ({
   discoverAclUri: (...args: unknown[]) => mockDiscoverAclUri(...args),
-  readAclAgents: (...args: unknown[]) => mockReadAclAgents(...args),
+  readReadGrantAgents: (...args: unknown[]) => mockReadReadGrantAgents(...args),
   CONTAINER_READ: { readersInherit: true, ownerInherits: true },
   writeReadGrants: (...args: unknown[]) => mockWriteReadGrants(...args),
   writeResourceAcl: (...args: unknown[]) => mockWriteResourceAcl(...args),
@@ -63,7 +63,7 @@ describe('useAclManager', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDiscoverAclUri.mockResolvedValue('https://pod.example/my-solid-app/files/doc/.acl');
-    mockReadAclAgents.mockResolvedValue([]);
+    mockReadReadGrantAgents.mockResolvedValue([]);
     mockWriteReadGrants.mockResolvedValue(undefined);
     mockWriteResourceAcl.mockResolvedValue(undefined);
     mockEnsureDiscoveryAccess.mockResolvedValue(undefined);
@@ -89,7 +89,7 @@ describe('useAclManager', () => {
   });
 
   it('loadAcl discovers ACL URI and reads grantees', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     expect(result.current.aclUri).toBe('https://pod.example/my-solid-app/files/doc/.acl');
@@ -99,14 +99,14 @@ describe('useAclManager', () => {
   });
 
   it('loadAcl calls appendToCatalog for each grantee to sync the shared catalog', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     expect(mockAppendToCatalog).toHaveBeenCalled();
   });
   
   it('loadAcl keeps the grantee list when one grantee\'s catalog resync fails', async () => {
-    mockReadAclAgents.mockResolvedValue([
+    mockReadReadGrantAgents.mockResolvedValue([
       'https://alice.example/profile/card#me',
       'https://bob.example/profile/card#me',
     ]);
@@ -142,7 +142,7 @@ describe('useAclManager', () => {
     mockDiscoverAclUri
       .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'))
       .mockResolvedValue('https://pod.example/my-solid-app/files/doc/.acl');
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     expect(mockDiscoverAclUri.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -189,7 +189,7 @@ describe('useAclManager', () => {
   });
 
   it('revoke removes a grantee and writes ACL', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
@@ -198,7 +198,7 @@ describe('useAclManager', () => {
   });
 
   it('revoke removes the per-contact catalog entry so the By-you tab drops the file', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     mockRemoveFromCatalog.mockClear();
@@ -218,7 +218,7 @@ describe('useAclManager', () => {
   });
 
   it('revoke sets error message when writeAcl throws', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     mockWriteReadGrants.mockRejectedValue(new Error('Revoke failed'));
@@ -243,7 +243,7 @@ describe('useAclManager', () => {
   });
 
   it('revoke sets error as String for non-Error thrown', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     mockWriteReadGrants.mockRejectedValue({ code: 403 });
@@ -269,7 +269,7 @@ describe('useAclManager', () => {
       expect(result.current.refusal).toBe(problem);
       expect(result.current.loading).toBe(false);
       expect(mockDiscoverAclUri).not.toHaveBeenCalled();
-      expect(mockReadAclAgents).not.toHaveBeenCalled();
+      expect(mockReadReadGrantAgents).not.toHaveBeenCalled();
       expect(mockWriteReadGrants).not.toHaveBeenCalled();
       expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
       expect(mockAppendToCatalog).not.toHaveBeenCalled();

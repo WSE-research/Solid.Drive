@@ -12,6 +12,7 @@ import {
   mergeReadGrantsTurtle,
   readAclAgents,
   readAclDocument,
+  readReadGrantAgents,
   writeAcl,
   writeAclDocument,
   writeListOnlyAcl,
@@ -584,16 +585,94 @@ describe("read grants that keep the other rules of an ACL document", () => {
     expect(getModesForAgent(merged, EDITOR, ACL_URI)).toEqual([`${ACL_NS}Read`, `${ACL_NS}Write`]);
   });
 
-  it("keeps a class rule that also named a reader, without the reader", () => {
+  it("keeps a class rule that also names an agent as it is, agent included, since Solid.drive writes no such rule", () => {
     const shared = `${PREFIXES}
-<#signed-in> a acl:Authorization; acl:agent <${ALICE}>; acl:agentClass acl:AuthenticatedAgent; acl:accessTo <./>; acl:mode acl:Read.
+<#signed-in> a acl:Authorization; acl:agent <${ALICE}>; acl:agentClass acl:AuthenticatedAgent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.
 <#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.
 `;
 
     const merged = mergeReadGrantsTurtle(shared, ACL_URI, CONTAINER, OWNER, [], CONTAINER_SCOPE);
 
-    expect(statementsOf(merged, `${ACL_URI}#signed-in`)).toContain(`${ACL_NS}agentClass ${ACL_NS}AuthenticatedAgent`);
-    expect(merged).not.toContain(ALICE);
+    expect(statementsOf(merged, `${ACL_URI}#signed-in`)).toEqual(statementsOf(shared, `${ACL_URI}#signed-in`));
+  });
+
+  describe("rules Solid.drive did not write", () => {
+    const OWNER_RULE = `<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.`;
+
+    it.each([
+      ["a poster's Read and Append", `<#poster> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Append.`, "#poster"],
+      ["an app's rule limited to an origin", `<#app> a acl:Authorization; acl:agent <${BOB}>; acl:origin <https://app.example>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`, "#app"],
+      ["a list-only rule without acl:default", `<#list-0> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.`, "#list-0"],
+      ["a public rule", `<#public> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`, "#public"],
+      ["a group rule", `<#team> a acl:Authorization; acl:agentGroup <https://pod.example/groups#team>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`, "#team"],
+      ["a read rule for another resource", `<#other> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <../other/>; acl:default <../other/>; acl:mode acl:Read.`, "#other"],
+    ])("keeps %s as it is, and does not list its agent as a reader", async (_label, rule, id) => {
+      const document = `${PREFIXES}\n${rule}\n${OWNER_RULE}\n`;
+
+      const merged = mergeReadGrantsTurtle(document, ACL_URI, CONTAINER, OWNER, [ALICE], CONTAINER_SCOPE);
+
+      expect(statementsOf(merged, `${ACL_URI}${id}`)).toEqual(statementsOf(document, `${ACL_URI}${id}`));
+      const agents = await readReadGrantAgents(ACL_URI, CONTAINER, CONTAINER_SCOPE, makeFetch({ [ACL_URI]: { status: 200, body: document } }));
+      expect(agents).toEqual([]);
+    });
+
+    it("gives the agent of a list-only rule no read access to the container's content when someone else is granted access", async () => {
+      const listOnly = `${PREFIXES}
+<#list-0> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.
+${OWNER_RULE}
+`;
+      const fetch = makeFetch({
+        [`HEAD ${CONTAINER}`]: { status: 200, headers: { Link: `<${ACL_URI}>; rel="acl"` } },
+        [ACL_URI]: { status: 200, body: listOnly },
+        [`PUT ${ACL_URI}`]: { status: 205 },
+      });
+
+      await grantContainerReadAccess(CONTAINER, OWNER, ALICE, fetch);
+
+      const put = fetch.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === "PUT")?.[1] as RequestInit;
+      const quads = parseAclTurtle(String(put.body), ACL_URI);
+      const bobsRules = new Set(quads.filter((quad) => quad.object.value === BOB).map((quad) => quad.subject.value));
+      expect([...bobsRules]).toEqual([`${ACL_URI}#list-0`]);
+      expect(quads.some((quad) => bobsRules.has(quad.subject.value) && quad.predicate.value === `${ACL_NS}default`)).toBe(false);
+      expect(getModesForAgent(String(put.body), ALICE, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    });
+
+    it("keeps the owner's control when it lies in a rule of Read and Control only, with Write in another rule", () => {
+      const split = `${PREFIXES}
+<#owner-control> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Control.
+<#owner-write> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Write.
+`;
+
+      const merged = mergeReadGrantsTurtle(split, ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE);
+
+      expect(statementsOf(merged, `${ACL_URI}#owner-control`)).toEqual(statementsOf(split, `${ACL_URI}#owner-control`));
+      expect(new Set(getModesForAgent(merged, OWNER, ACL_URI))).toEqual(new Set([`${ACL_NS}Read`, `${ACL_NS}Write`, `${ACL_NS}Control`]));
+      expect(getModesForAgent(merged, BOB, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    });
+
+    it("adds the owner's rule when no rule that stays gives the owner control", () => {
+      // Shaped like the app's read grant, so it is rewritten; it gave the owner no control.
+      const ownerReadsOnly = `${PREFIXES}
+<#read-0> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.
+`;
+
+      const merged = mergeReadGrantsTurtle(ownerReadsOnly, ACL_URI, CONTAINER, OWNER, [], CONTAINER_SCOPE);
+
+      expect(new Set(getModesForAgent(merged, OWNER, ACL_URI))).toEqual(new Set([`${ACL_NS}Read`, `${ACL_NS}Write`, `${ACL_NS}Control`]));
+    });
+  });
+
+  it("lists the agents of the read grants the app writes, for the scope they were written with", async () => {
+    const catalogAcl = `${PREFIXES}
+<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:mode acl:Read, acl:Write, acl:Control.
+<#read-0> a acl:Authorization; acl:agent <${ALICE}>, <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.
+<#read-1> a acl:Authorization; acl:agent <${ALICE}>; acl:accessTo <./>; acl:mode acl:Read.
+`;
+    const fetch = makeFetch({ [ACL_URI]: { status: 200, body: catalogAcl } });
+
+    expect(await readReadGrantAgents(ACL_URI, CONTAINER, { readersInherit: false, ownerInherits: false }, fetch)).toEqual([ALICE, BOB]);
+    expect(await readReadGrantAgents(ACL_URI, CONTAINER, CONTAINER_SCOPE, fetch)).toEqual([]);
+    expect(await readReadGrantAgents(ACL_URI, CONTAINER, CONTAINER_SCOPE, makeFetch({}))).toEqual([]);
   });
 
   it("adds the owner's rule when no rule of the document gives the owner control", () => {
