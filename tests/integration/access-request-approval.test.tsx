@@ -227,6 +227,21 @@ describe("approving an access request from the inbox", () => {
     });
   });
 
+  it("creates the requester's list of shared files as a Solid.Drive catalog when a catalog request is approved", async () => {
+    const { result } = await loadRequests(`${MESSAGE_PREFIXES} <> a sa:CatalogAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${OWNER}> .`);
+    expect(result.current.requests).toHaveLength(1);
+
+    await act(async () => { await result.current.approve(result.current.requests[0]); });
+
+    expect(result.current.error).toBeNull();
+    const sharedCatalog = `${APP}.shared-${encodeURIComponent(REQUESTER.split("#")[0])}.ttl`;
+    const statements = new Parser({ baseIRI: sharedCatalog }).parse(pod.documents.get(sharedCatalog) ?? "");
+    expect(statements.some((statement) =>
+      statement.subject.value === sharedCatalog &&
+      statement.predicate.value === "http://purl.org/dc/terms/conformsTo" &&
+      statement.object.value === "https://purl.org/solid-drive/spec")).toBe(true);
+  });
+
   it("opens every file of the requested type, and only files", async () => {
     const { result } = await loadRequests(
       `${MESSAGE_PREFIXES} <> a sa:TypeAccessRequest ; acl:agent <${REQUESTER}> ; sa:forClass <http://schema.org/ImageObject> .`,

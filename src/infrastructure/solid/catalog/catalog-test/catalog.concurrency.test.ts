@@ -534,6 +534,27 @@ describe('a removal that the server refuses', () => {
   });
 });
 
+describe('a catalog whose rows another writer put under its address in another host case', () => {
+  it('removes a row listed under that spelling with an N3 Patch that names the statements as they are', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const url = new URL(catalogUri);
+    const variant = `${url.protocol}//${url.host.toUpperCase()}${url.pathname}`;
+    const pod = new FakePod('n3-patch');
+    pod.seed(
+      catalogUri,
+      `<${variant}> <http://www.w3.org/ns/dcat#dataset> <${instance('kept')}>, <${instance('photo')}> .\n` +
+        `<${instance('photo')}> <http://purl.org/dc/terms/title> "photo" .\n<${instance('kept')}> <http://purl.org/dc/terms/title> "kept" .\n`,
+    );
+    const [client] = [await loadClient()];
+
+    await client.removeFromCatalog(catalogUri, instance('photo'), pod.fetch);
+
+    expect(rows(pod, catalogUri)).toEqual([instance('kept')]);
+    expect(pod.text(catalogUri)).not.toContain(variant);
+    expect(pod.requests.filter((request) => request.method === 'PUT')).toEqual([]);
+  });
+});
+
 describe('a catalog that another writer changes before every write', () => {
   it('reports a catalog that kept changing with its own error', async () => {
     vi.spyOn(Math, 'random').mockReturnValue(0);

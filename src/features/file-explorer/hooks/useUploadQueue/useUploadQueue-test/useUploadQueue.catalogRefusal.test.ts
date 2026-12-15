@@ -28,7 +28,7 @@ const catalogUri = 'https://pod.example/catalog.ttl';
 describe('useUploadQueue: an upload into an unusable catalog says what is wrong', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('shows on the row that the document at the catalog address is not a catalog', async () => {
+  it('shows on the row that the document at the catalog address is not a Solid.Drive catalog', async () => {
     mockUpload.mockRejectedValueOnce(new Error('Catalog could not be updated.', { cause: new CatalogReadError('not-a-catalog', catalogUri, 'detail') }));
     const { result } = renderHook(() => useUploadQueue(catalogUri, true, []));
 
@@ -37,6 +37,6 @@ describe('useUploadQueue: an upload into an unusable catalog says what is wrong'
     });
 
     await waitFor(() => expect(result.current.items[0].status).toBe('error'));
-    expect(result.current.items[0].error).toBe('The document at the address of your catalog is not a catalog, so nothing was saved.');
+    expect(result.current.items[0].error).toBe('The document at the address of your catalog is not a Solid.Drive catalog, so nothing was saved.');
   });
 });

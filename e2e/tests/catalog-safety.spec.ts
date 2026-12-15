@@ -128,7 +128,7 @@ test("text in the catalog document is not overwritten when My Files opens", asyn
 
   const { page, close } = await freshLogin(browser, peach);
   await openMyFiles(page);
-  await expect(notice(page)).toContainText("is not a catalog", { timeout: UI_TIMEOUTS.medium });
+  await expect(notice(page)).toContainText("is not a Solid.Drive catalog", { timeout: UI_TIMEOUTS.medium });
   await close();
 
   expect((await catalogAsStored(peach)).body).toBe(commentsOnly);
@@ -150,16 +150,16 @@ test("an upload or a new folder into plain text at the catalog address says that
 
   const { page, close } = await freshLogin(browser, peach);
   await openMyFiles(page);
-  await expect(notice(page)).toContainText("is not a catalog", { timeout: UI_TIMEOUTS.medium });
+  await expect(notice(page)).toContainText("is not a Solid.Drive catalog", { timeout: UI_TIMEOUTS.medium });
 
   await uploadThroughCreateMenu(page, `notes-${Date.now()}.txt`);
   await expect(
-    page.getByText("Upload failed: The document at the address of your catalog is not a catalog, so nothing was saved."),
+    page.getByText("Upload failed: The document at the address of your catalog is not a Solid.Drive catalog, so nothing was saved."),
   ).toBeVisible({ timeout: UI_TIMEOUTS.medium });
 
   await createFolderThroughCreateMenu(page, `folder-${Date.now()}`, false);
   await expect(
-    page.getByText("Failed to create folder: The document at the address of your catalog is not a catalog, so nothing was saved."),
+    page.getByText("Failed to create folder: The document at the address of your catalog is not a Solid.Drive catalog, so nothing was saved."),
   ).toBeVisible({ timeout: UI_TIMEOUTS.medium });
 
   const stored = await catalogAsStored(peach);

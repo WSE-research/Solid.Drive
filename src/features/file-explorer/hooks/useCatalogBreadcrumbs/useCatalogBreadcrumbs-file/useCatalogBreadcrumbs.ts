@@ -71,7 +71,12 @@ interface UseCatalogBreadcrumbsReturn {
  * read and has no problem: a catalog that could not be loaded, that is
  * damaged, or that is not a catalog is not written to at startup. (The
  * write itself refuses such a document as well; waiting keeps it from
- * being attempted and reported as a failure.)
+ * being attempted and reported as a failure.) The startup write also runs
+ * when the catalog lists the root but lacks the Solid.Drive marker, which
+ * a catalog of an earlier version does: the write adds the marker. It
+ * does not when such a catalog holds comments: a write lets the server
+ * re-serialize the document and drop them, so the marker waits for the
+ * next write the owner starts (an upload, a new folder, a delete).
  *
  * @public
  */
@@ -85,9 +90,13 @@ export function useCatalogBreadcrumbs({
   const { showError } = useNotifications();
 
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
-  const profileHasCatalog = !!profile?.catalog;
+  // A link on the WebID counts wherever it points: writing one more would
+  // give the WebID two. The old link on the profile document counts only
+  // when it names the catalog in use; one outside the storage, which is
+  // not used, must not keep the WebID link from being written.
+  const profileHasCatalog = !!profile?.catalog && (profile.catalogOnWebId || profile.catalog === catalogUri);
 
-  const { entries, folderTitles, folderIndex, loading, problem } = useCatalog(catalogUri);
+  const { entries, folderTitles, folderIndex, loading, problem, marked, hasComments } = useCatalog(catalogUri);
 
   // A row that another app wrote for `private/diary.txt` would otherwise
   // make `private/` look like the container of one file.
@@ -102,7 +111,10 @@ export function useCatalogBreadcrumbs({
   }, [entries, storageRootUri, webId, catalogUri]);
   const catalogContainerUris = useMemo(() => new Set(catalogFileRows.keys()), [catalogFileRows]);
 
-  const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri);
+  // A catalog that an earlier version wrote lists the root but lacks the
+  // marker; the startup write then still runs, and adds the marker, unless
+  // the catalog holds comments that the write would cost.
+  const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri) && (marked || hasComments);
   // The catalog whose first read has settled. A reload of the same catalog
   // after a write keeps it, so the root registration is neither attempted
   // again nor reported as pending on every reload.

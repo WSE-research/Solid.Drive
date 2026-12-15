@@ -23,7 +23,7 @@
  */
 
 import { Lexer as N3Lexer, Parser as N3Parser, Store as N3Store, DataFactory } from "n3";
-import type { Quad } from "n3";
+import type { Quad, Term } from "n3";
 import type { FetchFn, CatalogEntry } from "@/types";
 import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import { isInsideStorage } from "@/infrastructure/solid/storageScope";
@@ -38,6 +38,7 @@ import {
   RDF_NAMESPACES,
   RDF_TYPE_URI,
   CONTENT_TYPES,
+  SOLID_DRIVE_SPECIFICATION_URI,
   SYSTEM_FILES,
 } from "@/config";
 
@@ -111,11 +112,72 @@ const XSD_DATE_TIME = namedNode(`${RDF_NAMESPACES.XSD}dateTime`);
 const XSD_INTEGER = namedNode(`${RDF_NAMESPACES.XSD}integer`);
 const SD_HAS_PARENT = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}hasParent`);
 const SD_TAG = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`);
+const SOLID_DRIVE_SPECIFICATION = namedNode(SOLID_DRIVE_SPECIFICATION_URI);
+const RDFS_LABEL = namedNode("http://www.w3.org/2000/01/rdf-schema#label");
 
 /**
- * Turtle for a new, empty catalog. Declares an explicit `@base` so the
- * document identifies itself even when read outside its own retrieval
- * context (copied, cached, or parsed without a baseUri).
+ * What a catalog of an earlier version may state about itself besides its
+ * type and its rows: a name, a description, a modification time, as
+ * SolidOS or a hand edit adds them.
+ */
+const DESCRIPTIVE_CATALOG_PREDICATES = [DCTERMS_TITLE, DCTERMS_DESCRIPTION, RDFS_LABEL, DCTERMS_MODIFIED];
+
+/** What Solid.Drive states about a distribution, and the link to it. */
+const DISTRIBUTION_PREDICATES = [DCAT_DISTRIBUTION, DCAT_ACCESS_URL, DCAT_MEDIA_TYPE, DCAT_BYTE_SIZE];
+
+/**
+ * An IRI with the case of its scheme and host and a default port
+ * normalised, the way `URL` writes it; an IRI that is no URL as it is.
+ * `http:` and `https:` stay apart.
+ *
+ * @internal
+ */
+function normalisedIri(iri: string): string {
+  try {
+    return new URL(iri).href;
+  } catch {
+    return iri;
+  }
+}
+
+/**
+ * The subjects in `store` that name the catalog: its address as the app
+ * reads it, and the same address with another host case or an explicit
+ * default port, as another writer may have spelled it.
+ *
+ * @internal
+ */
+function catalogSubjects(store: N3Store, catalogUri: string): Term[] {
+  const normalised = normalisedIri(catalogUri);
+  return store.getSubjects(null, null, null).filter((subject) => subject.termType === "NamedNode" && normalisedIri(subject.value) === normalised);
+}
+
+/**
+ * Moves what `store` states about the catalog under another spelling of
+ * its address (see {@link catalogSubjects}) to the address the app uses,
+ * so that every row is found and changed under one subject. In a write,
+ * the statements under the other spelling are deleted and written again
+ * under this one.
+ *
+ * @internal
+ */
+function gatherCatalogStatements(store: N3Store, catalogUri: string): void {
+  const catalog = namedNode(catalogUri);
+  for (const subject of catalogSubjects(store, catalogUri)) {
+    if (subject.equals(catalog)) continue;
+    for (const statement of store.getQuads(subject, null, null, null)) {
+      store.removeQuad(statement);
+      store.addQuad(quad(catalog, statement.predicate, statement.object, statement.graph));
+    }
+  }
+}
+
+/**
+ * Turtle for a new, empty catalog, typed `dcat:Catalog` and carrying the
+ * Solid.Drive marker like every catalog this module writes. Declares an
+ * explicit `@base` so the document identifies itself even when read
+ * outside its own retrieval context (copied, cached, or parsed without a
+ * baseUri).
  *
  * @param catalogUri - The catalog's own URI, used as its base address
  *
@@ -124,8 +186,10 @@ const SD_TAG = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`);
 export function buildEmptyCatalogTurtle(catalogUri: string): string {
   return `@base <${catalogUri}> .
 @prefix dcat: <${RDF_NAMESPACES.DCAT}> .
+@prefix dcterms: <${RDF_NAMESPACES.DCTERMS}> .
 
-<> a dcat:Catalog .
+<> a dcat:Catalog ;
+  dcterms:conformsTo <${SOLID_DRIVE_SPECIFICATION_URI}> .
 `;
 }
 
@@ -255,10 +319,12 @@ async function withCatalogStore(
  * Parses a catalog for a write. Only a document read completely is
  * written to: a write built from the part before a damaged line would
  * drop every row after it, and a document with text but no statement
- * (plain text, only comments) would lose that text.
+ * (plain text, only comments) would lose that text. A document that is
+ * not a Solid.Drive catalog, such as another app's catalog or an address
+ * book, is not written to either.
  *
  * @throws {@link CatalogReadError} for a damaged document or one that is
- * not a catalog.
+ * not a Solid.Drive catalog.
  *
  * @internal
  */
@@ -269,11 +335,28 @@ async function parseCatalogForWrite(text: string, catalogUri: string, contentTyp
 }
 
 /**
- * Reads a Turtle document into an N3 store, mutates it, and writes the
- * change back through {@link updateRdfDocument}. A 404 GET starts from an
- * empty store declared as a `dcat:Catalog`, so this doubles as "create the
- * catalog if it doesn't exist yet". Only ever called through
- * {@link withCatalogStore}'s queue, never directly.
+ * Gives the catalog in `store` its type and the Solid.Drive marker where
+ * either is missing: in a new catalog, and in one that an earlier version
+ * wrote (see {@link parseCatalogDocument}). The store ignores a statement
+ * it already holds.
+ *
+ * @internal
+ */
+function markCatalog(store: N3Store, catalogUri: string): void {
+  const catalog = namedNode(catalogUri);
+  store.addQuad(quad(catalog, RDF_TYPE, DCAT_CATALOG_CLASS));
+  store.addQuad(quad(catalog, DCTERMS_CONFORMS_TO, SOLID_DRIVE_SPECIFICATION));
+}
+
+/**
+ * Reads a catalog into an N3 store, mutates it, and writes the change back
+ * through {@link updateRdfDocument}. A 404 GET starts from an empty store,
+ * so this doubles as "create the catalog if it doesn't exist yet". Every
+ * catalog it writes is typed `dcat:Catalog` and carries the Solid.Drive
+ * marker; a catalog that an earlier version wrote gets both with its next
+ * write. A mutation that cancels writes nothing, the marker included.
+ * Only ever called through {@link withCatalogStore}'s queue, never
+ * directly.
  *
  * @internal
  */
@@ -286,10 +369,9 @@ async function performCatalogWrite(
     await updateRdfDocument(
       catalogUri,
       fetch,
-      async (store, { exists }) => {
-        if (!exists) {
-          store.addQuad(quad(namedNode(catalogUri), RDF_TYPE, DCAT_CATALOG_CLASS));
-        }
+      async (store) => {
+        gatherCatalogStatements(store, catalogUri);
+        markCatalog(store, catalogUri);
         return mutate(store);
       },
       {
@@ -742,11 +824,12 @@ function entriesFromQuads(quads: Quad[], catalogUri: string): CatalogEntry[] {
   const HAS_PARENT = `${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}hasParent`;
   const TAG = `${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`;
 
-  const datasetUris = store
-    .getObjects(namedNode(catalogUri), `${DCAT}dataset`, null)
-    .filter((term) => term.termType === "NamedNode")
-    .map((term) => term.value)
-    .filter(isUserVisibleDatasetUri);
+  const datasetUris = [...new Set(
+    catalogSubjects(store, catalogUri)
+      .flatMap((catalog) => store.getObjects(catalog, `${DCAT}dataset`, null))
+      .filter((term) => term.termType === "NamedNode")
+      .map((term) => term.value),
+  )].filter(isUserVisibleDatasetUri);
 
   // An empty subject would match every subject in the store, so a value is
   // only looked up for a node that is really there.
@@ -938,6 +1021,29 @@ export interface ParsedCatalogDocument {
   failure: Exclude<CatalogReadFailure, "unreadable"> | null;
   /** A {@link CatalogReadError} with `failure`, or null. */
   error: CatalogReadError | null;
+  /** Whether the catalog carries the Solid.Drive marker. */
+  marked: boolean;
+  /**
+   * Whether a catalog that is not marked yet holds a comment in its Turtle,
+   * which any write lets the server drop (it re-serializes the document).
+   * Only checked for such a catalog: false for a marked one, for JSON-LD,
+   * and for a document that cannot be used.
+   */
+  hasComments: boolean;
+}
+
+/**
+ * True when Turtle holds a comment, or cannot be split into tokens, in
+ * which case it may hold one.
+ *
+ * @internal
+ */
+function hasTurtleComment(text: string): boolean {
+  try {
+    return new N3Lexer({ comments: true }).tokenize(text).some((token) => token.type === "comment");
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -972,16 +1078,68 @@ function isEmptyJsonLd(text: string): boolean {
 function isEmptyDocument(text: string, isJsonLd: boolean, parseError: Error | null): boolean {
   if (parseError) return false;
   if (isJsonLd) return isEmptyJsonLd(text);
-  try {
-    return !new N3Lexer({ comments: true }).tokenize(text).some((token) => token.type === "comment");
-  } catch {
-    return false;
-  }
+  return !hasTurtleComment(text);
+}
+
+/**
+ * How a document read completely stands as a catalog: it carries the
+ * Solid.Drive marker, it is one that an earlier version of Solid.Drive
+ * (or Solid.Sync) wrote before there was a marker, or it is not a
+ * Solid.Drive catalog.
+ *
+ * @remarks
+ * The catalog's address counts in every spelling that differs only in
+ * host case or an explicit default port ({@link catalogSubjects}); `http:`
+ * and `https:` do not count as one. A document without the marker counts
+ * as written by an earlier version when its own IRI is a catalog (typed
+ * `dcat:Catalog`, or listing rows with `dcat:dataset`), the document
+ * describes no other catalog, and it states nothing about the catalog but
+ * that type, its rows, and a title, description, label, or modification
+ * time ({@link DESCRIPTIVE_CATALOG_PREDICATES}). Every version wrote its
+ * catalog that way; another app's DCAT catalog usually has a subject of
+ * its own or a publisher, and an address book has neither. So does an
+ * untyped document that holds nothing but what Solid.Drive states about
+ * distributions: what an earlier version, which wrote no type, left after
+ * the last row was removed. An empty document is a catalog that nothing
+ * was written to yet.
+ *
+ * @internal
+ */
+function catalogStanding(quads: Quad[], catalogUri: string): "marked" | "earlier-version" | "foreign" {
+  const store = new N3Store(quads);
+  gatherCatalogStatements(store, catalogUri);
+  const catalog = namedNode(catalogUri);
+  if (store.has(quad(catalog, DCTERMS_CONFORMS_TO, SOLID_DRIVE_SPECIFICATION))) return "marked";
+  if (quads.length === 0) return "earlier-version";
+  const typed = store.has(quad(catalog, RDF_TYPE, DCAT_CATALOG_CLASS));
+  const hasRows = store.countQuads(catalog, DCAT_DATASET, null, null) > 0;
+  if (!typed && !hasRows) return store.getQuads(null, null, null, null).every(isDistributionStatement) ? "earlier-version" : "foreign";
+  const onlyOwnStatements = store.getQuads(catalog, null, null, null).every(
+    (statement) =>
+      statement.predicate.equals(DCAT_DATASET) ||
+      (statement.predicate.equals(RDF_TYPE) && statement.object.equals(DCAT_CATALOG_CLASS)) ||
+      DESCRIPTIVE_CATALOG_PREDICATES.some((predicate) => statement.predicate.equals(predicate)),
+  );
+  const otherCatalog = [...store.getSubjects(RDF_TYPE, DCAT_CATALOG_CLASS, null), ...store.getSubjects(DCAT_DATASET, null, null)]
+    .some((subject) => !subject.equals(catalog));
+  return onlyOwnStatements && !otherCatalog ? "earlier-version" : "foreign";
+}
+
+/**
+ * True for a statement of the kind Solid.Drive makes about a distribution:
+ * its type, address, media type, or size, or the link of a row to it.
+ *
+ * @internal
+ */
+function isDistributionStatement(statement: Quad): boolean {
+  if (statement.predicate.equals(RDF_TYPE)) return statement.object.equals(DCAT_DISTRIBUTION_CLASS);
+  return DISTRIBUTION_PREDICATES.some((predicate) => statement.predicate.equals(predicate));
 }
 
 /**
  * True when Turtle of which nothing before the first error parses still
- * holds statements about the catalog after it: the catalog is damaged at
+ * holds statements about the catalog after it, under any spelling of its
+ * address that {@link catalogSubjects} accepts: the catalog is damaged at
  * its start (a broken first statement, a stray line before the rest), not
  * a document of another kind. Skips one line after another from the line
  * the error names, keeping the lines before it for their prefixes, up to
@@ -998,13 +1156,15 @@ function hasCatalogStatementsAfterDamage(text: string, catalogUri: string): bool
   }
   if (errorLine === null) return false;
   const lines = text.split("\n");
-  const catalog = namedNode(catalogUri);
+  const catalog = normalisedIri(catalogUri);
   const lastSkip = Math.min(lines.length, errorLine + MAX_RECOVERY_ATTEMPTS);
   for (let resumeAt = errorLine; resumeAt < lastSkip; resumeAt++) {
     const rest = [...lines.slice(0, errorLine - 1), ...lines.slice(resumeAt)].join("\n");
     const { quads } = parseQuadsRecovering(rest, catalogUri);
     const aboutCatalog = (q: Quad) =>
-      q.subject.equals(catalog) && (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
+      q.subject.termType === "NamedNode" &&
+      normalisedIri(q.subject.value) === catalog &&
+      (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
     if (quads.some(aboutCatalog)) return true;
   }
   return false;
@@ -1021,7 +1181,12 @@ function hasCatalogStatementsAfterDamage(text: string, catalogUri: string): bool
  * `not-a-catalog`. One of which only a leading part parses is `damaged`,
  * and `quads` holds that part. So is Turtle that is broken from its first
  * statement on but states rows or the type of the catalog further down
- * ({@link hasCatalogStatementsAfterDamage}); `quads` is then empty.
+ * ({@link hasCatalogStatementsAfterDamage}); `quads` is then empty. A
+ * document read completely is `not-a-catalog` too unless it carries the
+ * Solid.Drive marker
+ * (`<catalog> dcterms:conformsTo <https://purl.org/solid-drive/spec>`) or
+ * an earlier version of Solid.Drive wrote it: another app's catalog or an
+ * address book is not used as the catalog.
  *
  * @param text - The document's body
  * @param contentType - Its `Content-Type`, or null
@@ -1040,13 +1205,27 @@ export async function parseCatalogDocument(text: string, contentType: string | n
     return {
       quads,
       failure: "not-a-catalog",
-      error: new CatalogReadError("not-a-catalog", catalogUri, `${catalogUri} is not a catalog: ${detail}`),
+      error: new CatalogReadError("not-a-catalog", catalogUri, `${catalogUri} is not a Solid.Drive catalog: ${detail}`),
+      marked: false,
+      hasComments: false,
     };
   }
   if (parseError) {
-    return { quads, failure: "damaged", error: new CatalogReadError("damaged", catalogUri, parseError.message, { cause: parseError }) };
+    return {
+      quads,
+      failure: "damaged",
+      error: new CatalogReadError("damaged", catalogUri, parseError.message, { cause: parseError }),
+      marked: false,
+      hasComments: false,
+    };
   }
-  return { quads, failure: null, error: null };
+  const standing = catalogStanding(quads, catalogUri);
+  if (standing === "foreign") {
+    const detail = `${catalogUri} is not a Solid.Drive catalog: it does not state dcterms:conformsTo <${SOLID_DRIVE_SPECIFICATION_URI}>, and no earlier version of Solid.Drive wrote it.`;
+    return { quads, failure: "not-a-catalog", error: new CatalogReadError("not-a-catalog", catalogUri, detail), marked: false, hasComments: false };
+  }
+  const marked = standing === "marked";
+  return { quads, failure: null, error: null, marked, hasComments: !marked && !isJsonLd && hasTurtleComment(text) };
 }
 
 /**
@@ -1063,6 +1242,10 @@ export interface CatalogRead {
   failure: CatalogReadFailure | null;
   /** A {@link CatalogReadError} with `failure`, or null. */
   error: CatalogReadError | null;
+  /** Whether the catalog carries the Solid.Drive marker; false when it does not exist or could not be read. */
+  marked: boolean;
+  /** Whether a catalog without the marker holds a comment (see {@link ParsedCatalogDocument}). */
+  hasComments: boolean;
 }
 
 /**
@@ -1073,7 +1256,8 @@ export interface CatalogRead {
  * A document that is not there (404 or 410) is a catalog without rows.
  * When the request fails or the server answers with another error, the
  * catalog is `unreadable` and has no rows. Otherwise the rows are those
- * {@link parseCatalogDocument} could read, with its `failure`.
+ * {@link parseCatalogDocument} could read, with its `failure`; a document
+ * that is not a Solid.Drive catalog has none.
  *
  * @public
  */
@@ -1083,19 +1267,22 @@ export async function readCatalog(catalogUri: string, fetch: FetchFn): Promise<C
     entries: [],
     failure: "unreadable",
     error: new CatalogReadError("unreadable", catalogUri, `Could not read ${catalogUri}: ${detail}`, { cause }),
+    marked: false,
+    hasComments: false,
   });
   let response: Response;
   let text: string;
   try {
     response = await fetch(catalogUri, { cache: "no-store", headers: { Accept: RDF_DOCUMENT_ACCEPT } });
-    if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null };
+    if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null, marked: false, hasComments: false };
     if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
     text = await response.text();
   } catch (cause) {
     return unreadable(cause instanceof Error ? cause.message : String(cause), cause);
   }
   const parsed = await parseCatalogDocument(text, response.headers?.get?.("Content-Type") ?? null, catalogUri);
-  return { exists: true, entries: entriesFromQuads(parsed.quads, catalogUri), failure: parsed.failure, error: parsed.error };
+  const entries = parsed.failure === "not-a-catalog" ? [] : entriesFromQuads(parsed.quads, catalogUri);
+  return { exists: true, entries, failure: parsed.failure, error: parsed.error, marked: parsed.marked, hasComments: parsed.hasComments };
 }
 
 /**
@@ -1110,9 +1297,10 @@ export async function readCatalog(catalogUri: string, fetch: FetchFn): Promise<C
  *
  * The statement is made about the WebID, in the WebID's own document,
  * which is where {@link resolveCatalogUri} reads it back. Earlier versions
- * wrote it about the profile document instead (`<card> dcat:catalog`),
- * which nothing reads; Pods may still hold that statement, and it is left
- * alone.
+ * wrote it about the profile document instead (`<card> dcat:catalog`);
+ * `readProfileFacts` reads that statement when the WebID has none, so a
+ * profile that holds only that one is not linked a second time. It is
+ * left alone.
  *
  * @param catalogUri - URI of the catalog to link
  * @param webId - User's WebID

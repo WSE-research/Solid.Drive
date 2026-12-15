@@ -178,6 +178,20 @@ export const SHARED_CATALOG_PREFIX = ".shared-";
 export const DEFAULT_CATALOG_FILENAME = "catalog.ttl";
 
 /**
+ * The Solid.Drive specification, as the marker of a catalog names it:
+ * `<catalog> dcterms:conformsTo <https://purl.org/solid-drive/spec>`.
+ *
+ * @remarks
+ * Names the specification in `docs/spec/` as a whole, not one of its
+ * versions, so that every version of every client recognizes a catalog
+ * that any other version marked. It is not the SHACL shape of a catalog,
+ * which any DCAT catalog would match.
+ *
+ * @public
+ */
+export const SOLID_DRIVE_SPECIFICATION_URI = "https://purl.org/solid-drive/spec";
+
+/**
  * System files that should be hidden from the user in the file explorer.
  *
  * @remarks

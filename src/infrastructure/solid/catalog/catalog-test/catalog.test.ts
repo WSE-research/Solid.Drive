@@ -669,9 +669,13 @@ describe("buildEmptyCatalogTurtle", () => {
     expect(turtle).toContain("@base <https://pod.example/catalog.ttl> .");
   });
 
-  it("marks the empty document as a catalog", () => {
-    const turtle = buildEmptyCatalogTurtle("https://pod.example/catalog.ttl");
-    expect(turtle).toContain("<> a dcat:Catalog .");
+  it("marks the empty document as a catalog, and as a Solid.Drive catalog", () => {
+    const catalogUri = "https://pod.example/catalog.ttl";
+    const store = new N3Store(new N3Parser({ baseIRI: catalogUri }).parse(buildEmptyCatalogTurtle(catalogUri)));
+    const catalog = DataFactory.namedNode(catalogUri);
+    expect(store.countQuads(catalog, DataFactory.namedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type"), DataFactory.namedNode("http://www.w3.org/ns/dcat#Catalog"), null)).toBe(1);
+    expect(store.countQuads(catalog, DataFactory.namedNode("http://purl.org/dc/terms/conformsTo"), DataFactory.namedNode("https://purl.org/solid-drive/spec"), null)).toBe(1);
+    expect(store.size).toBe(2);
   });
 });
 

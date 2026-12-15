@@ -13,7 +13,7 @@ import { CatalogReadError, type CatalogReadFailure } from "@/infrastructure/soli
  * Failure reasons when the catalog could not be read completely, so the
  * folder (or the file that is held as one) was not moved: the server did not answer with it
  * (`unreadable`), part of it is not valid RDF (`damaged`), or the document
- * at its address holds no RDF statement (`not-a-catalog`).
+ * at its address is not a Solid.Drive catalog (`not-a-catalog`).
  *
  * @public
  */
@@ -21,7 +21,7 @@ export const CATALOG_NOT_READ_REASONS: Readonly<Record<CatalogReadFailure, strin
   unreadable: "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
   damaged:
     "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
-  "not-a-catalog": "The document at the address of your catalog is not a catalog, so nothing was moved to the Recycle bin.",
+  "not-a-catalog": "The document at the address of your catalog is not a Solid.Drive catalog, so nothing was moved to the Recycle bin.",
 };
 
 /**

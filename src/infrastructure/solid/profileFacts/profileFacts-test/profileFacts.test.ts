@@ -80,6 +80,7 @@ describe("readProfileFacts", () => {
       knows: [],
       storage: [],
       catalog: undefined,
+      catalogOnWebId: false,
     });
   });
 
@@ -102,6 +103,7 @@ describe("readProfileFacts", () => {
       knows: ["https://bob.example/profile/card#me", "https://carol.example/profile/card#me"],
       storage: ["https://alice.example/"],
       catalog: "https://alice.example/catalog.ttl",
+      catalogOnWebId: true,
     });
   });
 
@@ -127,6 +129,7 @@ describe("readProfileFacts", () => {
       knows: [],
       storage: ["https://alice.example/"],
       catalog: undefined,
+      catalogOnWebId: false,
     });
   });
 
@@ -167,6 +170,7 @@ describe("readProfileFacts", () => {
       knows: [],
       storage: [],
       catalog: undefined,
+      catalogOnWebId: false,
     });
   });
 
@@ -179,11 +183,30 @@ describe("readProfileFacts", () => {
 
   it("does not read statements about another subject in the same document", () => {
     const store = new Store();
-    state(store, OWN_DOC, OWN_DOC, `${DCAT}catalog`, "https://alice.example/catalog.ttl");
+    state(store, OWN_DOC, `${OWN_DOC}#other`, `${DCAT}catalog`, "https://alice.example/other-catalog.ttl");
     state(store, OWN_DOC, `${OWN_DOC}#other`, `${FOAF}name`, literal("Someone else"));
     const facts = readProfileFacts(store, WEB_ID);
     expect(facts?.catalog).toBeUndefined();
     expect(facts?.name).toBeUndefined();
+  });
+
+  it("reads the catalog link that earlier versions wrote on the profile document itself", () => {
+    const store = new Store();
+    state(store, OWN_DOC, OWN_DOC, `${DCAT}catalog`, "https://alice.example/catalog.ttl");
+    expect(readProfileFacts(store, WEB_ID)).toMatchObject({ catalog: "https://alice.example/catalog.ttl", catalogOnWebId: false });
+  });
+
+  it("prefers the catalog link on the WebID to the one on the profile document", () => {
+    const store = new Store();
+    state(store, OWN_DOC, OWN_DOC, `${DCAT}catalog`, "https://alice.example/old-catalog.ttl");
+    state(store, OWN_DOC, WEB_ID, `${DCAT}catalog`, "https://alice.example/catalog.ttl");
+    expect(readProfileFacts(store, WEB_ID)).toMatchObject({ catalog: "https://alice.example/catalog.ttl", catalogOnWebId: true });
+  });
+
+  it("does not take a catalog link on the profile document from another document", () => {
+    const store = new Store();
+    state(store, OTHER_DOC, OWN_DOC, `${DCAT}catalog`, "https://mallory.example/catalog.ttl");
+    expect(readProfileFacts(store, WEB_ID)?.catalog).toBeUndefined();
   });
 });
 

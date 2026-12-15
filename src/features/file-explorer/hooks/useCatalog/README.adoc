@@ -9,7 +9,7 @@ Loads the list of files and folders a user has stored, from a catalog file kept 
 . Keeps a shared cache, so if another part of the app already loaded the same catalog a moment ago, this just reuses that result instead of fetching again.
 . Reloads when the catalog address changes, or after this app confirms a write (upload, delete, folder creation, rename, ...) via `notifyCatalogChanged`. A plain re-render never triggers a fetch. Cleans up safely if the component disappears mid-fetch.
 . A reload of the *same* address keeps serving the last-known entries while it re-fetches, so views don't flash empty. Switching to a *different* address resets to empty until the new catalog loads.
-. A catalog that doesn't exist yet (a fresh pod) reads as zero entries with no `problem`. Otherwise `problem` says what kept the catalog from being read completely, so the view can tell the owner: `unreadable` when the server did not answer with it (everything resets to empty, it is not shown as an empty catalog), `damaged` when only a leading part is valid RDF (the rows of that part are listed), `not-a-catalog` when the document holds no RDF statement. `error` carries the technical detail.
+. A catalog that doesn't exist yet (a fresh pod) reads as zero entries with no `problem`. Otherwise `problem` says what kept the catalog from being read completely, so the view can tell the owner: `unreadable` when the server did not answer with it (everything resets to empty, it is not shown as an empty catalog), `damaged` when only a leading part is valid RDF (the rows of that part are listed), `not-a-catalog` when the document is not a Solid.Drive catalog, such as plain text, another app's catalog, or an address book (nothing of it is listed). `error` carries the technical detail. `marked` says whether the catalog carries the Solid.Drive marker; one that an earlier version wrote does not until its next write.
 
 == Parameters
 
@@ -34,6 +34,8 @@ Loads the list of files and folders a user has stored, from a catalog file kept 
 | `loading`       | `boolean`             | True while the catalog is being loaded
 | `error`         | `Error \| null`       | Set if loading failed, otherwise null
 | `problem`       | `CatalogReadFailure \| null` | Why the catalog could not be read completely (`unreadable`, `damaged`, `not-a-catalog`), or null
+| `marked`        | `boolean`             | Whether the catalog carries the Solid.Drive marker; false while it loads, when it does not exist, and when it cannot be used
+| `hasComments`   | `boolean`             | Whether a catalog without the marker holds comments, which a write lets the server drop; then only a write the owner starts adds the marker
 |===
 
 == See also

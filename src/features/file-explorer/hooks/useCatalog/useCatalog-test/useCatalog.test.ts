@@ -112,6 +112,39 @@ describe('useCatalog', () => {
     expect(result.current.error).toBe(error);
   });
 
+  it('reports whether the catalog carries the Solid.Drive marker', async () => {
+    mockReadCatalog.mockResolvedValue({ ...entries([]), marked: true });
+    const { result: marked } = renderHook(() => useCatalog(CATALOG_URI));
+    await waitFor(() => expect(marked.current.loading).toBe(false));
+    expect(marked.current.marked).toBe(true);
+
+    __resetCatalogCacheForTests();
+    mockReadCatalog.mockResolvedValue({ ...entries([]), marked: false });
+    const { result: earlier } = renderHook(() => useCatalog('https://pod.example/earlier/catalog.ttl'));
+    await waitFor(() => expect(earlier.current.loading).toBe(false));
+    expect(earlier.current.marked).toBe(false);
+  });
+
+  it('reports whether a catalog without the marker holds comments, also from the cache', async () => {
+    mockReadCatalog.mockResolvedValue({ ...entries([]), marked: false, hasComments: true });
+    const { result } = renderHook(() => useCatalog(CATALOG_URI));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.hasComments).toBe(true);
+
+    const { result: second } = renderHook(() => useCatalog(CATALOG_URI));
+    expect(second.current.hasComments).toBe(true);
+  });
+
+  it('reports a catalog as unmarked while it loads and when it cannot be loaded', async () => {
+    const read = pendingRead();
+    mockReadCatalog.mockReturnValue(read.promise);
+    const { result } = renderHook(() => useCatalog(CATALOG_URI));
+    expect(result.current.marked).toBe(false);
+    await act(async () => { read.settle(Promise.reject(new Error('offline'))); });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.marked).toBe(false);
+  });
+
   it('reports no problem for a catalog that does not exist yet', async () => {
     mockReadCatalog.mockResolvedValue({ exists: false, entries: [], failure: null, error: null });
     const { result } = renderHook(() => useCatalog(CATALOG_URI));

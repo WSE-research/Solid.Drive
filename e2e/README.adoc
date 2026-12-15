@@ -166,6 +166,9 @@ filters the list.
 | `e2e/tests/catalog-safety.spec.ts`
 | Reading and writing the catalog on CSS: a damaged catalog, one with only comments or with plain text after the Turtle, plain text at the catalog address, and a catalog that cannot be loaded are reported in My Files and left byte for byte, also through an upload and a new folder, whose messages say what is wrong; a catalog stored as JSON-LD lists its rows and stays JSON-LD through an upload and a new folder; and a description change keeps a row another app adds at the same time when the catalog is served without a strong ETag, with and without N3 Patch (the spec strips the headers with `page.route`).
 
+| `e2e/tests/catalog-marker.spec.ts`
+| The Solid.Drive marker and the catalog address on CSS, with a profile that links the catalog from the WebID and from the profile document: a new catalog is marked; another app's DCAT catalog and an address book at the catalog address are left byte for byte, none of their contents is listed, and My Files and an upload say that the document is not a Solid.Drive catalog; a catalog an earlier version wrote, with or without its type, gets the marker when My Files opens and keeps every statement; a catalog link outside the storage is not used; and an upload adds no catalog link to a profile that has two, or only the old one on the profile document.
+
 | `e2e/tests/onedrive-selection.spec.ts`
 | Selection action strip, copy link with toast and clipboard, "Move to
 bin" (soft delete) with confirm and background re-read, "Delete

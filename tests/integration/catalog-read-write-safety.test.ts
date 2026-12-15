@@ -76,8 +76,9 @@ const catalogWrites = (pod: FakePod) => pod.writes().filter((write) => write.end
 
 describe('Only rows of the catalog itself are listed', () => {
   const otherSubject = `${root}notes/reading-list`;
+  // Marked, so that the dataset link of another subject does not make the document another app's catalog (#234).
   const document = [
-    catalogHeader,
+    `${catalogHeader}\n<${catalogUri}> <${DCTERMS}conformsTo> <https://purl.org/solid-drive/spec> .`,
     fileRow('own.png'),
     `<${otherSubject}> <${DCAT}dataset> <${root}private/diary.txt> .`,
     `<${root}private/diary.txt> a <${DCAT}Dataset> ; <${DCTERMS}title> "diary.txt" .`,
@@ -305,7 +306,7 @@ describe('A catalog that cannot be loaded is reported', () => {
   it('treats a catalog that is not there as empty, not as a problem', async () => {
     const pod = new FakePod(root);
 
-    expect(await readCatalog(catalogUri, pod.fetch)).toEqual({ exists: false, entries: [], failure: null, error: null });
+    expect(await readCatalog(catalogUri, pod.fetch)).toEqual({ marked: false, hasComments: false, exists: false, entries: [], failure: null, error: null });
   });
 
   it('treats a catalog the server reports as gone (410) as not there, when reading and when writing', async () => {
