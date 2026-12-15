@@ -1,3 +1,4 @@
+import { Parser } from "n3";
 import { test, expect, freshLogin } from "../helpers/fixtures";
 import { postFileAccessRequest, type PodIdentity } from "../helpers/seed";
 import { openRequestsPanel } from "../helpers/ui-actions";
@@ -15,6 +16,21 @@ import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 
 const TURTLE = "text/turtle";
 const DOCUMENT_CLASS = "http://schema.org/DigitalDocument";
+
+/**
+ * Every IRI the owner's catalog names, as subject or object. Read as RDF,
+ * not as text: once the app or a server has written the catalog, the server
+ * may spell its IRIs relative to the catalog.
+ */
+async function catalogIris(authedFetch: typeof fetch, pod: PodIdentity): Promise<string[]> {
+  const response = await authedFetch(pod.catalogUri, { headers: { Accept: TURTLE } });
+  expect(response.ok).toBe(true);
+  return new Parser({ baseIRI: pod.catalogUri })
+    .parse(await response.text())
+    .flatMap((statement) => [statement.subject, statement.object])
+    .filter((term) => term.termType === "NamedNode")
+    .map((term) => term.value);
+}
 
 /** Writes the owner's catalog with the storage root's row and one row that another app wrote. */
 async function writeCatalogWithForeignRow(
@@ -97,7 +113,7 @@ test("Moving a row of another app for a file in a folder to the Recycle bin leav
     expect((await peach.authedFetch(file)).status, file).toBe(200);
   }
   expect((await peach.authedFetch(`${peach.pod.storageRoot}trash/catalog.ttl`)).status).toBe(404);
-  expect(await (await peach.authedFetch(peach.pod.catalogUri)).text()).not.toContain(diary);
+  expect((await catalogIris(peach.authedFetch, peach.pod)).filter((iri) => iri.startsWith(diary))).toEqual([]);
 
   await close();
 });
@@ -211,7 +227,7 @@ test("A row of another app that names a whole folder through its index.ttl moves
   }
   expect((await peach.authedFetch(`${peach.pod.storageRoot}trash/catalog.ttl`)).status).toBe(404);
   expect((await peach.authedFetch(`${folder}.acl`)).status).toBe(404);
-  expect(await (await peach.authedFetch(peach.pod.catalogUri)).text()).toContain(`${folder}index.ttl`);
+  expect(await catalogIris(peach.authedFetch, peach.pod)).toContain(`${folder}index.ttl`);
 
   await close();
 });

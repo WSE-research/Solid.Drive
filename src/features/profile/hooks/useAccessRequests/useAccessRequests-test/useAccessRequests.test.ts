@@ -38,9 +38,25 @@ vi.mock('@/infrastructure/solid/sharedCatalog', () => ({
 }));
 
 const mockParseCatalog = vi.fn();
+// Stands in for `readCatalog` with the parse stubbed: the same requests
+// and outcomes (404 and 410 missing, another error or a rejected request
+// unreadable), and the rows `mockParseCatalog` gives for the body.
+const readCatalogWithStubbedParse = async (uri: string, fetch: (url: string, init?: RequestInit) => Promise<Response>) => {
+  const { CatalogReadError } = await vi.importActual<typeof import('@/infrastructure/solid/catalog')>('@/infrastructure/solid/catalog');
+  const unreadable = (detail: string) => ({ exists: true, entries: [], failure: 'unreadable' as const, error: new CatalogReadError('unreadable', uri, `Could not read ${uri}: ${detail}`) });
+  let response: Response;
+  try {
+    response = await fetch(uri, { cache: 'no-store', headers: { Accept: 'text/turtle, application/ld+json;q=0.9, */*;q=0.1' } });
+  } catch (cause) {
+    return unreadable(String(cause));
+  }
+  if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null };
+  if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
+  return { exists: true, entries: mockParseCatalog(await response.text(), uri), failure: null, error: null };
+};
 vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/solid/catalog')>()),
-  parseCatalog: (...args: unknown[]) => mockParseCatalog(...args),
+  readCatalog: (uri: string, fetch: (url: string, init?: RequestInit) => Promise<Response>) => readCatalogWithStubbedParse(uri, fetch),
   appendToCatalog: (...args: unknown[]) => mockAppendToCatalog(...args),
 }));
 
@@ -909,7 +925,7 @@ describe('useAccessRequests', () => {
     mockFetch.mockResolvedValue({ ok: false, status: 503, statusText: 'Service Unavailable' });
     const { result } = await loadWith(request, [docEntry]);
 
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith(catalogUri));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith(catalogUri, expect.anything()));
     expect(result.current.requests[0].invalidReason).toBeUndefined();
 
     await act(async () => { await result.current.approve(result.current.requests[0]); });
@@ -928,7 +944,7 @@ describe('useAccessRequests', () => {
     };
     await loadWith(request, []);
 
-    expect(mockFetch).not.toHaveBeenCalledWith(catalogUri);
+    expect(mockFetch.mock.calls.map(([url]) => url)).not.toContain(catalogUri);
   });
 
   it('does not read the catalog before its address is known', async () => {

@@ -37,7 +37,7 @@ describe('readTrashCatalogSnapshot', () => {
 
     const { entries, damaged } = await readTrashCatalogSnapshot(trashItemContainerUri, fetch);
 
-    expect(fetch).toHaveBeenCalledWith(snapshotUri, { cache: 'no-store', headers: { Accept: 'text/turtle' } });
+    expect(fetch).toHaveBeenCalledWith(snapshotUri, { cache: 'no-store', headers: { Accept: 'text/turtle, application/ld+json;q=0.9, */*;q=0.1' } });
     expect(entries).toHaveLength(1);
     expect(entries[0].title).toBe('beach.jpg');
     expect(damaged).toBe(false);
@@ -45,7 +45,7 @@ describe('readTrashCatalogSnapshot', () => {
 
   it.each([404, 410])('returns an empty list when the entry has no snapshot (%i)', async (status) => {
     const fetch = vi.fn().mockResolvedValue({ ok: false, status });
-    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false });
+    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false, notACatalog: false });
   });
 
   it.each([
@@ -77,6 +77,12 @@ describe('readTrashCatalogSnapshot', () => {
     expect(damaged).toBe(true);
     expect(entries.map((entry) => entry.title)).toEqual(['Photos']);
   });
+
+  it('says that a snapshot holding only text is not a catalog, not that it is damaged', async () => {
+    const fetch = vi.fn<FetchFn>(async () => new Response('Notes instead of the saved rows.\n', { status: 200, headers: { 'Content-Type': 'text/plain' } }));
+
+    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false, notACatalog: true });
+  });
 });
 
 describe('readWholeCatalog', () => {
@@ -100,11 +106,11 @@ describe('readWholeCatalog', () => {
     expect(await readWholeCatalog(catalogUri, fetch)).toEqual([]);
   });
 
-  it('bypasses the HTTP cache and asks for Turtle, since a stored copy may lack rows written since', async () => {
+  it('bypasses the HTTP cache and asks for Turtle first, accepting JSON-LD, since a stored copy may lack rows written since', async () => {
     const fetch = vi.fn<FetchFn>(async () => new Response('', { status: 200 }));
 
     expect(await readWholeCatalog(catalogUri, fetch)).toEqual([]);
-    expect(fetch).toHaveBeenCalledWith(catalogUri, { cache: 'no-store', headers: { Accept: 'text/turtle' } });
+    expect(fetch).toHaveBeenCalledWith(catalogUri, { cache: 'no-store', headers: { Accept: 'text/turtle, application/ld+json;q=0.9, */*;q=0.1' } });
   });
 
   it('counts a rejected request as unreadable', async () => {

@@ -26,6 +26,7 @@ const useCatalogDefaults = () => ({
   folderIndex: new Map(),
   loading: false,
   error: null,
+  problem: null as 'unreadable' | 'damaged' | 'not-a-catalog' | null,
 });
 const mockUseCatalog = vi.fn(useCatalogDefaults);
 vi.mock('@/features/file-explorer/hooks/useCatalog', () => ({
@@ -120,16 +121,46 @@ describe('useCatalogBreadcrumbs', () => {
     );
   });
 
-  it('treats the root as not yet present while the catalog is still loading, even if folderIndex looks stale-populated', () => {
+  it('does not register the root while the catalog is still loading, even if folderIndex looks stale-populated', () => {
     mockUseCatalog.mockImplementation(() => ({
       ...useCatalogDefaults(),
       loading: true,
       folderIndex: new Map([[storageRootUri, { uri: storageRootUri, title: '', parentUri: '', conformsTo: '' }]]),
     }));
     renderHook(() => useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }));
-    expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(
-      'https://pod.example/catalog.ttl', storageRootUri, false,
+    // No catalog address means no write: the root is registered only in a catalog that was read.
+    expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(undefined, storageRootUri, false);
+  });
+
+  it.each(['unreadable', 'damaged', 'not-a-catalog'] as const)(
+    'does not register the root in a catalog that is %s, and passes the problem on for the view to show',
+    (problem) => {
+      mockUseCatalog.mockImplementation(() => ({ ...useCatalogDefaults(), problem }));
+      const { result } = renderHook(() =>
+        useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }),
+      );
+      expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(undefined, storageRootUri, false);
+      expect(result.current.catalogProblem).toBe(problem);
+    },
+  );
+
+  it('keeps the root registration going while the same catalog is read again after a write', () => {
+    const { rerender } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }),
     );
+    mockUseCatalog.mockImplementation(() => ({ ...useCatalogDefaults(), loading: true }));
+    mockUseCatalogRootEntry.mockClear();
+    rerender();
+    expect(mockUseCatalogRootEntry).toHaveBeenLastCalledWith('https://pod.example/catalog.ttl', storageRootUri, false);
+  });
+
+  it('reports no catalog problem for a catalog that was read completely', () => {
+    mockUseCatalog.mockImplementation(() => ({ ...useCatalogDefaults(), problem: null }));
+    const { result } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
+    expect(mockUseCatalogRootEntry).toHaveBeenCalledWith('https://pod.example/catalog.ttl', storageRootUri, false);
+    expect(result.current.catalogProblem).toBeNull();
   });
 
   it('marks rootEntryFailed for useFolderBreadcrumbs only when the root registration write failed', () => {

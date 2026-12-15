@@ -68,7 +68,7 @@
  */
 
 import { CONTENT_TYPES, DEFAULT_FILE_TYPE_URI, INDEX_FILE, SYSTEM_FILES, TRASH_RETENTION_DAYS } from "@/config";
-import { appendToCatalog, parseCatalogRecovering, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { appendToCatalog, readCatalog, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { checkItemRow, holdsOnlyTheFile, ROW_TARGET_REASONS, rowBinaryUri } from "@/infrastructure/solid/catalogRowTarget";
 import type { RowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
@@ -380,10 +380,8 @@ function entryHoldsCopyOf(tombstone: Tombstone, containerUri: string): boolean {
 async function findEarlierTrashEntry(args: SoftDeleteFileArgs): Promise<string | null> {
   const { containerUri, storageRootUri, entry, fetch } = args;
   const trashCatalogUri = getTrashCatalogUri(storageRootUri);
-  const response = await fetch(trashCatalogUri, { cache: "no-store" });
-  if (response.status === 404 || response.status === 410) return null;
-  if (!response.ok) throw new Error(`Failed to read ${trashCatalogUri}: ${response.status} ${response.statusText}`);
-  const { entries } = parseCatalogRecovering(await response.text(), trashCatalogUri);
+  const { entries, failure, error } = await readCatalog(trashCatalogUri, fetch);
+  if (failure === "unreadable") throw error;
   const title = trashTitleOf(entry, containerUri);
   for (const row of entries) {
     const isFolderEntryRow = row.uri.endsWith("/");

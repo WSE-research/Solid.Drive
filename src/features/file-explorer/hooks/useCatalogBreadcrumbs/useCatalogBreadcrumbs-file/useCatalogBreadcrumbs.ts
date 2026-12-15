@@ -4,7 +4,7 @@
  * together, since every consumer needs both and builds them the same way.
  */
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveCatalogUri } from "@/infrastructure/solid/catalog";
 import { resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
@@ -13,6 +13,7 @@ import { useCatalogRootEntry } from "@/features/file-explorer/hooks/useCatalogRo
 import { useFolderBreadcrumbs } from "@/features/file-explorer/hooks/useFolderBreadcrumbs";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
+import type { CatalogReadFailure } from "@/infrastructure/solid/catalog";
 import type { Breadcrumb } from "@/features/file-explorer/hooks/useNavigation";
 import type { CatalogEntry } from "@/types";
 
@@ -49,6 +50,8 @@ interface UseCatalogBreadcrumbsReturn {
   folderTitles: Map<string, string>;
   /** Fully-labeled breadcrumb trail for `currentUri`, root-first. */
   breadcrumbs: Breadcrumb[];
+  /** Why the catalog cannot be used as it is (see `useCatalog`), for the view to say so; null when it can. */
+  catalogProblem: CatalogReadFailure | null;
 }
 
 /**
@@ -64,6 +67,12 @@ interface UseCatalogBreadcrumbsReturn {
  * a folder has a catalog entry but a broken hasParent chain, so that
  * doesn't have to be duplicated at each call site either.
  *
+ * The storage root's row is registered only once the catalog has been
+ * read and has no problem: a catalog that could not be loaded, that is
+ * damaged, or that is not a catalog is not written to at startup. (The
+ * write itself refuses such a document as well; waiting keeps it from
+ * being attempted and reported as a failure.)
+ *
  * @public
  */
 export function useCatalogBreadcrumbs({
@@ -78,7 +87,7 @@ export function useCatalogBreadcrumbs({
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
   const profileHasCatalog = !!profile?.catalog;
 
-  const { entries, folderTitles, folderIndex, loading } = useCatalog(catalogUri);
+  const { entries, folderTitles, folderIndex, loading, problem } = useCatalog(catalogUri);
 
   // A row that another app wrote for `private/diary.txt` would otherwise
   // make `private/` look like the container of one file.
@@ -94,7 +103,14 @@ export function useCatalogBreadcrumbs({
   const catalogContainerUris = useMemo(() => new Set(catalogFileRows.keys()), [catalogFileRows]);
 
   const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri);
-  const rootEntryStatus = useCatalogRootEntry(catalogUri, storageRootUri, rootAlreadyPresent);
+  // The catalog whose first read has settled. A reload of the same catalog
+  // after a write keeps it, so the root registration is neither attempted
+  // again nor reported as pending on every reload.
+  // https://react.dev/reference/react/useState#storing-information-from-previous-renders
+  const [settledCatalogUri, setSettledCatalogUri] = useState<string | undefined>(undefined);
+  if (!loading && settledCatalogUri !== catalogUri) setSettledCatalogUri(catalogUri);
+  const catalogReadCleanly = settledCatalogUri === catalogUri && !problem;
+  const rootEntryStatus = useCatalogRootEntry(catalogReadCleanly ? catalogUri : undefined, storageRootUri, rootAlreadyPresent);
 
   const { breadcrumbs, error: breadcrumbError } = useFolderBreadcrumbs({
     currentUri,
@@ -120,5 +136,6 @@ export function useCatalogBreadcrumbs({
     catalogFileRows,
     folderTitles,
     breadcrumbs,
+    catalogProblem: problem ?? null,
   };
 }

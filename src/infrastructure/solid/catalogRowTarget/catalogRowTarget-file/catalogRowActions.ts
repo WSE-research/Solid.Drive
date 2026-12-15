@@ -6,12 +6,11 @@
  * else.
  */
 
-import { DataFactory, Parser } from "n3";
-import type { Quad, Store as N3Store } from "n3";
+import { DataFactory } from "n3";
+import type { Store as N3Store } from "n3";
 import { RDF_NAMESPACES } from "@/config";
+import { changeCatalog } from "@/infrastructure/solid/catalog";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
-import { updateRdfDocument } from "@/infrastructure/solid/rdfDocumentUpdate";
-import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import type { FetchFn } from "@/types/solid";
 import { holdsOnlyTheFile, rowBinaryUri } from "./catalogRowTarget";
 import type { RowTarget } from "./catalogRowTarget";
@@ -20,11 +19,6 @@ const { namedNode } = DataFactory;
 
 const DCAT_DATASET = namedNode(`${RDF_NAMESPACES.DCAT}dataset`);
 const DCAT_DISTRIBUTION = namedNode(`${RDF_NAMESPACES.DCAT}distribution`);
-const PREFIXES = {
-  dcat: RDF_NAMESPACES.DCAT,
-  dcterms: RDF_NAMESPACES.DCTERMS,
-  sd: RDF_NAMESPACES.SOLID_DRIVE_CATALOG,
-};
 
 /**
  * Lists a file row's container and tells whether it holds that one file
@@ -46,16 +40,6 @@ export async function containerHoldsOnlyTheFile(target: RowTarget, accessUrl: st
   if (target.kind !== "file") return false;
   const children = await listContainerChildren(target.containerUri, fetch, { missingAsEmpty: true });
   return holdsOnlyTheFile(target, rowBinaryUri(target, accessUrl), children);
-}
-
-/**
- * Parses the catalog for the removal. A document that does not parse
- * completely is not written back: the write would drop its unparsed rest.
- *
- * @internal
- */
-function parseWhole(text: string, catalogUri: string): { quads: Quad[]; damaged: boolean } {
-  return { quads: new Parser({ baseIRI: catalogUri }).parse(text), damaged: false };
 }
 
 /**
@@ -103,25 +87,20 @@ function removeRowStatements(store: N3Store, catalogUri: string, rowUri: string)
  * row itself. Statements of other rows stay, even where they name this
  * row (`sd:hasParent`, for example).
  *
- * The change is written as a patch where the server takes one, otherwise
- * as a conditional PUT (see `updateRdfDocument`). A catalog that does not
- * parse completely is left as it is.
+ * The change goes through the catalog's own write (`changeCatalog`): in
+ * the catalog's write queue, from a read that accepts Turtle and JSON-LD,
+ * as a patch where the server takes one, otherwise as a conditional PUT.
+ * A catalog that could not be read completely is left as it is.
  *
  * @param catalogUri - The owner's catalog
  * @param rowUri - The row to remove, exactly as the catalog names it
  * @param fetch - Authenticated fetch
- * @throws Error if the catalog cannot be read, parsed, or written
+ * @throws `CatalogReadError` if the catalog cannot be read, is damaged, or
+ * is not a catalog, and the errors of `updateRdfDocument` if it cannot be
+ * written
  *
  * @public
  */
 export async function removeCatalogRow(catalogUri: string, rowUri: string, fetch: FetchFn): Promise<void> {
-  await updateRdfDocument(
-    catalogUri,
-    fetch,
-    (store, { exists }) => (exists ? removeRowStatements(store, catalogUri, rowUri) : false),
-    {
-      parse: parseWhole,
-      serialize: (quads) => serializeTurtle(quads, PREFIXES),
-    },
-  );
+  await changeCatalog(catalogUri, fetch, (store) => removeRowStatements(store, catalogUri, rowUri));
 }

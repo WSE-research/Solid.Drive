@@ -135,8 +135,27 @@
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
     "deleteCatalogNotRead": {
       "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
-      "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost."
+      "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
+      "not-a-catalog": "The document at the address of your catalog is not a catalog, so nothing was moved to the Recycle bin."
     },
+    "catalogProblem": {
+      "unreadable": "The catalog of your files ({{catalog}}) could not be loaded, so titles, descriptions, Home, and search may be incomplete. Try again later.",
+      "damaged": "Part of the catalog of your files ({{catalog}}) cannot be read, so some files may be missing from Home and search, or be shown without their titles and descriptions. Solid.Drive does not write to the catalog until the damaged part is repaired, so that no entry in it is lost.",
+      "not-a-catalog": "The document at the address of your catalog ({{catalog}}) is not a catalog. Solid.Drive does not change it, and saves no uploads or new folders until there is a catalog at that address."
+    },
+    "trashCatalogProblem": {
+      "unreadable": "The catalog of the Recycle bin ({{catalog}}) could not be loaded, so the Recycle bin may look empty or incomplete. Try again later.",
+      "damaged": "Part of the catalog of the Recycle bin ({{catalog}}) cannot be read, so some deleted items may be missing here. Solid.Drive does not write to it until the damaged part is repaired, so that no entry in it is lost; until then nothing can be moved to the Recycle bin.",
+      "not-a-catalog": "The document at the address of the Recycle bin's catalog ({{catalog}}) is not a catalog. Solid.Drive does not change it, and moves nothing to the Recycle bin until there is a catalog at that address."
+    },
+    "catalogWriteRefused": {
+      "unreadable": "The catalog of your files could not be loaded, so nothing was saved. Try again later.",
+      "damaged": "Part of the catalog of your files cannot be read, so nothing was saved: writing to the catalog now could lose the entries after the damaged part.",
+      "not-a-catalog": "The document at the address of your catalog is not a catalog, so nothing was saved.",
+      "unsafe-write": "Your Pod's server offers no way to change the catalog without risking changes that other apps make at the same time, so nothing was saved.",
+      "kept-changing": "The catalog of your files changed again and again while Solid.Drive tried to save, perhaps because another app is writing to it, so nothing was saved. Try again in a moment."
+    },
+    "newFolderErrorReason": "Failed to create folder: {{reason}}",
     "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
     "deleteChangedByOthers": {
       "file": "Someone else changed the file while it was being moved to the Recycle bin, so it was kept. Check the current version.",
@@ -499,6 +518,7 @@
         "aclNotRestored": "Restored, but its sharing settings could not be restored, so only you have access to it now. Share it again if others need it.",
         "accessRulesNotRestored": "Restored, but the sharing settings of these items could not be restored, so only you have access to them now: {{names}}. Share them again if others need them.",
         "catalogSnapshotDamaged": "Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.",
+        "catalogSnapshotNotACatalog": "Restored, but the saved details of the files in it are not a catalog that Solid.Drive can read: the files are back without their titles and descriptions.",
         "emptyTrashSuccess": "Recycle bin emptied",
         "emptyTrashPartialFail": "{{count}} items could not be deleted"
       },

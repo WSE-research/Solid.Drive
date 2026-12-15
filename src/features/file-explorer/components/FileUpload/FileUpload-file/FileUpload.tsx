@@ -10,6 +10,7 @@ import { useTranslation } from "react-i18next";
 import type { SolidContainer } from "@ldo/connected-solid";
 import { useFileValidation } from "@/features/file-explorer/hooks/useFileValidation";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
+import { catalogWriteRefusalMessage } from "@/features/file-explorer/services/catalogReadFailure";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { useSolidAuth } from "@ldo/solid-react";
 
@@ -122,7 +123,7 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({ mainContainer, 
       resetForm();
       showSuccess(translate("fileUpload.uploadSuccess"));
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = catalogWriteRefusalMessage(err, translate) ?? (err instanceof Error ? err.message : String(err));
       showError(translate("fileUpload.uploadError", { message }));
     }
   }, [

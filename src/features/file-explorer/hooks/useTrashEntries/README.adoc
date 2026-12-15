@@ -27,6 +27,8 @@ The container of a row comes from the trash catalog, which is data on the Pod th
 | `entries` | `TrashEntry[]` | `{ kind, entry, containerUri, tombstone, contents }` per live (non-expired) row
 | `loading` | `boolean` | Passed through from `useCatalog`
 | `error` | `Error \| null` | Passed through from `useCatalog`
+| `catalogProblem` | `CatalogReadFailure \| null` | The `problem` of `useCatalog` for the Recycle bin's catalog: `unreadable`, `damaged`, `not-a-catalog`, or null
+| `trashCatalogUri` | `string \| undefined` | The Recycle bin's catalog, once the storage root is known
 | `restore` | `(item) => Promise<RestoreTrashedFileResult \| RestoreTrashedFolderResult>` |
 | `purge` | `(item) => Promise<DeleteResourceResult>` |
 |===

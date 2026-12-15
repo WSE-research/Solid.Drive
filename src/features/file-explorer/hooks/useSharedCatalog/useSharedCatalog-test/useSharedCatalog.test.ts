@@ -27,8 +27,24 @@ vi.mock('@/shared/hooks/useProfileFacts', () => ({
 const mockParseCatalog = vi.fn();
 const FOLDER_CLASS = 'https://purl.org/solid-drive/catalog#Folder';
 const LEGACY_FOLDER_CLASS = 'http://www.w3.org/ns/ldp#Container';
+// Stands in for `readCatalog` with the parse stubbed: the same requests
+// and outcomes (404 and 410 missing, another error or a rejected request
+// unreadable), and the rows `mockParseCatalog` gives for the body.
+const readCatalogWithStubbedParse = async (uri: string, fetch: (url: string, init?: RequestInit) => Promise<Response>) => {
+  const { CatalogReadError } = await vi.importActual<typeof import('@/infrastructure/solid/catalog')>('@/infrastructure/solid/catalog');
+  const unreadable = (detail: string) => ({ exists: true, entries: [], failure: 'unreadable' as const, error: new CatalogReadError('unreadable', uri, `Could not read ${uri}: ${detail}`) });
+  let response: Response;
+  try {
+    response = await fetch(uri, { cache: 'no-store', headers: { Accept: 'text/turtle, application/ld+json;q=0.9, */*;q=0.1' } });
+  } catch (cause) {
+    return unreadable(String(cause));
+  }
+  if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null };
+  if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
+  return { exists: true, entries: mockParseCatalog(await response.text(), uri), failure: null, error: null };
+};
 vi.mock('@/infrastructure/solid/catalog', () => ({
-  parseCatalog: (...args: unknown[]) => mockParseCatalog(...args),
+  readCatalog: (uri: string, fetch: (url: string, init?: RequestInit) => Promise<Response>) => readCatalogWithStubbedParse(uri, fetch),
   isFolderEntry: (entry: { conformsTo: string }) =>
     entry.conformsTo === FOLDER_CLASS || entry.conformsTo === LEGACY_FOLDER_CLASS,
 }));
@@ -639,7 +655,7 @@ describe('useSharedCatalog', () => {
       'https://viewer.example/profile/card#me',
     );
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith('https://contact.example/pod/custom-catalog.ttl');
+      expect(mockFetch).toHaveBeenCalledWith('https://contact.example/pod/custom-catalog.ttl', expect.anything());
     });
   });
 

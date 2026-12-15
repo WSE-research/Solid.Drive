@@ -534,6 +534,8 @@ export const CONTENT_TYPES = {
   TURTLE: "text/turtle",
   /** N3 RDF format */
   N3: "text/n3",
+  /** JSON-LD RDF format */
+  JSON_LD: "application/ld+json",
   /** SPARQL Update format */
   SPARQL_UPDATE: "application/sparql-update",
   /** Generic binary fallback */

@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
 import { containerSlugFor } from "@/features/file-explorer/services/containerSlug";
+import { catalogWriteRefusalMessage } from "@/features/file-explorer/services/catalogReadFailure";
 import { createMutex, createTransferPool } from "@/features/file-explorer/services/transferPool";
 import { validateFile } from "@/infrastructure/validation/validateFile";
 import { ENV } from "@/config";
@@ -232,10 +233,10 @@ export function useUploadQueue(
       if (cancelledRef.current) return;
       patchItem(item.id, {
         status: "error",
-        error: err instanceof Error ? err.message : String(err),
+        error: catalogWriteRefusalMessage(err, translate) ?? (err instanceof Error ? err.message : String(err)),
       });
     }
-  }, [patchItem, getResource, upload]);
+  }, [patchItem, getResource, upload, translate]);
 
   /**
    * Hands every unclaimed queued item to the pool. Safe to call as often as

@@ -133,6 +133,21 @@ describe('useTrashEntries', () => {
     expect(mockUseCatalog).toHaveBeenCalledWith(trashCatalogUri);
   });
 
+  it('passes on what is wrong with the Recycle bin\'s catalog, with its address, so the view can say so', () => {
+    mockUseCatalog.mockReturnValue({ entries: [], loading: false, error: new Error('damaged'), problem: 'damaged' });
+
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
+
+    expect(result.current.catalogProblem).toBe('damaged');
+    expect(result.current.trashCatalogUri).toBe(trashCatalogUri);
+  });
+
+  it('reports no problem with a Recycle bin catalog that was read completely', () => {
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
+
+    expect(result.current.catalogProblem).toBeNull();
+  });
+
   it('returns no entries and fetches nothing when the user\'s storage location is not known yet', () => {
     const { result } = renderHook(() => useTrashEntries(undefined, undefined));
     expect(mockUseCatalog).toHaveBeenCalledWith(undefined);

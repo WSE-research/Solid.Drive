@@ -9,6 +9,7 @@ import type { FunctionComponent } from "react";
 import { useTranslation } from "react-i18next";
 import type { SolidContainer } from "@ldo/connected-solid";
 import { useCreateFolder } from "@/features/file-explorer/hooks/useCreateFolder";
+import { catalogWriteRefusalMessage } from "@/features/file-explorer/services/catalogReadFailure";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 
 /**
@@ -65,8 +66,9 @@ export const NewFolderInput: FunctionComponent<NewFolderInputProps> = ({
     try {
       await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog });
       onDone();
-    } catch {
-      showError(translate("fileExplorer.newFolderError"));
+    } catch (error) {
+      const reason = catalogWriteRefusalMessage(error, translate);
+      showError(reason ? translate("fileExplorer.newFolderErrorReason", { reason }) : translate("fileExplorer.newFolderError"));
     }
   }, [folderName, validateName, createFolder, parentContainer, catalogUri, profileHasCatalog, onDone, showError, translate]);
 

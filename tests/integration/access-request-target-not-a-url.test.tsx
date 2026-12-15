@@ -115,7 +115,7 @@ describe("a file request whose target is an IRI but not a URL", () => {
     pod = makePod(requestFor(target));
     renderApp();
 
-    await waitFor(() => expect(pod.fetch).toHaveBeenCalledWith(CATALOG));
+    await waitFor(() => expect(pod.fetch).toHaveBeenCalledWith(CATALOG, expect.anything()));
     await waitFor(() => expect(screen.getByTestId("request-card")).toHaveAttribute("data-invalid", "true"));
 
     const card = screen.getByTestId("request-card");

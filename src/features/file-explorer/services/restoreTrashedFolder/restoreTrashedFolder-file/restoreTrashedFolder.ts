@@ -96,7 +96,8 @@ export interface RestoreTrashedFolderArgs {
  * own rule. `catalogSnapshotDamaged` is present when part of the saved
  * catalog rows could not be read: the folder is back with the rows that
  * could, and the files of the others are back without their titles and
- * descriptions.
+ * descriptions. `catalogSnapshotNotACatalog` is present instead when the
+ * saved rows are not a catalog at all: every file is back without them.
  *
  * @public
  */
@@ -107,6 +108,7 @@ export type RestoreTrashedFolderResult =
       aclRestored: boolean;
       accessRulesNotRestored?: string[];
       catalogSnapshotDamaged?: true;
+      catalogSnapshotNotACatalog?: true;
     }
   | ({ ok: false; reason: "occupied"; conflict: RestoreConflict } & RestoreFailureNotes)
   | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string } & RestoreFailureNotes);
@@ -531,5 +533,6 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     aclRestored: hadSavedRules && accessRulesNotRestored.length === 0,
     ...(accessRulesNotRestored.length > 0 && { accessRulesNotRestored }),
     ...(snapshot.damaged && { catalogSnapshotDamaged: true as const }),
+    ...(snapshot.notACatalog && { catalogSnapshotNotACatalog: true as const }),
   };
 }
