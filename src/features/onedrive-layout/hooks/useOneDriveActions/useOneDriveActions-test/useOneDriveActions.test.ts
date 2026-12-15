@@ -319,6 +319,23 @@ describe('useOneDriveActions', () => {
       expect(onAfterDelete).toHaveBeenCalledTimes(1);
     });
 
+    it('moves a folder picked from search, where every hit is shown as a file, as the folder its row stands for', async () => {
+      const folderRow = { ...sampleCatalogEntry, uri: folderSelection.uri };
+      const { result } = renderHook(() =>
+        useOneDriveActions({
+          ...softDeleteArgs(),
+          selected: { ...folderSelection, kind: 'file' },
+          catalogByContainer: new Map([[folderSelection.uri, folderRow]]),
+        }),
+      );
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockSoftDeleteFolder).toHaveBeenCalledWith(expect.objectContaining({ containerUri: folderSelection.uri }));
+      expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+      expect(mockShowSuccess).toHaveBeenCalled();
+    });
+
     it('moves a container picked from the listing without a catalog row through the file delete, without a row', async () => {
       const { result } = renderHook(() =>
         useOneDriveActions({ ...softDeleteArgs(), catalogByContainer: new Map() }),

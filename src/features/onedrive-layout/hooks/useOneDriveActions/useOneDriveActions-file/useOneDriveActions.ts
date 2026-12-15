@@ -12,8 +12,9 @@
  * the delete offers to remove only the row from the catalog instead,
  * where that cannot hide a file of the owner (see `isRemovableRow`). A
  * file row's container is moved only when it holds that one file (see
- * `softDeleteFile`). A selection without a row is acted on as it is
- * listed.
+ * `softDeleteFile`); a row that stands for a folder moves the folder,
+ * even when the selection came from search, where every hit is shown as
+ * a file. A selection without a row is acted on as it is listed.
  */
 
 import { useCallback, useMemo } from 'react';
@@ -166,8 +167,10 @@ export function useOneDriveActions({
     // folder has neither, so it is deleted for good after the matching
     // confirmation. A folder gets what it needs from its catalog subtree.
     const isFileContainer = selected.uri.endsWith('/');
-    const canSoftDeleteFile = selected.kind === 'file' && isFileContainer && !!storageRootUri && !!entry && !!catalogUri && !!ownerWebId;
-    const canSoftDeleteFolder = selected.kind === 'folder' && !!storageRootUri && !!catalogUri && !!ownerWebId;
+    // Search shows every hit as a file; a row that stands for a folder is one.
+    const isFolder = selected.kind === 'folder' || rowCheck?.target?.kind === 'folder';
+    const canSoftDeleteFile = !isFolder && isFileContainer && !!storageRootUri && !!entry && !!catalogUri && !!ownerWebId;
+    const canSoftDeleteFolder = isFolder && !!storageRootUri && !!catalogUri && !!ownerWebId;
     const canSoftDelete = canSoftDeleteFile || canSoftDeleteFolder;
 
     return runGuardedDelete({
@@ -215,12 +218,12 @@ export function useOneDriveActions({
         }
         return deleteResource({
           containerUri: selected.uri,
-          metadataUri: selected.kind === 'folder' ? selected.uri : catalogByContainer.get(selected.uri)?.uri,
+          metadataUri: isFolder ? selected.uri : catalogByContainer.get(selected.uri)?.uri,
           catalogUri: catalogUri ?? undefined,
           fetch: solidFetch,
           protect: { storageRootUri, webId: ownerWebId, catalogUri },
           // A file row stands for one file; a folder that only looks like one is not deleted for good as a file.
-          singleFileOnly: selected.kind === 'file',
+          singleFileOnly: !isFolder,
         });
       },
     });
@@ -228,6 +231,7 @@ export function useOneDriveActions({
     runGuardedDelete,
     selected,
     row,
+    rowCheck,
     refusalReason,
     removesRowOnly,
     showError,

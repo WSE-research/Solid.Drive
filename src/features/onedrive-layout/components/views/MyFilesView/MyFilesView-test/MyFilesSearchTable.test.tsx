@@ -137,4 +137,14 @@ describe('MyFilesSearchTable', () => {
     );
     expect(screen.getByRole('row')).toHaveAttribute('aria-selected', 'true');
   });
+
+  it.each([
+    ['a row whose URI is a container', { uri: 'https://pod/app/docs/' }],
+    ['a row of the folder class', { uri: 'https://pod/app/docs/', conformsTo: 'https://purl.org/solid-drive/catalog#Folder' }],
+  ])('selects a hit for %s as the folder it is, so that Move to bin moves the folder', async (_label, row) => {
+    const user = userEvent.setup();
+    render(<MyFilesSearchTable query="doc" results={[{ ...baseEntry, ...row, title: 'Docs' }]} onSelect={onSelect} />);
+    await user.click(screen.getByText('Docs'));
+    expect(onSelect).toHaveBeenCalledWith({ kind: 'folder', uri: 'https://pod/app/docs/', name: 'Docs' });
+  });
 });

@@ -56,6 +56,15 @@ describe('SearchResults', () => {
     expect(screen.getByTestId('file-card')).toHaveAttribute('data-row', REPORT_ENTRY_URI);
   });
 
+  it('shows a hit whose row stands for a folder as that folder, not as a row of another app', () => {
+    render(<SearchResults query="docs" results={[makeEntry('https://pod.example/docs/', 'Docs')]} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
+    const card = screen.getByTestId('file-card');
+    expect(card).toHaveAttribute('data-container', 'https://pod.example/docs/');
+    // A folder row is no file row: the card acts on the folder as it is listed.
+    expect(card).toHaveAttribute('data-row', '');
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
+  });
+
   it('renders the match count above the results', () => {
     const matchingEntries = [
       makeEntry(REPORT_ENTRY_URI, 'Report'),
@@ -68,7 +77,6 @@ describe('SearchResults', () => {
   it.each([
     ['a plain file in a folder', 'https://pod.example/private/diary.txt', 'catalogRowTarget.notInLayout'],
     ['the profile', 'https://pod.example/profile/card', 'catalogRowTarget.profile'],
-    ['a folder, which search does not list as a file', 'https://pod.example/docs/', 'catalogRowTarget.notInLayout'],
   ])('offers no card, and so no action, for a row of another app for %s, and says why', (_label, rowUri, reason) => {
     render(<SearchResults query="x" results={[makeEntry(REPORT_ENTRY_URI, 'Report'), makeEntry(rowUri, 'Foreign')]} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
     expect(screen.getAllByTestId('file-card')).toHaveLength(1);
