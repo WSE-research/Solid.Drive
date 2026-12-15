@@ -24,7 +24,7 @@ import {
   getSharedCatalogUri,
   toContainerUri,
 } from "@/infrastructure/solid/sharedCatalog";
-import { buildEmptyCatalogTurtle, parseCatalog } from "@/infrastructure/solid/catalog";
+import { buildEmptyCatalogTurtle, readCatalog } from "@/infrastructure/solid/catalog";
 import {
   catalogEntryToSharedEntry,
   syncSharedCatalog,
@@ -88,14 +88,13 @@ async function grantCatalogAccess(
   );
 }
 
+// Read like the file list reads it; a catalog that is missing, or that
+// cannot be read completely, approves nothing.
 async function readCatalogEntries(catalogUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
-  const response = await fetch(catalogUri);
-  if (!response.ok) {
-    throw new Error(
-      `Failed to read catalog at ${catalogUri}: ${response.status} ${response.statusText}`,
-    );
-  }
-  return parseCatalog(await response.text(), catalogUri);
+  const read = await readCatalog(catalogUri, fetch);
+  if (read.error) throw new Error(`Failed to read catalog at ${catalogUri}: ${read.error.message}`, { cause: read.error });
+  if (!read.exists) throw new Error(`Failed to read catalog at ${catalogUri}: it does not exist`);
+  return read.entries;
 }
 
 /**

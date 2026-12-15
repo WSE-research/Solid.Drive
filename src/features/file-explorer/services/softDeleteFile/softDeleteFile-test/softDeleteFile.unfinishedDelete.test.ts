@@ -239,6 +239,27 @@ describe('softDeleteFile on what is left of a file without an entry in the Recyc
     expect(hasRow(pod)).toBe(true);
   });
 
+  it('finds the earlier entry in a Recycle Bin catalog stored as JSON-LD, which it reads as the file list does', async () => {
+    const pod = await seed();
+    catalogUnavailable(pod);
+    await moveToBin(pod, 'item-1');
+    pod.intercept = () => undefined;
+    const [row] = trashRows(pod);
+    pod.write(trashCatalogUri, JSON.stringify({
+      '@context': { dcat: 'http://www.w3.org/ns/dcat#', dcterms: 'http://purl.org/dc/terms/' },
+      '@graph': [
+        { '@id': trashCatalogUri, '@type': 'dcat:Catalog', 'dcat:dataset': { '@id': row.uri } },
+        { '@id': row.uri, '@type': 'dcat:Dataset', 'dcterms:title': row.title },
+      ],
+    }), 'application/ld+json');
+
+    const retry = await moveToBin(pod, 'item-2');
+
+    expect(retry).toEqual({ ok: true, trashItemContainerUri: `${root}trash/item-1/` });
+    expect(hasRow(pod)).toBe(false);
+    expect(pod.has(`${root}trash/item-2/`)).toBe(false);
+  });
+
   it('removes nothing when the Recycle Bin cannot be read', async () => {
     const pod = await seed();
     await pod.fetch(binary, { method: 'DELETE' });
@@ -247,7 +268,7 @@ describe('softDeleteFile on what is left of a file without an entry in the Recyc
 
     const result = await moveToBin(pod, 'item-1');
 
-    expect(result).toEqual({ ok: false, reason: `Failed to read ${trashCatalogUri}: 500 Internal Server Error` });
+    expect(result).toEqual({ ok: false, reason: `Could not read ${trashCatalogUri}: 500 Internal Server Error` });
     expect(pod.has(index)).toBe(true);
     expect(hasRow(pod)).toBe(true);
   });
