@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { softDeleteFolder } from '../softDeleteFolder-file/softDeleteFolder';
 import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
+import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 import type { FetchFn } from '@/types/solid';
 
 const mockAppendToCatalog = vi.fn().mockResolvedValue(undefined);
@@ -196,6 +197,22 @@ describe('softDeleteFolder', () => {
       expect(fetchFn).not.toHaveBeenCalled();
       expect(mockCheckHasPermission).not.toHaveBeenCalled();
       expect(mockSnapshotAcl).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the inbox', 'https://pod.example/inbox/', ROW_TARGET_REASONS.inbox],
+      ['the settings', 'https://pod.example/settings/', ROW_TARGET_REASONS.settings],
+      ['a folder in the Recycle Bin', 'https://pod.example/trash/abc123/', ROW_TARGET_REASONS.trash],
+      ['a folder named with a dot segment', 'https://pod.example/holidays/./', ROW_TARGET_REASONS.notInLayout],
+    ])('refuses %s, which is no folder of the owner in the app\'s layout, without reading or writing anything', async (_label, containerUri, reason) => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFolder(softDeleteArgs({ containerUri, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason });
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(mockCheckHasPermission).not.toHaveBeenCalled();
       expect(mockDeleteResource).not.toHaveBeenCalled();
     });
 

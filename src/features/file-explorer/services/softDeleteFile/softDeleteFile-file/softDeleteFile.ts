@@ -6,12 +6,17 @@
  * read stops the move.
  *
  * A file is exactly two resources in a container of its own: the binary
- * and `index.ttl`. The container is listed before anything is copied. If
- * it holds anything else (a second file, a subfolder), it is not a file
- * but a folder that happens to hold an `index.ttl`, for example one that
- * another Solid app wrote; the whole container then goes to the Recycle
- * Bin through `softDeleteFolder`, which copies everything in it. A file
- * delete never removes more than the two resources it copied.
+ * and `index.ttl`. Before any request, the entry's row
+ * (`entry.metadataUri`) has to be the `index.ttl` of exactly this
+ * container, and the container a file of the owner's storage in the
+ * app's layout (see `catalogRowTarget`). The container is listed before
+ * anything is copied. One that lists no `index.ttl` is no file of the
+ * app, and nothing is moved. If it holds anything else besides the binary
+ * (a second file, a subfolder), it is not a file but a folder that
+ * happens to hold an `index.ttl`, for example one that another Solid app
+ * wrote; the whole container then goes to the Recycle Bin through
+ * `softDeleteFolder`, which copies everything in it. A file delete never
+ * removes more than the two resources it copied.
  *
  * If preparation fails, the partial trash copy is rolled back and the
  * original remains untouched.
@@ -57,6 +62,7 @@
 
 import { CONTENT_TYPES, DEFAULT_FILE_TYPE_URI, INDEX_FILE, SYSTEM_FILES, TRASH_RETENTION_DAYS } from "@/config";
 import { appendToCatalog, parseCatalogRecovering, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
+import { isTargetContainer, resolveCatalogRowTarget, ROW_TARGET_REASONS } from "@/infrastructure/solid/catalogRowTarget";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
 import type { CopiedRepresentation } from "@/infrastructure/solid/resourceCopy";
@@ -438,6 +444,13 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   // WebID document, the catalog, and the app's own data, or what holds them.
   const protection = findDeleteProtection(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
   if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
+  // The row has to stand for a file of the owner's storage, in the app's
+  // layout, and its target has to be exactly this container.
+  const fileTarget = resolveCatalogRowTarget(entry.metadataUri, { storageRootUri, webId: ownerWebId, catalogUri });
+  if (!fileTarget.ok) return { ok: false, reason: ROW_TARGET_REASONS[fileTarget.problem] };
+  if (fileTarget.target.kind !== "file" || !isTargetContainer(fileTarget, containerUri)) {
+    return { ok: false, reason: ROW_TARGET_REASONS.notInLayout };
+  }
 
   // What the container holds decides whether this is a file at all. A
   // container that is gone holds nothing; what is left of it, if anything,
@@ -450,6 +463,11 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
     return { ok: false, reason: errorMessage(error) };
   }
   const sourceBinaryUri = pickSourceBinaryUri(containerUri, entry, children);
+  // A container that lists no `index.ttl` is no file of Solid.Drive (a
+  // folder that a row of another app points into, for example), so
+  // nothing in it is moved for the row.
+  const listsOwnIndex = children.some((child) => isSameResource(child, `${containerUri}${INDEX_FILE}`));
+  if (children.length > 0 && !listsOwnIndex) return { ok: false, reason: ROW_TARGET_REASONS.notInLayout };
   const holdsMoreThanTheFile = children.some(
     (child) =>
       !isSameResource(child, `${containerUri}${INDEX_FILE}`) &&
