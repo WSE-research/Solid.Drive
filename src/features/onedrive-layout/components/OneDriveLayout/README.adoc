@@ -3,7 +3,9 @@
 Root component of the OneDrive layout.
 Renders the NavRail, TopBar, the active view, and the DetailPanel, and owns the state that crosses all of them: search text, sort, the current selection, whether the details panel is open, and the create menu.
 
-Hands the copy link, download, and delete actions off to `useOneDriveActions`, and shows the ShareDialog when the user clicks Share on the selection strip. For a selection the Pod or the app needs (the folder of the WebID document, the app's own folder, the Recycle bin, the storage root) it tells the strip to leave the delete action out; such a folder stays visible in My Files and can be opened.
+Hands the copy link, download, and delete actions off to `useOneDriveActions`, and shows the ShareDialog when the user clicks Share on the selection strip. For a selection the Pod or the app needs (the folder of the WebID document, the app's own folder, the Recycle bin, the storage root) it tells the strip to leave the delete action out; such a folder stays visible in My Files and can be opened. A catalog row that points at such a folder, or at anything else that is no file or folder of the owner, keeps the delete action, which then removes only the row from the catalog (`removesRowOnly` of `useOneDriveActions`).
+
+The payload for sharing and deleting (`sharedEntry`) names `<selection>/index.ttl` as `metadataUri`, the key under which a contact's shared catalog lists the item, except when the selection's catalog row stands for nothing of the owner's (`checkItemRow` of link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]): then it names the row itself, so that `useAclManager` and the delete services check the row the catalog holds, not an address made up from the selection. The payload names the row's binary only when it is the file's own.
 
 When the user switches views the selection is cleared, so a file picked in My Files does not carry over to Shared or Recent.
 
@@ -55,3 +57,4 @@ link:../[onedrive-layout/components]
 * link:../../../file-explorer/hooks/useCatalog/[useCatalog]
 * link:../../../../shared/hooks/useProfileFacts/[useProfileFacts]
 * link:../../../../shared/hooks/useProfileDocument/[useProfileDocument]
+* link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]

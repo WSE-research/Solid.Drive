@@ -3,7 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import type { CatalogEntry } from '@/types';
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => [(_key: string, fallback?: string) => fallback ?? _key],
+  useTranslation: () => [(_key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : _key)],
 }));
 
 const mockWebId: { current: string | undefined } = {
@@ -226,9 +226,22 @@ describe('RecentView', () => {
     );
   });
 
+  it.each([
+    ['points at the profile', makeEntry({ uri: 'https://owner.example/profile/card', accessURL: 'https://owner.example/profile/card' })],
+    ['names a binary outside its own container', makeEntry({ accessURL: 'https://owner.example/profile/card' })],
+    ['names no binary', makeEntry({ accessURL: '' })],
+  ])('opens and downloads nothing for a row that %s, and says why', (_label, entry) => {
+    mockEntries.current = [entry];
+    render(<RecentView />);
+    fireEvent.click(screen.getByTestId('visible-row'));
+    expect(screen.queryByTestId('preview-modal')).not.toBeInTheDocument();
+    expect(showError).toHaveBeenCalledWith('catalogRowTarget.openRefused');
+    expect(mockDownloadResource).not.toHaveBeenCalled();
+  });
+
   it('shows an error toast when the preview download fails', async () => {
     mockDownloadResource.mockResolvedValue({ ok: false, reason: 'boom' });
-    const entry = makeEntry();
+    const entry = makeEntry({ accessURL: 'https://owner.example/my-solid-app/file/File.pdf' });
     mockEntries.current = [entry];
     render(<RecentView />);
     fireEvent.click(screen.getByTestId('visible-row'));

@@ -44,6 +44,8 @@ import { RequestsView } from '@/features/onedrive-layout/components/views/Reques
 import { PeopleView } from '@/features/onedrive-layout/components/views/PeopleView';
 import { TrashView } from '@/features/onedrive-layout/components/views/TrashView';
 import { containerUriFromCatalogUri } from '@/features/onedrive-layout/formatting';
+import { checkItemRow } from '@/infrastructure/solid/catalogRowTarget';
+import type { ItemRowCheck } from '@/infrastructure/solid/catalogRowTarget';
 import { useViewParam, type ViewId } from '@/features/onedrive-layout/hooks/useViewParam';
 import { useMyFilesSort } from '@/features/onedrive-layout/hooks/useMyFilesSort';
 import { useSelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
@@ -78,14 +80,23 @@ const VIEW_TITLE_KEYS: Record<ViewId, string> = {
  * values when no entry exists, which keeps the share flow usable for
  * folders and for freshly uploaded files not yet in the catalog.
  *
+ * @remarks
+ * `metadataUri` is `<selection>/index.ttl`, the key under which the item
+ * is listed in a contact's shared catalog, except for a row that stands
+ * for nothing of the owner's (`check.refusal`, see `catalogRowTarget`):
+ * then it is the row itself, so that sharing and deleting check the row
+ * the catalog holds, not an address made up from the selection. The
+ * binary is the row's only when it is the file's own.
+ *
  * @internal
  */
 const buildSharedEntry = (
   selection: NonNullable<SelectedResource>,
   entry: CatalogEntry | undefined,
+  check: ItemRowCheck,
 ): SharedEntry => ({
-  metadataUri: `${selection.uri}${INDEX_FILE}`,
-  binaryUri: entry?.accessURL ?? selection.uri,
+  metadataUri: entry && check.refusal ? entry.uri : `${selection.uri}${INDEX_FILE}`,
+  binaryUri: check.binaryUri ?? selection.uri,
   classUri: entry?.conformsTo ?? '',
   mediaType: entry?.mediaType ?? '',
   byteSize: entry?.byteSize ?? 0,
@@ -149,16 +160,25 @@ export const OneDriveLayout: FunctionComponent = () => {
   const details = useResourceDetails({
     selection: selected,
     catalogByContainer,
+    rowContext: { storageRootUri, webId, catalogUri },
   });
   // Gets a new Map on every refetch, even with no real changes.
   const matchedCatalogEntry = selected ? catalogByContainer.get(selected.uri) : undefined;
   const sharedEntry = useMemo(
-    () => (selected ? buildSharedEntry(selected, matchedCatalogEntry) : null),
+    () => {
+      if (!selected) return null;
+      const check = checkItemRow(selected.uri, matchedCatalogEntry, { storageRootUri, webId, catalogUri });
+      return buildSharedEntry(selected, matchedCatalogEntry, check);
+    },
     // Deliberately depending on matchedCatalogEntry's fields instead of the
     // object itself; see the comment above for why.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       selected,
+      storageRootUri,
+      webId,
+      catalogUri,
+      matchedCatalogEntry?.uri,
       matchedCatalogEntry?.accessURL,
       matchedCatalogEntry?.conformsTo,
       matchedCatalogEntry?.mediaType,
@@ -176,7 +196,7 @@ export const OneDriveLayout: FunctionComponent = () => {
     setRefreshNonce((current) => current + 1);
   }, [clear]);
 
-  const { handleCopyLink, handleDownload, handleDelete } = useOneDriveActions({
+  const { removesRowOnly, handleCopyLink, handleDownload, handleDelete } = useOneDriveActions({
     selected,
     catalogByContainer,
     catalogUri,
@@ -189,10 +209,11 @@ export const OneDriveLayout: FunctionComponent = () => {
 
   // Folders the Pod or the app needs (the profile, the app's own folder,
   // ...) stay visible and browsable, but offer no delete action. The delete
-  // services refuse them as well.
+  // services refuse them as well. A catalog row that points at one of them
+  // can still be removed from the catalog on its own.
   const canDeleteSelection = useMemo(
-    () => !!selected && !isDeleteProtected(selected.uri, { storageRootUri, webId, catalogUri }),
-    [selected, storageRootUri, webId, catalogUri],
+    () => !!selected && (removesRowOnly || !isDeleteProtected(selected.uri, { storageRootUri, webId, catalogUri })),
+    [selected, removesRowOnly, storageRootUri, webId, catalogUri],
   );
 
   const requestNewFolder = useCallback(() => {

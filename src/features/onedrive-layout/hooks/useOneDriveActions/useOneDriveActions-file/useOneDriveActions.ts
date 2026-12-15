@@ -3,9 +3,16 @@
  * Provides selection-aware actions for the OneDrive layout, including
  * copy link, download, and delete. Handles confirmation prompts and
  * notifications outside the layout component.
+ *
+ * A selection's catalog row is data that other apps can write. Download
+ * and delete act on what a row names only when the row stands for exactly
+ * the selection, as a file or folder of the owner's storage in the app's
+ * layout (see `catalogRowTarget`). For any other row, nothing it points
+ * to is downloaded, moved, or deleted, and the toast or prompt says why;
+ * the delete offers to remove only the row from the catalog instead.
  */
 
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 import { useGuardedSoftDelete } from '@/features/file-explorer/hooks/useGuardedSoftDelete';
@@ -14,6 +21,9 @@ import { deleteResource } from '@/features/file-explorer/services/deleteResource
 import { softDeleteFile } from '@/features/file-explorer/services/softDeleteFile';
 import { softDeleteFolder } from '@/features/file-explorer/services/softDeleteFolder';
 import { downloadResource } from '@/features/file-explorer/services/downloadResource';
+import { removeFromCatalog } from '@/infrastructure/solid/catalog';
+import { checkItemRow, isRemovableRow } from '@/infrastructure/solid/catalogRowTarget';
+import type { RowTargetContext, RowTargetProblem } from '@/infrastructure/solid/catalogRowTarget';
 import { decodeUriTail } from '@/features/onedrive-layout/formatting';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import type { CatalogEntry, SharedEntry } from '@/types';
@@ -33,9 +43,21 @@ export interface UseOneDriveActionsArgs {
 }
 
 export interface UseOneDriveActionsReturn {
+  /**
+   * Why the selection's catalog row stands for nothing of the owner's
+   * (see `catalogRowTarget`), or null when it does or there is no row.
+   */
+  rowRefusal: RowTargetProblem | null;
+  /** True when the delete of the selection would remove only its refused row from the catalog. */
+  removesRowOnly: boolean;
   handleCopyLink: () => Promise<void>;
   handleDownload: () => Promise<void>;
-  /** Moves the selection to the Recycle bin, falling back to permanent deletion when required owner/catalog data isn't available. */
+  /**
+   * Moves the selection to the Recycle bin, falling back to permanent
+   * deletion when required owner/catalog data isn't available. For a
+   * selection whose catalog row stands for nothing of the owner's, it
+   * offers to remove only the row from the catalog.
+   */
   handleDelete: () => Promise<void>;
 }
 
@@ -58,6 +80,21 @@ export function useOneDriveActions({
   const { showSuccess, showError } = useNotifications();
   const { runGuardedDelete } = useGuardedSoftDelete();
 
+  const rowContext = useMemo<RowTargetContext>(
+    () => ({ storageRootUri, webId: ownerWebId, catalogUri }),
+    [storageRootUri, ownerWebId, catalogUri],
+  );
+  const row = selected ? catalogByContainer.get(selected.uri) : undefined;
+  const rowCheck = useMemo(() => (selected ? checkItemRow(selected.uri, row, rowContext) : null), [selected, row, rowContext]);
+  const rowRefusal = rowCheck?.refusal ?? null;
+  const refusalReason = rowRefusal ? translate(`catalogRowTarget.${rowRefusal}`) : null;
+  // The row itself may go from the catalog, which is the owner's own list,
+  // when removing it cannot take other statements with it. While the
+  // storage root is unknown, no row is judged, so none is offered for
+  // removal either.
+  const removesRowOnly =
+    rowRefusal !== null && rowRefusal !== 'storageUnknown' && !!row && !!catalogUri && isRemovableRow(row.uri, rowContext);
+
   const handleCopyLink = useCallback(async () => {
     if (!selected) return;
     const ok = await copyToClipboard(selected.uri);
@@ -77,7 +114,13 @@ export function useOneDriveActions({
 
   const handleDownload = useCallback(async () => {
     if (!selected || selected.kind !== 'file') return;
-    const binaryUri = entry?.binaryUri ?? selected.uri;
+    // With a row, only the file's own binary that the row names is downloaded.
+    const binaryUri = row ? rowCheck?.binaryUri : (entry?.binaryUri ?? selected.uri);
+    if (!binaryUri) {
+      const reason = refusalReason ?? translate('catalogRowTarget.notInLayout');
+      showError(translate('catalogRowTarget.downloadRefused', { reason }));
+      return;
+    }
     const fileName = decodeUriTail(binaryUri) || selected.name;
     const result = await downloadResource(binaryUri, fileName, solidFetch);
     if (!result.ok) {
@@ -85,10 +128,30 @@ export function useOneDriveActions({
         `${translate('oneDriveLayout.toast.downloadFail', 'Download failed')}: ${result.reason}`,
       );
     }
-  }, [selected, entry, solidFetch, showError, translate]);
+  }, [selected, row, rowCheck, refusalReason, entry, solidFetch, showError, translate]);
 
   const handleDelete = useCallback(() => {
     if (!selected) return Promise.resolve();
+
+    // A row that stands for nothing of the owner's: nothing it points to is
+    // touched, and at most the row is removed from the catalog.
+    if (refusalReason !== null) {
+      if (!removesRowOnly) {
+        showError(translate('catalogRowTarget.deleteRefused', { reason: refusalReason }));
+        return Promise.resolve();
+      }
+      return runGuardedDelete({
+        resourceUri: selected.uri,
+        confirmMessage: translate('catalogRowTarget.removeRowConfirm', { reason: refusalReason, name: selected.name }),
+        failedMessage: translate('oneDriveLayout.toast.deleteFail', 'Delete failed'),
+        successMessage: translate('catalogRowTarget.removeRowSuccess', { name: selected.name }),
+        onSuccess: onAfterDelete,
+        run: async () => {
+          await removeFromCatalog(catalogUri!, row!.uri, solidFetch);
+          return { ok: true };
+        },
+      });
+    }
 
     // Soft-deletes when the owner and catalog data are available, otherwise
     // falls back to a permanent delete. A file also needs its own catalog
@@ -157,6 +220,10 @@ export function useOneDriveActions({
   }, [
     runGuardedDelete,
     selected,
+    row,
+    refusalReason,
+    removesRowOnly,
+    showError,
     catalogUri,
     storageRootUri,
     entry,
@@ -167,5 +234,5 @@ export function useOneDriveActions({
     onAfterDelete,
   ]);
 
-  return { handleCopyLink, handleDownload, handleDelete };
+  return { rowRefusal, removesRowOnly, handleCopyLink, handleDownload, handleDelete };
 }

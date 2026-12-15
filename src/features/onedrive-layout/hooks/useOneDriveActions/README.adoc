@@ -25,8 +25,10 @@ Owns the toast wiring and the delete confirmation prompts so `OneDriveLayout` is
 |===
 | Field | Description
 
+| `rowRefusal` | Why the selection's catalog row stands for nothing of the owner's (see below), or `null`
+| `removesRowOnly` | True when `handleDelete` would remove only the selection's refused row from the catalog; `OneDriveLayout` offers the delete action for it even on a selection it otherwise protects
 | `handleCopyLink` | Copies the selection URI to the clipboard and toasts the result
-| `handleDownload` | Downloads the file binary, toasts on failure
+| `handleDownload` | Downloads the file binary, toasts on failure. With a catalog row, only the file's own binary that the row names
 | `handleDelete` | Moves the selection to the Recycle bin when its required data is resolved (a file needs `storageRootUri`/`entry`/`catalogUri`/`ownerWebId` and a container of its own; a folder needs the same set minus `entry`); hard-deletes otherwise
 |===
 
@@ -39,6 +41,10 @@ A plain file that another Solid app put straight into a folder is listed as a fi
 A file row can be a folder that another app wrote, because every container that holds an `index.ttl` is shown as a file. `softDeleteFile` moves such a container to the Recycle bin as the folder it is. The hard-delete branch passes `singleFileOnly` for a file selection, so `deleteResource` refuses it instead of deleting a whole folder for good.
 
 Apart from a plain file, which has no Recycle bin form (above), the only way to permanently delete without going through the Recycle bin first is the purge action inside the bin itself (see link:../../../file-explorer/hooks/useTrashEntries/[useTrashEntries]). `SelectionActions` in My Files only offers one delete action, and it lands in the Recycle bin whenever soft delete's prerequisites are met.
+
+== Rows that stand for nothing of the owner
+
+A catalog row is data that other apps can write. Before download or delete, the selection's row (`catalogByContainer.get(selected.uri)`) is checked with `checkItemRow` of link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]: it has to stand for exactly the selection, as a file or folder of the owner's storage in the app's layout. A row for `private/diary.txt` (a plain file in a folder) or for `profile/card` fails. For such a row, nothing it points to is downloaded, moved, or deleted. Download shows `catalogRowTarget.downloadRefused` with the reason. Delete asks to remove only the row from the catalog (`catalogRowTarget.removeRowConfirm`, then `removeFromCatalog`); the catalog is the owner's own list, and the row's target stays as it is. A row that cannot be removed on its own (`isRemovableRow`: a fragment or query, the storage root's row, the catalog), a catalog that is not known yet, and any row while the storage root is not known yet get `catalogRowTarget.deleteRefused` with the reason, and nothing is removed. A selection without a row is no row's action and keeps the branches above.
 
 == See also
 
@@ -57,6 +63,8 @@ link:../[onedrive-layout/hooks]
 .Uses
 * link:../useSelectedResource/[useSelectedResource]
 * link:../../formatting/[formatting]
+* link:../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]
 * link:../../../file-explorer/hooks/useGuardedSoftDelete/[useGuardedSoftDelete]
 * link:../../../file-explorer/services/deleteResource/[deleteResource]
 * link:../../../file-explorer/services/softDeleteFile/[softDeleteFile]

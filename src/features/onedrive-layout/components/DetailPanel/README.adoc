@@ -6,7 +6,7 @@ Stateless.
 The parent shell controls `open`, `selected`, and `details`.
 The closed state is reported through `aria-hidden`, which lets CSS collapse the grid column with a transition.
 
-For files the panel shows a thumbnail preview, an inline editable description, the Has access row, and Type, Size, Created, and Modified rows. A file without a catalog row, such as a plain file that another app put straight into a folder, has no `index.ttl` to hold a description, so the panel offers no description field for it (`metadataUri` of link:../../hooks/useResourceDetails/[useResourceDetails] is undefined).
+For files the panel shows a thumbnail preview, an inline editable description, the Has access row, and Type, Size, Created, and Modified rows. A file without a catalog row, such as a plain file that another app put straight into a folder, has no `index.ttl` to hold a description, so the panel offers no description field for it (`metadataUri` of link:../../hooks/useResourceDetails/[useResourceDetails] is undefined). The same holds for a catalog row that stands for nothing of the owner's (`rowRefusal`); the panel then says why Solid.drive does not change what the row points to (`catalogRowTarget.detailsNotice`).
 For folders the layout is the same minus the thumbnail, the description, and Type, and Size is replaced with an item count.
 
 The preview kind comes from link:../../../file-explorer/hooks/useFilePreview/[useFilePreview], which derives it from the MIME type.

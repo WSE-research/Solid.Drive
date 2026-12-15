@@ -1712,6 +1712,11 @@ detail-panel-row {
   word-break: break-word;
   max-width: 65%;
 }
+.odl-details__notice {
+  margin: var(--odl-space-2) 0 0;
+  font-size: var(--odl-font-size-md);
+  color: var(--odl-text-muted);
+}
 
 /* ─── Editable description (rename / describe a resource) ─────────────── */
 

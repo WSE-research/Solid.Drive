@@ -51,6 +51,11 @@ vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOrigi
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 
+const mockRemoveFromCatalog = vi.fn();
+vi.mock('@/infrastructure/solid/catalog', () => ({
+  removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
+}));
+
 import { useOneDriveActions } from '../useOneDriveActions-file/useOneDriveActions';
 import type { CatalogEntry, SharedEntry } from '@/types';
 
@@ -96,6 +101,7 @@ const buildArgs = (overrides: Partial<Parameters<typeof useOneDriveActions>[0]> 
   catalogUri: 'https://pod.example/app/catalog.ttl',
   solidFetch: vi.fn() as unknown as typeof fetch,
   onAfterDelete: vi.fn(),
+  storageRootUri: 'https://pod.example/',
   ...overrides,
 });
 
@@ -164,7 +170,7 @@ describe('useOneDriveActions', () => {
 
     it('falls back to the container uri when there is no catalog entry', async () => {
       const { result } = renderHook(() =>
-        useOneDriveActions(buildArgs({ entry: null })),
+        useOneDriveActions(buildArgs({ entry: null, catalogByContainer: new Map() })),
       );
       await act(async () => {
         await result.current.handleDownload();
@@ -367,9 +373,24 @@ describe('useOneDriveActions', () => {
       expect(onAfterDelete).not.toHaveBeenCalled();
     });
 
-    it('falls back to deleteResource when storageRootUri is missing', async () => {
+    it('deletes nothing for a selection with a catalog row while the storage root is unknown, and says why', async () => {
+      // Without the storage root, no row can be checked against the rule for catalog rows.
       const { result } = renderHook(() =>
         useOneDriveActions({ ...softDeleteArgs(), storageRootUri: undefined }),
+      );
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.deleteRefused');
+      expect(mockConfirm).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    });
+
+    it('falls back to deleteResource when storageRootUri is missing and the selection has no catalog row', async () => {
+      const { result } = renderHook(() =>
+        useOneDriveActions({ ...softDeleteArgs(), storageRootUri: undefined, catalogByContainer: new Map() }),
       );
       await act(async () => {
         await result.current.handleDelete();
@@ -491,6 +512,96 @@ describe('useOneDriveActions', () => {
         await result.current.handleDelete();
       });
       expect(mockSoftDeleteFile).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('a selection whose catalog row stands for nothing of the owner', () => {
+    const owner = 'https://pod.example/profile/card#me';
+    const plainFile = { kind: 'file' as const, uri: 'https://pod.example/private/diary.txt', name: 'diary.txt' };
+    // A row that another app wrote for a file straight in a folder.
+    const foreignRow: CatalogEntry = { ...sampleCatalogEntry, uri: plainFile.uri, accessURL: plainFile.uri };
+    const foreignArgs = (overrides: Partial<Parameters<typeof useOneDriveActions>[0]> = {}) =>
+      buildArgs({
+        selected: plainFile,
+        catalogByContainer: new Map([[plainFile.uri, foreignRow]]),
+        ownerWebId: owner,
+        entry: { ...sampleSharedEntry, metadataUri: `${plainFile.uri}index.ttl`, binaryUri: plainFile.uri },
+        ...overrides,
+      });
+
+    beforeEach(() => {
+      mockRemoveFromCatalog.mockResolvedValue(undefined);
+    });
+
+    it('offers to remove only the row from the catalog, and leaves what it points to', async () => {
+      const onAfterDelete = vi.fn();
+      const solidFetch = vi.fn() as unknown as typeof fetch;
+      const { result } = renderHook(() => useOneDriveActions(foreignArgs({ onAfterDelete, solidFetch })));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockConfirm).toHaveBeenCalledWith('catalogRowTarget.removeRowConfirm');
+      expect(mockRemoveFromCatalog).toHaveBeenCalledWith('https://pod.example/app/catalog.ttl', plainFile.uri, solidFetch);
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+      expect(mockShowSuccess).toHaveBeenCalledWith('catalogRowTarget.removeRowSuccess');
+      expect(onAfterDelete).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the row when the owner cancels', async () => {
+      mockConfirm.mockResolvedValueOnce(false);
+      const { result } = renderHook(() => useOneDriveActions(foreignArgs()));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a row whose address carries a fragment', 'https://pod.example/app/catalog.ttl#x'],
+      ['the storage root\'s row', 'https://pod.example/'],
+    ])('removes nothing for %s, which can share its address with other statements, and says why', async (_label, rowUri) => {
+      const { result } = renderHook(() =>
+        useOneDriveActions(foreignArgs({ catalogByContainer: new Map([[plainFile.uri, { ...foreignRow, uri: rowUri }]]) })),
+      );
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.deleteRefused');
+      expect(mockConfirm).not.toHaveBeenCalled();
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    it('offers no removal while the catalog is unknown', async () => {
+      const { result } = renderHook(() => useOneDriveActions(foreignArgs({ catalogUri: null })));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.deleteRefused');
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    });
+
+    it('downloads nothing the row names, and says why', async () => {
+      const { result } = renderHook(() => useOneDriveActions(foreignArgs()));
+      await act(async () => {
+        await result.current.handleDownload();
+      });
+      expect(mockDownloadResource).not.toHaveBeenCalled();
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.downloadRefused');
+    });
+
+    it('downloads nothing for a file row that names a binary outside its own container', async () => {
+      const elsewhere = { ...sampleCatalogEntry, accessURL: 'https://pod.example/profile/card' };
+      const { result } = renderHook(() =>
+        useOneDriveActions(buildArgs({ catalogByContainer: new Map([[fileSelection.uri, elsewhere]]), entry: sampleSharedEntry })),
+      );
+      await act(async () => {
+        await result.current.handleDownload();
+      });
+      expect(mockDownloadResource).not.toHaveBeenCalled();
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.downloadRefused');
     });
   });
 });
