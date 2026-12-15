@@ -141,12 +141,12 @@
     "catalogProblem": {
       "unreadable": "The catalog of your files ({{catalog}}) could not be loaded, so titles, descriptions, Home, and search may be incomplete. Try again later.",
       "damaged": "Part of the catalog of your files ({{catalog}}) cannot be read, so some files may be missing from Home and search, or be shown without their titles and descriptions. Solid.Drive does not write to the catalog until the damaged part is repaired, so that no entry in it is lost.",
-      "not-a-catalog": "The document at the address of your catalog ({{catalog}}) is not a Solid.Drive catalog, for example a catalog of another app or an address book. Solid.Drive does not change it, and saves no uploads or new folders until there is a Solid.Drive catalog at that address."
+      "not-a-catalog": "The document at the address of your catalog ({{catalog}}) is not a Solid.Drive catalog, for example a catalog of another app or an address book. Solid.Drive does not change it, and saves no uploads or new folders until there is a Solid.Drive catalog at that address. A Solid.Drive catalog states <{{catalog}}> <http://purl.org/dc/terms/conformsTo> <https://purl.org/solid-drive/spec>. Move the document to another address, and Solid.Drive starts a new catalog here; if it is the catalog of your files after all, add that statement to it."
     },
     "trashCatalogProblem": {
       "unreadable": "The catalog of the Recycle bin ({{catalog}}) could not be loaded, so the Recycle bin may look empty or incomplete. Try again later.",
       "damaged": "Part of the catalog of the Recycle bin ({{catalog}}) cannot be read, so some deleted items may be missing here. Solid.Drive does not write to it until the damaged part is repaired, so that no entry in it is lost; until then nothing can be moved to the Recycle bin.",
-      "not-a-catalog": "The document at the address of the Recycle bin's catalog ({{catalog}}) is not a catalog. Solid.Drive does not change it, and moves nothing to the Recycle bin until there is a catalog at that address."
+      "not-a-catalog": "The document at the address of the Recycle bin's catalog ({{catalog}}) is not a Solid.Drive catalog. Solid.Drive does not change it, and moves nothing to the Recycle bin until there is a Solid.Drive catalog at that address. A Solid.Drive catalog states <{{catalog}}> <http://purl.org/dc/terms/conformsTo> <https://purl.org/solid-drive/spec>. Move the document to another address, and Solid.Drive starts a new catalog here; if it is the Recycle bin's catalog after all, add that statement to it."
     },
     "catalogWriteRefused": {
       "unreadable": "The catalog of your files could not be loaded, so nothing was saved. Try again later.",

@@ -23,7 +23,7 @@
  */
 
 import { Lexer as N3Lexer, Parser as N3Parser, Store as N3Store, DataFactory } from "n3";
-import type { Quad } from "n3";
+import type { Quad, Term } from "n3";
 import type { FetchFn, CatalogEntry } from "@/types";
 import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import { isInsideStorage } from "@/infrastructure/solid/storageScope";
@@ -113,6 +113,64 @@ const XSD_INTEGER = namedNode(`${RDF_NAMESPACES.XSD}integer`);
 const SD_HAS_PARENT = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}hasParent`);
 const SD_TAG = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`);
 const SOLID_DRIVE_SPECIFICATION = namedNode(SOLID_DRIVE_SPECIFICATION_URI);
+const RDFS_LABEL = namedNode("http://www.w3.org/2000/01/rdf-schema#label");
+
+/**
+ * What a catalog of an earlier version may state about itself besides its
+ * type and its rows: a name, a description, a modification time, as
+ * SolidOS or a hand edit adds them.
+ */
+const DESCRIPTIVE_CATALOG_PREDICATES = [DCTERMS_TITLE, DCTERMS_DESCRIPTION, RDFS_LABEL, DCTERMS_MODIFIED];
+
+/** What Solid.Drive states about a distribution, and the link to it. */
+const DISTRIBUTION_PREDICATES = [DCAT_DISTRIBUTION, DCAT_ACCESS_URL, DCAT_MEDIA_TYPE, DCAT_BYTE_SIZE];
+
+/**
+ * An IRI with the case of its scheme and host and a default port
+ * normalised, the way `URL` writes it; an IRI that is no URL as it is.
+ * `http:` and `https:` stay apart.
+ *
+ * @internal
+ */
+function normalisedIri(iri: string): string {
+  try {
+    return new URL(iri).href;
+  } catch {
+    return iri;
+  }
+}
+
+/**
+ * The subjects in `store` that name the catalog: its address as the app
+ * reads it, and the same address with another host case or an explicit
+ * default port, as another writer may have spelled it.
+ *
+ * @internal
+ */
+function catalogSubjects(store: N3Store, catalogUri: string): Term[] {
+  const normalised = normalisedIri(catalogUri);
+  return store.getSubjects(null, null, null).filter((subject) => subject.termType === "NamedNode" && normalisedIri(subject.value) === normalised);
+}
+
+/**
+ * Moves what `store` states about the catalog under another spelling of
+ * its address (see {@link catalogSubjects}) to the address the app uses,
+ * so that every row is found and changed under one subject. In a write,
+ * the statements under the other spelling are deleted and written again
+ * under this one.
+ *
+ * @internal
+ */
+function gatherCatalogStatements(store: N3Store, catalogUri: string): void {
+  const catalog = namedNode(catalogUri);
+  for (const subject of catalogSubjects(store, catalogUri)) {
+    if (subject.equals(catalog)) continue;
+    for (const statement of store.getQuads(subject, null, null, null)) {
+      store.removeQuad(statement);
+      store.addQuad(quad(catalog, statement.predicate, statement.object, statement.graph));
+    }
+  }
+}
 
 /**
  * Turtle for a new, empty catalog. Declares an explicit `@base` so the
@@ -308,6 +366,7 @@ async function performCatalogWrite(
       catalogUri,
       fetch,
       async (store) => {
+        gatherCatalogStatements(store, catalogUri);
         markCatalog(store, catalogUri);
         return mutate(store);
       },
@@ -737,11 +796,12 @@ function entriesFromQuads(quads: Quad[], catalogUri: string): CatalogEntry[] {
   const HAS_PARENT = `${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}hasParent`;
   const TAG = `${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`;
 
-  const datasetUris = store
-    .getObjects(namedNode(catalogUri), `${DCAT}dataset`, null)
-    .filter((term) => term.termType === "NamedNode")
-    .map((term) => term.value)
-    .filter(isUserVisibleDatasetUri);
+  const datasetUris = [...new Set(
+    catalogSubjects(store, catalogUri)
+      .flatMap((catalog) => store.getObjects(catalog, `${DCAT}dataset`, null))
+      .filter((term) => term.termType === "NamedNode")
+      .map((term) => term.value),
+  )].filter(isUserVisibleDatasetUri);
 
   // An empty subject would match every subject in the store, so a value is
   // only looked up for a node that is really there.
@@ -1000,29 +1060,52 @@ function isEmptyDocument(text: string, isJsonLd: boolean, parseError: Error | nu
  * Solid.Drive catalog.
  *
  * @remarks
- * A document without the marker counts as written by an earlier version
- * when its own IRI is a catalog (typed `dcat:Catalog`, or listing rows
- * with `dcat:dataset`), the document describes no other catalog, and it
- * states nothing about the catalog but that type and its rows. Every
- * version wrote its catalog that way; another app's DCAT catalog usually
- * has a subject of its own or a title, and an address book has neither.
- * An empty document is a catalog that nothing was written to yet.
+ * The catalog's address counts in every spelling that differs only in
+ * host case or an explicit default port ({@link catalogSubjects}); `http:`
+ * and `https:` do not count as one. A document without the marker counts
+ * as written by an earlier version when its own IRI is a catalog (typed
+ * `dcat:Catalog`, or listing rows with `dcat:dataset`), the document
+ * describes no other catalog, and it states nothing about the catalog but
+ * that type, its rows, and a title, description, label, or modification
+ * time ({@link DESCRIPTIVE_CATALOG_PREDICATES}). Every version wrote its
+ * catalog that way; another app's DCAT catalog usually has a subject of
+ * its own or a publisher, and an address book has neither. So does an
+ * untyped document that holds nothing but what Solid.Drive states about
+ * distributions: what an earlier version, which wrote no type, left after
+ * the last row was removed. An empty document is a catalog that nothing
+ * was written to yet.
  *
  * @internal
  */
 function catalogStanding(quads: Quad[], catalogUri: string): "marked" | "earlier-version" | "foreign" {
   const store = new N3Store(quads);
+  gatherCatalogStatements(store, catalogUri);
   const catalog = namedNode(catalogUri);
   if (store.has(quad(catalog, DCTERMS_CONFORMS_TO, SOLID_DRIVE_SPECIFICATION))) return "marked";
   if (quads.length === 0) return "earlier-version";
   const typed = store.has(quad(catalog, RDF_TYPE, DCAT_CATALOG_CLASS));
   const hasRows = store.countQuads(catalog, DCAT_DATASET, null, null) > 0;
-  const onlyTypeAndRows = store.getQuads(catalog, null, null, null).every(
-    (statement) => statement.predicate.equals(DCAT_DATASET) || (statement.predicate.equals(RDF_TYPE) && statement.object.equals(DCAT_CATALOG_CLASS)),
+  if (!typed && !hasRows) return store.getQuads(null, null, null, null).every(isDistributionStatement) ? "earlier-version" : "foreign";
+  const onlyOwnStatements = store.getQuads(catalog, null, null, null).every(
+    (statement) =>
+      statement.predicate.equals(DCAT_DATASET) ||
+      (statement.predicate.equals(RDF_TYPE) && statement.object.equals(DCAT_CATALOG_CLASS)) ||
+      DESCRIPTIVE_CATALOG_PREDICATES.some((predicate) => statement.predicate.equals(predicate)),
   );
   const otherCatalog = [...store.getSubjects(RDF_TYPE, DCAT_CATALOG_CLASS, null), ...store.getSubjects(DCAT_DATASET, null, null)]
     .some((subject) => !subject.equals(catalog));
-  return (typed || hasRows) && onlyTypeAndRows && !otherCatalog ? "earlier-version" : "foreign";
+  return onlyOwnStatements && !otherCatalog ? "earlier-version" : "foreign";
+}
+
+/**
+ * True for a statement of the kind Solid.Drive makes about a distribution:
+ * its type, address, media type, or size, or the link of a row to it.
+ *
+ * @internal
+ */
+function isDistributionStatement(statement: Quad): boolean {
+  if (statement.predicate.equals(RDF_TYPE)) return statement.object.equals(DCAT_DISTRIBUTION_CLASS);
+  return DISTRIBUTION_PREDICATES.some((predicate) => statement.predicate.equals(predicate));
 }
 
 /**

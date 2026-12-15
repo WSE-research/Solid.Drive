@@ -133,6 +133,8 @@ for (const [label, document, shownName] of [
     const { page, close } = await freshLogin(browser, peach);
     await openMyFiles(page);
     await expect(notice(page)).toContainText("is not a Solid.Drive catalog", { timeout: UI_TIMEOUTS.medium });
+    await expect(notice(page)).toContainText(`<${peach.pod.catalogUri}> <${DCTERMS}conformsTo> <${SPECIFICATION}>`);
+    await expect(notice(page)).toContainText("Move the document to another address, and Solid.Drive starts a new catalog here");
     await expect(page.getByText(shownName)).toHaveCount(0);
 
     await uploadThroughCreateMenu(page, `notes-${Date.now()}.txt`);

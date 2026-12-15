@@ -291,6 +291,23 @@ const earlierCatalogs: [string, string, string[]][] = [
     [],
   ],
   [
+    'version 1.0 after its last row was removed: no type, only an orphaned distribution',
+    `<${instanceOf('removed.png')}#dist> a <${DCAT}Distribution> ; <${DCAT}accessURL> <${root}files/removed.png/removed.png> ; <${DCAT}mediaType> "image/png" ; <${DCAT}byteSize> 3 .
+`,
+    [],
+  ],
+  [
+    'version 2.1 with a title, a label, a description, and a modification time that SolidOS or a hand edit added',
+    `@prefix dcat: <${DCAT}> .
+@prefix dcterms: <${DCTERMS}> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+<${catalogUri}> a dcat:Catalog ; dcterms:title "My files" ; rdfs:label "Files" ; dcterms:description "Everything in my Pod" ;
+  dcterms:modified "2026-11-30T08:00:00Z" ; dcat:dataset <${root}> .
+<${root}> a dcat:Dataset ; dcterms:conformsTo <${SD}Folder> ; dcterms:publisher <${owner}> .
+`,
+    [root],
+  ],
+  [
     'Solid.Sync, with a row of its own',
     `<${catalogUri}> a <${DCAT}Catalog> ; <${DCAT}dataset> <${root}sync/notes.txt/index.ttl> .
 <${root}sync/notes.txt/index.ttl> a <${DCAT}Dataset>, <${SD}File> ;
@@ -362,6 +379,51 @@ describe('A catalog written by an earlier version gets the marker', () => {
     const read = await readCatalog(catalogUri, pod.fetch);
     expect(read.marked).toBe(true);
     expect(read.entries.map((entry) => entry.uri).sort()).toEqual([...rows, instanceOf('new.png')].sort());
+  });
+});
+
+describe('A catalog whose address is spelled in another way is the catalog', () => {
+  const variant = 'https://POD.example:443/catalog.ttl';
+  const underVariant = `<${variant}> a <${DCAT}Catalog> ; <${DCAT}dataset> <${instanceOf('old.png')}> .
+<${instanceOf('old.png')}> a <${DCAT}Dataset> ; <${DCTERMS}title> "old.png" .
+`;
+
+  it('lists the rows of a catalog written under its address in another host case and with the default port', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, underVariant, 'text/turtle');
+
+    const read = await readCatalog(catalogUri, pod.fetch);
+
+    expect(read).toMatchObject({ failure: null, marked: false });
+    expect(read.entries.map((entry) => entry.uri)).toEqual([instanceOf('old.png')]);
+  });
+
+  it('moves what the catalog states under the other spelling to its address when it writes, and marks it', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, underVariant, 'text/turtle');
+
+    await upload(pod, 'new.png');
+
+    const statements = quadsOf(pod.body(catalogUri)!);
+    expect(statements.filter((statement) => statement.subject.value === variant)).toEqual([]);
+    expect(isMarked(pod.body(catalogUri)!)).toBe(true);
+    expect((await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.uri).sort()).toEqual([instanceOf('new.png'), instanceOf('old.png')].sort());
+  });
+
+  it('does not take a catalog under the http address for the https one', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, underVariant.replace(variant, 'http://pod.example/catalog.ttl'), 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ entries: [], failure: 'not-a-catalog' });
+  });
+});
+
+describe('What the notice tells the owner of a document that is not a Solid.Drive catalog', () => {
+  it.each(['catalogProblem', 'trashCatalogProblem'])('names the marker statement and says that moving the document away lets Solid.Drive start a new catalog (%s)', (texts) => {
+    const notice = englishTranslate(`fileExplorer.${texts}.not-a-catalog`, { catalog: catalogUri });
+
+    expect(notice).toContain(`<${catalogUri}> <${DCTERMS}conformsTo> <${SPECIFICATION}>`);
+    expect(notice).toContain('Move the document to another address');
   });
 });
 
