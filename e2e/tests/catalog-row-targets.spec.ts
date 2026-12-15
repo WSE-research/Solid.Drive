@@ -8,9 +8,9 @@ import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 /**
  * The catalog is a document that other Solid apps can write as well. A row
  * that another app wrote for something that is no file or folder of
- * Solid.drive (the profile, a plain file in a folder) must not make the app
- * act on what it points to: nothing is moved or opened to anyone, and the
- * owner is told why.
+ * Solid.drive (the profile, a plain file in a folder, a whole folder named
+ * through its `index.ttl`) must not make the app act on what it points
+ * to: nothing is moved or opened to anyone, and the owner is told why.
  */
 
 const TURTLE = "text/turtle";
@@ -20,7 +20,7 @@ const DOCUMENT_CLASS = "http://schema.org/DigitalDocument";
 async function writeCatalogWithForeignRow(
   authedFetch: typeof fetch,
   pod: PodIdentity,
-  row: { uri: string; title: string },
+  row: { uri: string; title: string; accessUrl?: string },
 ): Promise<void> {
   const body = `@prefix dcat: <http://www.w3.org/ns/dcat#> .
 @prefix dcterms: <http://purl.org/dc/terms/> .
@@ -31,7 +31,7 @@ async function writeCatalogWithForeignRow(
   dcterms:title "${row.title}" ; dcterms:publisher <${pod.webId}> ;
   dcterms:modified "${new Date().toISOString()}" ;
   dcat:distribution <${row.uri}#dist> .
-<${row.uri}#dist> a dcat:Distribution ; dcat:accessURL <${row.uri}> ; dcat:mediaType "text/plain" ; dcat:byteSize 5 .
+<${row.uri}#dist> a dcat:Distribution ; dcat:accessURL <${row.accessUrl ?? row.uri}> ; dcat:mediaType "text/plain" ; dcat:byteSize 5 .
 `;
   const put = await authedFetch(pod.catalogUri, { method: "PUT", headers: { "Content-Type": TURTLE }, body });
   expect(put.ok).toBe(true);
@@ -145,6 +145,73 @@ test("A row of another app that points at the profile does not change who can re
   expect(await (await peach.authedFetch(`${profile}.acl`)).text()).toBe(profileAclBefore);
   expect((await peach.authedFetch(`${peach.pod.storageRoot}profile/.acl`)).status).toBe(404);
   expect((await parni.authedFetch(`${peach.pod.storageRoot}profile/`)).ok).toBe(false);
+
+  await close();
+});
+
+test("A row of another app that names a whole folder through its index.ttl moves, shares, and opens nothing in that folder", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+
+  // A folder with a description of another app, three files, and a subfolder; the row names the folder as one file.
+  const folderName = `private-${Date.now()}`;
+  const folder = `${peach.pod.storageRoot}${folderName}/`;
+  const files = [`${folder}diary.txt`, `${folder}taxes.txt`, `${folder}letters/2026.txt`];
+  const description = await peach.authedFetch(`${folder}index.ttl`, {
+    method: "PUT",
+    headers: { "Content-Type": TURTLE },
+    body: "<> a <http://example.org/FolderDescription> .",
+  });
+  expect(description.ok).toBe(true);
+  for (const file of files) {
+    const put = await peach.authedFetch(file, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "kept" });
+    expect(put.ok).toBe(true);
+  }
+  const title = `Folder of another app ${Date.now()}`;
+  await writeCatalogWithForeignRow(peach.authedFetch, peach.pod, { uri: `${folder}index.ttl`, title, accessUrl: files[0] });
+
+  // Parni asks for the folder, as for a file.
+  await postFileAccessRequest(parni.authedFetch, peach.pod.inboxUri, parni.pod.webId, folder);
+
+  const { page, close } = await freshLogin(browser, peach);
+
+  // Approving the request grants nothing, says why, and leaves the request to be denied.
+  await openRequestsPanel(page);
+  const request = page.locator("requests-panel-item").filter({ hasText: folder });
+  await expect(request).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await request.getByRole("button", { name: /^(Approve|Genehmigen)$/ }).click();
+  await expect(page.locator(".requests-panel__error")).toContainText("holds more than one file", { timeout: UI_TIMEOUTS.medium });
+  await expect(page.locator("requests-panel-item").filter({ hasText: folder })).toHaveCount(1);
+  await shot(page, "approval refused for a folder");
+
+  // Sharing the row says why it cannot be shared.
+  await openMyFiles(page);
+  await selectSearchHit(page, title);
+  await page.locator("selection-actions").getByRole("button", { name: "Share", exact: true }).click();
+  const sharePanel = page.locator(".odl-dialog-content share-panel");
+  await expect(sharePanel.getByRole("alert")).toContainText("cannot be shared", { timeout: UI_TIMEOUTS.medium });
+  await expect(sharePanel.getByRole("alert")).toContainText("holds more than one file");
+  await shot(page, "share refused for a folder");
+  // Close, not Escape: Escape also clears the selection.
+  await page.locator(".odl-dialog-content").getByRole("button", { name: "Close" }).click();
+  await expect(page.locator(".odl-dialog-content")).toHaveCount(0);
+
+  // Moving it to the Recycle bin moves nothing, and says why.
+  await page.locator("selection-actions").getByRole("button", { name: "Move to bin", exact: true }).click();
+  const dialog = page.locator("confirm-dialog");
+  await expect(dialog).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await dialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.locator(".toast").last()).toContainText("Nothing was moved or deleted", { timeout: UI_TIMEOUTS.medium });
+  await expect(page.locator(".toast").last()).toContainText("holds more than one file");
+  await shot(page, "move refused for a folder");
+
+  // Everything is where it was, nothing went to the Recycle bin, and nobody else can read any of it.
+  for (const file of [`${folder}index.ttl`, ...files]) {
+    expect((await peach.authedFetch(file)).status, file).toBe(200);
+    expect((await parni.authedFetch(file)).ok, file).toBe(false);
+  }
+  expect((await peach.authedFetch(`${peach.pod.storageRoot}trash/catalog.ttl`)).status).toBe(404);
+  expect((await peach.authedFetch(`${folder}.acl`)).status).toBe(404);
+  expect(await (await peach.authedFetch(peach.pod.catalogUri)).text()).toContain(`${folder}index.ttl`);
 
   await close();
 });
