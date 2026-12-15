@@ -90,11 +90,15 @@ type SharePanelProps = {
   appContainerUri: string;
   contacts: string[];
   sharedEntry: SharedEntry;
+  /** The owner's storage root; only a file or folder below it is shared. */
+  storageRootUri: string | null | undefined;
 };
 
 /**
  * Panel for granting and revoking file access to contacts.
- * Manages ACLs and per-contact shared catalog entries.
+ * Manages ACLs and per-contact shared catalog entries. For an item that
+ * is no file or folder of the owner (see `catalogRowTarget`), it only
+ * says why it cannot be shared.
  *
  * @public
  */
@@ -104,17 +108,19 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   appContainerUri,
   contacts,
   sharedEntry,
+  storageRootUri,
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
   const ownerWebId = session.webId ?? "";
 
-  const { grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
+  const { refusal, grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
     containerUri,
     catalogUri,
     appContainerUri,
     ownerWebId,
-    sharedEntry
+    sharedEntry,
+    storageRootUri,
   );
 
   useEffect(() => {
@@ -135,6 +141,17 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   const hasNoGrantees = validGrantees.length === 0;
 
   if (!ownerWebId) return null;
+
+  if (refusal) {
+    return (
+      <share-panel>
+        <p className="share-panel__heading">{translate("sharePanel.access")}</p>
+        <p className="share-panel__error" role="alert">
+          {translate("catalogRowTarget.shareRefused", { reason: translate(`catalogRowTarget.${refusal}`) })}
+        </p>
+      </share-panel>
+    );
+  }
 
   return (
     <share-panel>

@@ -3,10 +3,12 @@
  * Manages WAC permissions for sharing files with contacts.
  */
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
-import { discoverAclUri, ensureDiscoveryAccess, readAclAgents, writeAcl } from "@/infrastructure/wac/aclManager";
+import { CONTAINER_READ, discoverAclUri, ensureDiscoveryAccess, readAclAgents, writeReadGrants } from "@/infrastructure/wac/aclManager";
 import { removeFromCatalog } from "@/infrastructure/solid/catalog";
+import { isTargetContainer, resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
+import type { RowTargetProblem } from "@/infrastructure/solid/catalogRowTarget";
 import { getSharedCatalogUri } from "@/infrastructure/solid/sharedCatalog";
 import { syncSharedCatalog } from "@/features/sharing/services/sharedCatalogWriter";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
@@ -58,6 +60,12 @@ async function readGranteesWithRetry(
 }
 
 interface UseAclManagerReturn {
+  /**
+   * Why the shared item is no file or folder of the owner's storage in the
+   * app's layout (see `catalogRowTarget`), or null when it is one. While
+   * it is set, no access rule is read or written.
+   */
+  refusal: RowTargetProblem | null;
   aclUri: string | null;
   grantees: string[];
   loading: boolean;
@@ -75,7 +83,15 @@ interface UseAclManagerReturn {
  * @param catalogUri - URI of the owner's main catalog
  * @param appContainerUri - URI of the app's container
  * @param ownerWebId - WebID of the file owner
- * @param sharedEntry - Metadata for the shared file
+ * @param sharedEntry - Metadata for the shared file; its `metadataUri` is the item's catalog row
+ * @param storageRootUri - The owner's storage root
+ *
+ * @remarks
+ * Only an item whose catalog row (`sharedEntry.metadataUri`) stands for
+ * exactly `containerUri`, as a file or folder of the owner's storage in
+ * the app's layout, is shared (see `catalogRowTarget`). For any other
+ * item, `refusal` says why, and nothing is read or written: neither the
+ * access rule nor a contact's shared catalog.
  *
  * @public
  */
@@ -84,9 +100,15 @@ export function useAclManager(
   catalogUri: string,
   appContainerUri: string,
   ownerWebId: string,
-  sharedEntry: SharedEntry
+  sharedEntry: SharedEntry,
+  storageRootUri: string | null | undefined,
 ): UseAclManagerReturn {
   const { fetch: solidFetch } = useSolidAuth();
+  const refusal = useMemo((): RowTargetProblem | null => {
+    const result = resolveCatalogRowTarget(sharedEntry.metadataUri, { storageRootUri, webId: ownerWebId, catalogUri });
+    if (!result.ok) return result.problem;
+    return isTargetContainer(result, containerUri) ? null : "notInLayout";
+  }, [sharedEntry.metadataUri, storageRootUri, ownerWebId, catalogUri, containerUri]);
   const [aclUri, setAclUri] = useState<string | null>(null);
   const [grantees, setGrantees] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,6 +128,10 @@ export function useAclManager(
   );
 
   const loadAcl = useCallback(async () => {
+    if (refusal) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -128,15 +154,15 @@ export function useAclManager(
     } finally {
       setLoading(false);
     }
-  }, [appContainerUri, catalogUri, containerUri, ownerWebId, solidFetch, writeSharedEntry]);
+  }, [appContainerUri, catalogUri, containerUri, ownerWebId, refusal, solidFetch, writeSharedEntry]);
 
   const grant = useCallback(async (contactWebId: string) => {
-    if (!aclUri) return;
+    if (!aclUri || refusal) return;
     setIsSaving(true);
     setError(null);
     try {
       const newGrantees = [...grantees, contactWebId];
-      await writeAcl(aclUri, containerUri, ownerWebId, newGrantees, solidFetch);
+      await writeReadGrants(aclUri, containerUri, ownerWebId, newGrantees, CONTAINER_READ, solidFetch);
       setGrantees(newGrantees);
       notifyAclChanged(containerUri);
       try {
@@ -151,15 +177,15 @@ export function useAclManager(
     } finally {
       setIsSaving(false);
     }
-  }, [aclUri, appContainerUri, catalogUri, containerUri, grantees, ownerWebId, solidFetch, writeSharedEntry]);
+  }, [aclUri, appContainerUri, catalogUri, containerUri, grantees, ownerWebId, refusal, solidFetch, writeSharedEntry]);
 
   const revoke = useCallback(async (contactWebId: string) => {
-    if (!aclUri) return;
+    if (!aclUri || refusal) return;
     setIsSaving(true);
     setError(null);
     try {
       const newGrantees = grantees.filter((granteeWebId) => granteeWebId !== contactWebId);
-      await writeAcl(aclUri, containerUri, ownerWebId, newGrantees, solidFetch);
+      await writeReadGrants(aclUri, containerUri, ownerWebId, newGrantees, CONTAINER_READ, solidFetch);
       setGrantees(newGrantees);
       notifyAclChanged(containerUri);
       try {
@@ -174,7 +200,7 @@ export function useAclManager(
     } finally {
       setIsSaving(false);
     }
-  }, [aclUri, appContainerUri, containerUri, grantees, ownerWebId, sharedEntry, solidFetch]);
+  }, [aclUri, appContainerUri, containerUri, grantees, ownerWebId, refusal, sharedEntry, solidFetch]);
 
-  return { aclUri, grantees, loading, error, isSaving, loadAcl, grant, revoke };
+  return { refusal, aclUri, grantees, loading, error, isSaving, loadAcl, grant, revoke };
 }

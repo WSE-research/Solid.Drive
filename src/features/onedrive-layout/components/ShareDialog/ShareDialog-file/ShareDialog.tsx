@@ -21,6 +21,8 @@ interface ShareDialogProps {
   appContainerUri: string;
   contacts: string[];
   sharedEntry: SharedEntry;
+  /** The owner's storage root; only a file or folder below it is shared. */
+  storageRootUri: string | null | undefined;
 }
 
 /**
@@ -34,6 +36,7 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
   appContainerUri,
   contacts,
   sharedEntry,
+  storageRootUri,
 }) => {
   const [translate] = useTranslation();
   return (
@@ -61,6 +64,7 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
             appContainerUri={appContainerUri}
             contacts={contacts}
             sharedEntry={sharedEntry}
+            storageRootUri={storageRootUri}
           />
         </Dialog.Content>
       </Dialog.Portal>

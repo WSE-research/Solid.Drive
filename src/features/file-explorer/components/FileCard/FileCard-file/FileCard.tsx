@@ -307,6 +307,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
           appContainerUri={appContainerUri}
           contacts={contacts}
           sharedEntry={sharedEntry}
+          storageRootUri={ownerStorageRoot}
         />
       )}
 
