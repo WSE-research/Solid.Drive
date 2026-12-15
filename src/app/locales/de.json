@@ -546,6 +546,7 @@
     "settings": "Der Eintrag zeigt auf Ihre Einstellungen.",
     "appData": "Der Eintrag zeigt auf den Ordner, in dem Solid.drive seine eigenen Daten speichert.",
     "notOneFile": "Der Eintrag steht für einen Ordner, der mehr als eine Datei enthält.",
+    "binaryUnknown": "Der Eintrag nennt den Inhalt der Datei nicht.",
     "deleteRefused": "Nichts wurde verschoben oder gelöscht. {{reason}}",
     "shareRefused": "Dieses Element kann nicht geteilt werden, und wer darauf zugreifen darf, bleibt unverändert. {{reason}}",
     "downloadRefused": "Dieses Element kann nicht heruntergeladen werden. {{reason}}",

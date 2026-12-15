@@ -64,7 +64,9 @@ export const RecentView: FunctionComponent = () => {
       const result = resolveCatalogRowTarget(entry.uri, { storageRootUri, webId: session.webId, catalogUri });
       const binaryUri = result.ok ? rowBinaryUri(result.target, entry.accessURL) : undefined;
       if (!binaryUri) {
-        const problem = result.ok ? 'notInLayout' : result.problem;
+        // A file row of the owner that names no binary at all is no foreign row.
+        const namesNoBinary = result.ok && result.target.kind === 'file' && !entry.accessURL;
+        const problem = result.ok ? (namesNoBinary ? 'binaryUnknown' : 'notInLayout') : result.problem;
         showError(translate('catalogRowTarget.openRefused', { reason: translate(`catalogRowTarget.${problem}`) }));
         return;
       }

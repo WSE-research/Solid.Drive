@@ -8,13 +8,14 @@ const mockShowSuccess = vi.fn();
 const mockShowError = vi.fn();
 const mockConfirm = vi.fn();
 
+const { mockTranslate } = vi.hoisted(() => ({
+  mockTranslate: vi.fn((key: string, fallbackOrOpts?: unknown) =>
+    typeof fallbackOrOpts === 'string'
+      ? fallbackOrOpts
+      : (fallbackOrOpts as { defaultValue?: string } | undefined)?.defaultValue ?? key),
+}));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => [
-    (key: string, fallbackOrOpts?: unknown) =>
-      typeof fallbackOrOpts === 'string'
-        ? fallbackOrOpts
-        : (fallbackOrOpts as { defaultValue?: string } | undefined)?.defaultValue ?? key,
-  ],
+  useTranslation: () => [mockTranslate],
 }));
 
 vi.mock('@/shared/contexts/NotificationContext', () => ({
@@ -657,6 +658,20 @@ describe('useOneDriveActions', () => {
       });
       expect(mockDownloadResource).not.toHaveBeenCalled();
       expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.downloadRefused');
+    });
+
+    it('downloads nothing for a file row that names no binary, and says that the row names none', async () => {
+      const unnamed = { ...sampleCatalogEntry, accessURL: '' };
+      const { result } = renderHook(() =>
+        useOneDriveActions(buildArgs({ catalogByContainer: new Map([[fileSelection.uri, unnamed]]), entry: sampleSharedEntry })),
+      );
+      await act(async () => {
+        await result.current.handleDownload();
+      });
+      expect(mockDownloadResource).not.toHaveBeenCalled();
+      expect(mockShowError).toHaveBeenCalledWith('catalogRowTarget.downloadRefused');
+      expect(mockTranslate).toHaveBeenCalledWith('catalogRowTarget.binaryUnknown');
+      expect(mockTranslate).not.toHaveBeenCalledWith('catalogRowTarget.notInLayout');
     });
 
     it('downloads nothing for a file row that names a binary outside its own container', async () => {

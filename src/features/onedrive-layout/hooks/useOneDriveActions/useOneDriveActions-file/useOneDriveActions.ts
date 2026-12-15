@@ -122,7 +122,10 @@ export function useOneDriveActions({
     // With a row, only the file's own binary that the row names is downloaded.
     const binaryUri = row ? rowCheck?.binaryUri : (entry?.binaryUri ?? selected.uri);
     if (!binaryUri) {
-      const reason = refusalReason ?? translate('catalogRowTarget.notInLayout');
+      // A row of the owner's file that names no binary at all is no foreign
+      // row; it only cannot say what to download.
+      const namesNoBinary = !refusalReason && rowCheck?.target?.kind === 'file' && !row?.accessURL;
+      const reason = refusalReason ?? translate(namesNoBinary ? 'catalogRowTarget.binaryUnknown' : 'catalogRowTarget.notInLayout');
       showError(translate('catalogRowTarget.downloadRefused', { reason }));
       return;
     }

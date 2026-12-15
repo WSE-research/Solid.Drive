@@ -28,7 +28,7 @@ Owns the toast wiring and the delete confirmation prompts so `OneDriveLayout` is
 | `rowRefusal` | Why the selection's catalog row stands for nothing of the owner's (see below), or `null`
 | `removesRowOnly` | True when `handleDelete` would remove only the selection's refused row from the catalog; `OneDriveLayout` offers the delete action for it even on a selection it otherwise protects
 | `handleCopyLink` | Copies the selection URI to the clipboard and toasts the result
-| `handleDownload` | Downloads the file binary, toasts on failure. With a catalog row, only the file's own binary that the row names
+| `handleDownload` | Downloads the file binary, toasts on failure. With a catalog row, only the file's own binary that the row names; a file row that names no binary at all is refused with `catalogRowTarget.binaryUnknown`
 | `handleDelete` | Moves the selection to the Recycle bin when its required data is resolved (a file needs `storageRootUri`/`entry`/`catalogUri`/`ownerWebId` and a container of its own; a folder needs the same set minus `entry`); hard-deletes otherwise
 |===
 

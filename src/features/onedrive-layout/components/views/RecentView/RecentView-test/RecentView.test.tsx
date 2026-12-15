@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { CatalogEntry } from '@/types';
 
+const { mockTranslate } = vi.hoisted(() => ({
+  mockTranslate: vi.fn((_key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : _key)),
+}));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => [(_key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : _key)],
+  useTranslation: () => [mockTranslate],
 }));
 
 const mockWebId: { current: string | undefined } = {
@@ -227,15 +230,16 @@ describe('RecentView', () => {
   });
 
   it.each([
-    ['points at the profile', makeEntry({ uri: 'https://owner.example/profile/card', accessURL: 'https://owner.example/profile/card' })],
-    ['names a binary outside its own container', makeEntry({ accessURL: 'https://owner.example/profile/card' })],
-    ['names no binary', makeEntry({ accessURL: '' })],
-  ])('opens and downloads nothing for a row that %s, and says why', (_label, entry) => {
+    ['points at the profile', makeEntry({ uri: 'https://owner.example/profile/card', accessURL: 'https://owner.example/profile/card' }), 'catalogRowTarget.profile'],
+    ['names a binary outside its own container', makeEntry({ accessURL: 'https://owner.example/profile/card' }), 'catalogRowTarget.notInLayout'],
+    ['names no binary', makeEntry({ accessURL: '' }), 'catalogRowTarget.binaryUnknown'],
+  ])('opens and downloads nothing for a row that %s, and says why', (_label, entry, reason) => {
     mockEntries.current = [entry];
     render(<RecentView />);
     fireEvent.click(screen.getByTestId('visible-row'));
     expect(screen.queryByTestId('preview-modal')).not.toBeInTheDocument();
     expect(showError).toHaveBeenCalledWith('catalogRowTarget.openRefused');
+    expect(mockTranslate).toHaveBeenCalledWith('catalogRowTarget.openRefused', { reason });
     expect(mockDownloadResource).not.toHaveBeenCalled();
   });
 

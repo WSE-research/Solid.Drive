@@ -12,7 +12,7 @@ The chip row uses the inline chips above 1200px, the `TypeFilterChipsDropdown` (
 All filter, search, and sort state lives in link:../../../hooks/useRecentFilters/[useRecentFilters].
 
 Clicking a row, or activating it with Enter or Space, opens the same full-screen preview dialog used for shared files, filled in with that row's file, title, and type. Download works the same way it does everywhere else in the app.
-A row is opened only when it stands for a file of the owner's storage in the app's layout, and only through the file's own binary that the row names (link:../../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]). For any other row, such as one of another app that points at the profile, nothing is read and a toast says why (`catalogRowTarget.openRefused`).
+A row is opened only when it stands for a file of the owner's storage in the app's layout, and only through the file's own binary that the row names (link:../../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]). For any other row, such as one of another app that points at the profile, nothing is read and a toast says why (`catalogRowTarget.openRefused`). A file row of the owner that names no binary at all gets a reason of its own (`catalogRowTarget.binaryUnknown`).
 
 == Internal pieces
 
