@@ -12,6 +12,16 @@ const PUBLISHER = 'https://pod.example/profile/card#me';
 type ServerKind = 'n3-patch' | 'put-only';
 
 /**
+ * What the server sends to tell versions apart: a strong entity tag; a
+ * weak one with a `Last-Modified` date that stays in the same second (so
+ * `If-Unmodified-Since` cannot see a change); or nothing at all.
+ */
+type Validators = 'strong-etag' | 'weak-etag-same-second' | 'none';
+
+/** Every version gets this date, as when all writes land within one second. */
+const SAME_SECOND = 'Sun, 13 Dec 2026 10:00:00 GMT';
+
+/**
  * An in-memory Solid server with faithful concurrency semantics: every
  * write gets a new strong ETag, PUT honors If-Match and If-None-Match per
  * RFC 9110 (412 on mismatch), and, for 'n3-patch', N3 Patch is applied
@@ -19,6 +29,8 @@ type ServerKind = 'n3-patch' | 'put-only';
  * 404 when the document is missing, and 422 when inserts or deletes
  * contain blank nodes, as CSS does (Solid Protocol, 5.3.1).
  * A 'put-only' server answers 405 to PATCH, like a server without N3 Patch.
+ * `validators` chooses what the server sends to tell versions apart; it
+ * honours `If-Unmodified-Since` at one-second resolution.
  *
  * `beforeResponding` runs before a response is returned, so a test can
  * let another client complete a whole write in the middle of this one.
@@ -27,10 +39,13 @@ class FakePod {
   private readonly docs = new Map<string, { text: string; version: number }>();
   private nextVersion = 1;
   beforeResponding: (method: string, url: string) => Promise<void> = async () => {};
+  readonly requests: { method: string; url: string }[] = [];
   private readonly kind: ServerKind;
+  private readonly validators: Validators;
 
-  constructor(kind: ServerKind) {
+  constructor(kind: ServerKind, validators: Validators = 'strong-etag') {
     this.kind = kind;
+    this.validators = validators;
   }
 
   text(url: string): string {
@@ -53,6 +68,7 @@ class FakePod {
   readonly fetch: FetchFn = async (input, init) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
+    this.requests.push({ method, url });
     const response = this.handle(url, method, (init?.headers as Record<string, string> | undefined) ?? {}, String(init?.body ?? ''));
     await this.beforeResponding(method, url);
     return response;
@@ -63,7 +79,12 @@ class FakePod {
     const etag = doc ? `"v${doc.version}"` : null;
     if (method === 'GET' || method === 'HEAD') {
       if (!doc) return new Response(null, { status: 404, statusText: 'Not Found' });
-      const responseHeaders: Record<string, string> = { 'Content-Type': 'text/turtle', ETag: etag! };
+      const responseHeaders: Record<string, string> = { 'Content-Type': 'text/turtle' };
+      if (this.validators === 'strong-etag') responseHeaders.ETag = etag!;
+      if (this.validators === 'weak-etag-same-second') {
+        responseHeaders.ETag = `W/${etag}`;
+        responseHeaders['Last-Modified'] = SAME_SECOND;
+      }
       if (this.kind === 'n3-patch') responseHeaders['Accept-Patch'] = 'text/n3, application/sparql-update';
       return new Response(method === 'HEAD' ? null : doc.text, { status: 200, headers: responseHeaders });
     }
@@ -72,6 +93,8 @@ class FakePod {
       if (ifMatch !== undefined && ifMatch !== '*' && (ifMatch.startsWith('W/') || ifMatch !== etag)) return new Response(null, { status: 412 });
       if (ifMatch === '*' && !doc) return new Response(null, { status: 412 });
       if (headers['If-None-Match'] === '*' && doc) return new Response(null, { status: 412 });
+      const since = headers['If-Unmodified-Since'];
+      if (since !== undefined && (!doc || Date.parse(SAME_SECOND) > Date.parse(since))) return new Response(null, { status: 412 });
       this.store(url, body);
       return new Response(null, { status: doc ? 205 : 201 });
     }
@@ -361,5 +384,46 @@ describe('catalog writes against a catalog that keeps changing', () => {
     expect(rows(pod, catalogUri)).toHaveLength(otherWrites + 1);
     expect(rows(pod, catalogUri)).not.toContain(instance('blocked'));
     vi.restoreAllMocks();
+  });
+});
+
+describe('a server without strong entity tags', () => {
+  const catalogUri = `${STORAGE}catalog.ttl`;
+
+  it('keeps both rows on a server with N3 Patch, which needs no entity tag', async () => {
+    const pod = new FakePod('n3-patch', 'none');
+    const [first, second] = [await loadClient(), await loadClient()];
+    await appendFile(first, pod, catalogUri, 'existing');
+
+    interleaveAfterFirstRead(pod, catalogUri, () => appendFile(second, pod, catalogUri, 'from-other-app'));
+    await appendFile(first, pod, catalogUri, 'from-solid-drive');
+
+    expect(rows(pod, catalogUri)).toEqual([instance('existing'), instance('from-other-app'), instance('from-solid-drive')].sort());
+    expect(pod.requests.filter((request) => request.method === 'PUT' && request.url === catalogUri)).toHaveLength(1);
+  });
+
+  it('keeps both rows when the other write lands in the same second, which If-Unmodified-Since alone cannot see', async () => {
+    const pod = new FakePod('put-only', 'weak-etag-same-second');
+    const [first, second] = [await loadClient(), await loadClient()];
+    await appendFile(first, pod, catalogUri, 'existing');
+
+    interleaveAfterFirstRead(pod, catalogUri, () => appendFile(second, pod, catalogUri, 'from-other-app'));
+    await appendFile(first, pod, catalogUri, 'from-solid-drive');
+
+    expect(rows(pod, catalogUri)).toEqual([instance('existing'), instance('from-other-app'), instance('from-solid-drive')].sort());
+  });
+
+  it('writes nothing, and so loses no row, on a server that offers no way to make the write conditional', async () => {
+    const pod = new FakePod('put-only', 'none');
+    pod.seed(catalogUri, `<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instance('existing')}> .\n`);
+    const [client] = [await loadClient()];
+
+    interleaveAfterFirstRead(pod, catalogUri, async () => {
+      pod.seed(catalogUri, `${pod.text(catalogUri)}<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instance('from-other-app')}> .\n`);
+    });
+    await expect(appendFile(client, pod, catalogUri, 'from-solid-drive')).rejects.toMatchObject({ name: 'NoWritePreconditionError' });
+
+    expect(rows(pod, catalogUri)).toEqual([instance('existing'), instance('from-other-app')].sort());
+    expect(pod.requests.filter((request) => request.method === 'PUT')).toEqual([]);
   });
 });

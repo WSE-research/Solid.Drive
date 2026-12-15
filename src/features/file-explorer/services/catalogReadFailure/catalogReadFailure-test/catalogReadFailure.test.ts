@@ -9,7 +9,7 @@ import {
 const catalogUri = 'https://pod.example/catalog.ttl';
 
 describe('catalogReadFailure', () => {
-  it.each(['unreadable', 'damaged'] as const)('gives the reason for a catalog that is %s, and maps it back', (failure) => {
+  it.each(['unreadable', 'damaged', 'not-a-catalog'] as const)('gives the reason for a catalog that is %s, and maps it back', (failure) => {
     const reason = catalogNotReadReason(new CatalogReadError(failure, catalogUri, 'detail'));
 
     expect(reason).toBe(CATALOG_NOT_READ_REASONS[failure]);
@@ -21,7 +21,7 @@ describe('catalogReadFailure', () => {
     expect(catalogNotReadReason('boom')).toBe(CATALOG_NOT_READ_REASONS.unreadable);
   });
 
-  it('says that nothing was moved, in both reasons', () => {
+  it('says that nothing was moved, in every reason', () => {
     for (const reason of Object.values(CATALOG_NOT_READ_REASONS)) {
       expect(reason).toContain('nothing was moved to the Recycle bin');
     }

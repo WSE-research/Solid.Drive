@@ -135,7 +135,8 @@
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
     "deleteCatalogNotRead": {
       "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
-      "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost."
+      "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
+      "not-a-catalog": "The document at the address of your catalog is not a catalog, so nothing was moved to the Recycle bin."
     },
     "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
     "deleteChangedByOthers": {

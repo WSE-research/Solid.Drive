@@ -15,6 +15,7 @@ import {
   parseCatalog,
   parseCatalogRecovering,
   resolveCatalogUri,
+  CatalogReadError,
 } from '../catalog-file/catalog';
 import { getFileTypeLabel } from "@/infrastructure/validation/fileTypeRegistry";
 import { readProfileFacts } from "@/infrastructure/solid/profileFacts";
@@ -22,6 +23,13 @@ import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
 import type { CatalogEntry } from "@/types";
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
+
+/**
+ * The validator a real server sends with a document: a strong entity tag.
+ * Without one (and without N3 Patch or `Last-Modified`) a whole-document
+ * write is refused, since it could not be made conditional.
+ */
+const STRONG_ETAG = new Headers({ ETag: '"v1"' });
 
 type FetchCall = {
   url: string;
@@ -55,6 +63,7 @@ function capturingMock(getResponse: { status: number; body?: string }, putStatus
       ok: getResponse.status < 400,
       status: getResponse.status,
       statusText: getResponse.status < 400 ? "OK" : "Not Found",
+      headers: STRONG_ETAG,
       text: async () => getResponse.body ?? "",
     } as Response;
   });
@@ -237,27 +246,25 @@ describe("appendToCatalog", () => {
     })).rejects.toThrow(`Failed to write ${catalogUri}`);
   });
 
-  it("heals a catalog that parses partway: writes succeed against the recovered prefix, dropping the corrupted tail", async () => {
+  it("refuses to write to a catalog that parses only partway, so the rows after the damaged part are kept", async () => {
     const clean = capturingMock({ status: 404 });
     await appendToCatalog({
       catalogUri, instanceUri, binaryUri, classUri, parentUri,
       mediaType: "image/jpeg", byteSize: 100, title: "existing entry",
       description: "", modified, publisherWebId, fetch: clean.fetch,
     });
-    const corrupted = `${putBody(clean.calls)}\nthis is not valid turtle {{{ <<< >>>`;
+    const damaged = `${putBody(clean.calls)}\nthis is not valid turtle {{{ <<< >>>\n<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instanceUri}-after> .`;
 
-    const { fetch, calls } = capturingMock({ status: 200, body: corrupted });
-    await appendToCatalog({
+    const { fetch, calls } = capturingMock({ status: 200, body: damaged });
+    const write = appendToCatalog({
       catalogUri, instanceUri: `${instanceUri}-2`, binaryUri: `${binaryUri}-2`, classUri, parentUri,
       mediaType: "image/jpeg", byteSize: 200, title: "new entry",
       description: "", modified, publisherWebId, fetch,
     });
 
-    const entries = parseCatalog(putBody(calls), catalogUri);
-    expect(entries.map((entry) => entry.title)).toEqual(
-      expect.arrayContaining(["existing entry", "new entry"])
-    );
-    expect(putBody(calls)).not.toContain("this is not valid turtle");
+    await expect(write).rejects.toBeInstanceOf(CatalogReadError);
+    await expect(write).rejects.toMatchObject({ failure: "damaged", documentUri: catalogUri });
+    expect(calls.map((call) => call.method)).toEqual(["GET"]);
   });
 });
 
@@ -283,7 +290,7 @@ describe("appendToCatalog: OR-set tag", () => {
       calls.push({ url: String(url), method, body: typeof init?.body === "string" ? init.body : undefined });
       if (method === "PUT") return { ok: true, status: 200, statusText: "OK" } as Response;
       const response = responses[String(url)] ?? { status: 404 };
-      return { ok: response.status < 400, status: response.status, statusText: response.status < 400 ? "OK" : "Error", text: async () => response.body ?? "" } as Response;
+      return { ok: response.status < 400, status: response.status, statusText: response.status < 400 ? "OK" : "Error", headers: STRONG_ETAG, text: async () => response.body ?? "" } as Response;
     });
     return { fetch: fetchFn, calls };
   }
@@ -504,7 +511,7 @@ describe("concurrent writes to the same catalog", () => {
         return { ok: true, status: 200, statusText: "OK" } as Response;
       }
       if (stored === "") return { ok: false, status: 404, statusText: "Not Found", text: async () => "" } as Response;
-      return { ok: true, status: 200, statusText: "OK", text: async () => stored } as Response;
+      return { ok: true, status: 200, statusText: "OK", headers: STRONG_ETAG, text: async () => stored } as Response;
     });
 
     return { fetch, releaseFirstPut: releaseFirstPut!, putCountRef: () => putCount, storedRef: () => stored };
@@ -552,7 +559,7 @@ describe("concurrent writes to the same catalog", () => {
       getCount += 1;
       if (getCount === 1) return { ok: false, status: 500, statusText: "Server Error" } as Response;
       if (stored === "") return { ok: false, status: 404, statusText: "Not Found", text: async () => "" } as Response;
-      return { ok: true, status: 200, statusText: "OK", text: async () => stored } as Response;
+      return { ok: true, status: 200, statusText: "OK", headers: STRONG_ETAG, text: async () => stored } as Response;
     });
 
     await expect(appendFolderToCatalog({
@@ -592,7 +599,7 @@ describe("concurrent writes to the same catalog", () => {
       if (key === catalogUri) {
         if (method === "HEAD") return { ok: true, status: 200 } as Response;
         if (method === "PUT") { catalogBody = body; return { ok: true, status: 200 } as Response; }
-        return { ok: true, status: 200, statusText: "OK", text: async () => catalogBody } as Response;
+        return { ok: true, status: 200, statusText: "OK", headers: STRONG_ETAG, text: async () => catalogBody } as Response;
       }
 
       if (key === tombstoneLogUri) {
@@ -799,7 +806,7 @@ describe("removeFromCatalog", () => {
 
       if (method === "HEAD") return { ok: headStatus < 400, status: headStatus } as Response;
       if (method === "PUT") return { ok: true, status: 200 } as Response;
-      return { ok: getResponse.status < 400, status: getResponse.status, text: async () => getResponse.body ?? "" } as Response;
+      return { ok: getResponse.status < 400, status: getResponse.status, headers: STRONG_ETAG, text: async () => getResponse.body ?? "" } as Response;
     });
     return { fetch: fetchFn, calls };
   }
@@ -857,7 +864,7 @@ describe("removeFromCatalog", () => {
       calls.push({ url: String(url), method });
       if (method === "HEAD") return { ok: true, status: 200 } as Response;
       if (method === "PUT") return { ok: false, status: 500, statusText: "Internal Server Error" } as Response;
-      return { ok: true, status: 200, text: async () => turtleWithBoth } as Response;
+      return { ok: true, status: 200, headers: STRONG_ETAG, text: async () => turtleWithBoth } as Response;
     });
     await expect(removeFromCatalog(catalogUri, instanceUri, fetchFn)).rejects.toThrow(`Failed to write ${catalogUri}`);
   });
@@ -893,7 +900,7 @@ describe("removeFromCatalog: OR-set tombstoning", () => {
       calls.push({ url: key, method, body: typeof init?.body === "string" ? init.body : undefined });
       if (method === "HEAD") return { ok: true, status: 200 } as Response;
       if (method === "PUT" || method === "PATCH") return { ok: true, status: 200, statusText: "OK" } as Response;
-      if (key === catalogUri) return { ok: true, status: 200, text: async () => catalogBody } as Response;
+      if (key === catalogUri) return { ok: true, status: 200, headers: STRONG_ETAG, text: async () => catalogBody } as Response;
       return { ok: false, status: 404, statusText: "Not Found" } as Response;
     });
     return { fetch: fetchFn, calls };
@@ -943,7 +950,7 @@ describe("OR-set resurrection prevention (end to end)", () => {
         return { ok: true, status: 200, statusText: "OK" } as Response;
       }
       return documents.has(key)
-        ? ({ ok: true, status: 200, statusText: "OK", text: async () => documents.get(key) ?? "" } as Response)
+        ? ({ ok: true, status: 200, statusText: "OK", headers: STRONG_ETAG, text: async () => documents.get(key) ?? "" } as Response)
         : ({ ok: false, status: 404, statusText: "Not Found", text: async () => "" } as Response);
     });
 
@@ -1099,12 +1106,12 @@ describe("parseCatalog", () => {
       @prefix dcat: <http://www.w3.org/ns/dcat#> .
       <> a dcat:Catalog .
     `;
-    expect(parseCatalog(turtle)).toEqual([]);
+    expect(parseCatalog(turtle, "https://pod.example/catalog.ttl")).toEqual([]);
   });
 
   it("returns empty array for invalid turtle that causes a parse error", () => {
     const invalidTurtle = "this is not valid turtle {{{ <<< >>>";
-    expect(parseCatalog(invalidTurtle)).toEqual([]);
+    expect(parseCatalog(invalidTurtle, "https://pod.example/catalog.ttl")).toEqual([]);
   });
 
   it("parses a single entry with a Distribution node", () => {
@@ -1131,7 +1138,7 @@ describe("parseCatalog", () => {
       dcat:byteSize 4500000 .
     `.trim();
 
-    const entries = parseCatalog(turtle);
+    const entries = parseCatalog(turtle, catalogUri);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({
       uri: instanceUri,
@@ -1170,7 +1177,7 @@ describe("parseCatalog", () => {
       dcat:byteSize 512000 .
     `.trim();
 
-    const entries = parseCatalog(turtle);
+    const entries = parseCatalog(turtle, catalogUri);
     expect(entries[0].conformsTo).toBe("http://schema.org/TextDigitalDocument");
     expect(entries[0].description).toBe("Quarterly financial summary");
   });
@@ -1183,7 +1190,7 @@ describe("parseCatalog", () => {
     <${catalogUri}> dcat:dataset <${instanceUri}> .
     <${instanceUri}> a dcat:Dataset .
     `.trim();
-    const entries = parseCatalog(turtle);
+    const entries = parseCatalog(turtle, catalogUri);
     expect(entries).toHaveLength(1);
     expect(entries[0].byteSize).toBe(0);
     expect(entries[0].mediaType).toBe("");

@@ -125,7 +125,7 @@ async function appendTombstonesWithoutPatch(tombstoneLogUri: string, triples: st
       store.addQuads(additions);
     },
     {
-      parse: (text, documentUri) => ({ quads: new N3Parser({ baseIRI: documentUri }).parse(text), damaged: false }),
+      parse: (text, documentUri) => ({ quads: new N3Parser({ baseIRI: documentUri }).parse(text) }),
       serialize: (quads) => new N3Writer({ format: "N-Triples" }).quadsToString(quads),
     },
   );
@@ -202,7 +202,7 @@ export async function purgeExpiredTombstones(
       store.removeQuads(expired);
     },
     {
-      parse: (text, documentUri) => ({ quads: new N3Parser({ baseIRI: documentUri }).parse(text), damaged: false }),
+      parse: (text, documentUri) => ({ quads: new N3Parser({ baseIRI: documentUri }).parse(text) }),
       serialize: (quads) => new N3Writer({ format: "N-Triples" }).quadsToString(quads),
     },
   );

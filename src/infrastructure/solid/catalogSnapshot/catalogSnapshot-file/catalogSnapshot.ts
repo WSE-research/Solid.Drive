@@ -8,66 +8,19 @@
  * replaying that snapshot back into the original catalog on restore.
  */
 
-import { FOLDER_CLASS_URI, appendFolderToCatalog, appendToCatalog, isFolderEntry, parseCatalogRecovering, resourceFileName } from "@/infrastructure/solid/catalog";
+import { FOLDER_CLASS_URI, appendFolderToCatalog, appendToCatalog, isFolderEntry, readCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
 import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubtree";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { getTrashFolderPayloadContainerUri, getTrashCatalogSnapshotUri } from "@/infrastructure/solid/trashPaths";
-import { CONTENT_TYPES, INDEX_FILE, RDF_NAMESPACES } from "@/config";
+import { INDEX_FILE, RDF_NAMESPACES } from "@/config";
 import type { CatalogEntry } from "@/types";
 import type { FetchFn } from "@/types/solid";
 
-/**
- * Why {@link readWholeCatalog} could not read a catalog: the server did
- * not answer with it (`unreadable`), or part of it is not valid Turtle
- * (`damaged`).
- *
- * @public
- */
-export type CatalogReadFailure = "unreadable" | "damaged";
-
-/**
- * Thrown by {@link readWholeCatalog} when it cannot vouch for every row of
- * a catalog.
- *
- * @public
- */
-export class CatalogReadError extends Error {
-  readonly failure: CatalogReadFailure;
-  readonly documentUri: string;
-
-  constructor(failure: CatalogReadFailure, documentUri: string, message: string) {
-    super(message);
-    this.name = "CatalogReadError";
-    this.failure = failure;
-    this.documentUri = documentUri;
-  }
-}
-
-/**
- * Fetches a catalog document's Turtle past the HTTP cache, since a stored
- * copy may lack rows written since.
- *
- * @returns The text, or `null` when the document is not there (404 or 410).
- * @throws {@link CatalogReadError} with `failure: "unreadable"` when the
- * request is rejected or the server answers with any other error.
- *
- * @internal
- */
-async function fetchCatalogText(documentUri: string, fetch: FetchFn): Promise<string | null> {
-  let response: Response;
-  try {
-    response = await fetch(documentUri, { cache: "no-store", headers: { Accept: CONTENT_TYPES.TURTLE } });
-  } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
-    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${detail}`);
-  }
-  if (response.status === 404 || response.status === 410) return null;
-  if (!response.ok) {
-    throw new CatalogReadError("unreadable", documentUri, `Could not read ${documentUri}: ${response.status} ${response.statusText}`);
-  }
-  return response.text();
-}
+// The error a whole read throws lives with the catalog reader; it is
+// exported from here as well, where the Recycle Bin services import it.
+export { CatalogReadError } from "@/infrastructure/solid/catalog";
+export type { CatalogReadFailure } from "@/infrastructure/solid/catalog";
 
 /**
  * Reads every row of a catalog document, for a caller that removes or
@@ -76,22 +29,21 @@ async function fetchCatalogText(documentUri: string, fetch: FetchFn): Promise<st
  * @remarks
  * Only a document that is not there (404 or 410) has no rows. Every other
  * failed read throws, instead of counting as an empty catalog: a rejected
- * request, any other answer, and a document of which any part is not
- * valid Turtle. The views list such a document with the recovering
- * parser, but rows after the damaged part may be missing from what was
- * read. The request bypasses the HTTP cache, since a stored copy may lack
- * rows written since.
+ * request, any other answer, a document of which any part is not valid
+ * RDF, and one that holds text but no statement. The views list such a
+ * document with the recovering parser, but rows after the damaged part
+ * may be missing from what was read. The request asks for Turtle, accepts
+ * JSON-LD, and bypasses the HTTP cache, since a stored copy may lack rows
+ * written since.
  *
  * @throws {@link CatalogReadError} when not every row could be read.
  *
  * @public
  */
 export async function readWholeCatalog(documentUri: string, fetch: FetchFn): Promise<CatalogEntry[]> {
-  const text = await fetchCatalogText(documentUri, fetch);
-  if (text === null) return [];
-  const { entries, error } = parseCatalogRecovering(text, documentUri);
-  if (error) throw new CatalogReadError("damaged", documentUri, error.message);
-  return entries;
+  const read = await readCatalog(documentUri, fetch);
+  if (read.error) throw read.error;
+  return read.entries;
 }
 
 /**
@@ -113,9 +65,10 @@ export interface TrashCatalogSnapshot {
  *
  * @remarks
  * A snapshot that is not there (404 or 410) has no rows. A snapshot of
- * which part is not valid Turtle gives the rows before that part, marked
- * `damaged`: such a snapshot stays damaged, so failing on it would keep
- * the files in the Recycle Bin until they expire.
+ * which part is not valid RDF gives the rows before that part, marked
+ * `damaged`, as does one with text but no statement: such a snapshot
+ * stays damaged, so failing on it would keep the files in the Recycle Bin
+ * until they expire.
  *
  * @throws {@link CatalogReadError} with `failure: "unreadable"` when the
  * request is rejected or the server answers with another error. That may
@@ -125,11 +78,9 @@ export interface TrashCatalogSnapshot {
  * @public
  */
 export async function readTrashCatalogSnapshot(trashItemContainerUri: string, fetch: FetchFn): Promise<TrashCatalogSnapshot> {
-  const snapshotUri = getTrashCatalogSnapshotUri(trashItemContainerUri);
-  const text = await fetchCatalogText(snapshotUri, fetch);
-  if (text === null) return { entries: [], damaged: false };
-  const { entries, error } = parseCatalogRecovering(text, snapshotUri);
-  return { entries, damaged: error !== null };
+  const read = await readCatalog(getTrashCatalogSnapshotUri(trashItemContainerUri), fetch);
+  if (read.failure === "unreadable") throw read.error;
+  return { entries: read.entries, damaged: read.failure !== null };
 }
 
 /**

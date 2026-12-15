@@ -5,16 +5,24 @@
  * Provides CRUD operations for DCAT catalogs stored as Turtle documents.
  *
  * @remarks
+ * A catalog is read asking for Turtle and accepting JSON-LD
+ * ({@link readCatalog}). Its rows are the `dcat:dataset` links of the
+ * catalog itself, the subject named by the catalog's own URI; links of any
+ * other subject in the same document are not rows.
+ *
  * Catalog mutations load the document into an N3 store and update it in
- * memory. The change is written with `updateRdfDocument`: as an N3 Patch
- * naming only the added and removed statements when the server supports
- * it, otherwise as a whole-document PUT conditioned on the ETag (or on
- * `If-None-Match: *` for a new catalog) that re-reads, re-applies, and
+ * memory, but only a document that was read completely: one that could
+ * not be loaded, that is damaged (part of it is not valid RDF), or that
+ * holds text but no statement at all is not written to, and the write
+ * throws a {@link CatalogReadError} instead. The change is written with
+ * `updateRdfDocument`: as an N3 Patch naming only the added and removed
+ * statements when the server supports it, otherwise as a whole-document
+ * PUT that always carries a precondition and re-reads, re-applies, and
  * retries on 412. Either way a concurrent writer's rows are neither lost
  * nor brought back.
  */
 
-import { Parser as N3Parser, Store as N3Store, DataFactory } from "n3";
+import { Lexer as N3Lexer, Parser as N3Parser, Store as N3Store, DataFactory } from "n3";
 import type { Quad } from "n3";
 import type { FetchFn, CatalogEntry } from "@/types";
 import type { ProfileFacts } from "@/infrastructure/solid/profileFacts";
@@ -22,7 +30,7 @@ import { isInsideStorage } from "@/infrastructure/solid/storageScope";
 import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import { appendTombstones, readTombstonedTags } from "@/infrastructure/solid/catalogTombstones";
-import { updateRdfDocument } from "@/infrastructure/solid/rdfDocumentUpdate";
+import { RDF_DOCUMENT_ACCEPT, RdfDocumentReadError, updateRdfDocument } from "@/infrastructure/solid/rdfDocumentUpdate";
 import type { ParsedRdfDocument } from "@/infrastructure/solid/rdfDocumentUpdate";
 import { generateEntryTag, isValidEntryTag } from "@/infrastructure/solid/entryTag";
 import {
@@ -49,6 +57,35 @@ function assertSafeUri(uri: string): void {
 }
 
 const DISTRIBUTION_FRAGMENT = "#dist";
+
+/**
+ * Why a catalog cannot be used as it is: the server did not answer with
+ * it (`unreadable`), part of it is not valid RDF (`damaged`), or it holds
+ * text but no RDF statement at all, such as plain text or only comments
+ * (`not-a-catalog`).
+ *
+ * @public
+ */
+export type CatalogReadFailure = "unreadable" | "damaged" | "not-a-catalog";
+
+/**
+ * Thrown when a catalog cannot be read completely, by a write that
+ * therefore did not happen and by {@link readCatalog}'s callers that need
+ * every row.
+ *
+ * @public
+ */
+export class CatalogReadError extends Error {
+  readonly failure: CatalogReadFailure;
+  readonly documentUri: string;
+
+  constructor(failure: CatalogReadFailure, documentUri: string, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "CatalogReadError";
+    this.failure = failure;
+    this.documentUri = documentUri;
+  }
+}
 
 const CATALOG_PREFIXES = {
   dcat: RDF_NAMESPACES.DCAT,
@@ -205,20 +242,20 @@ async function withCatalogStore(
 }
 
 /**
- * Parses a catalog for a write. A totally unparseable document has to
- * fail the write, or we'd PUT back an empty catalog and lose everything
- * in it. A partial parse is still a real prefix of the content, so it's
- * safe to write from, and it heals the document once the next write
- * replaces it in full, dropping the bad tail.
+ * Parses a catalog for a write. Only a document read completely is
+ * written to: a write built from the part before a damaged line would
+ * drop every row after it, and a document with text but no statement
+ * (plain text, only comments) would lose that text.
+ *
+ * @throws {@link CatalogReadError} for a damaged document or one that is
+ * not a catalog.
  *
  * @internal
  */
-function parseCatalogForWrite(turtleText: string, catalogUri: string): ParsedRdfDocument {
-  const recovered = parseQuadsRecovering(turtleText, catalogUri);
-  if (recovered.error && recovered.quads.length === 0) {
-    throw recovered.error;
-  }
-  return { quads: recovered.quads, damaged: recovered.error !== null };
+async function parseCatalogForWrite(text: string, catalogUri: string, contentType: string | null): Promise<ParsedRdfDocument> {
+  const parsed = await parseCatalogDocument(text, contentType, catalogUri);
+  if (parsed.error) throw parsed.error;
+  return { quads: parsed.quads };
 }
 
 /**
@@ -235,20 +272,27 @@ async function performCatalogWrite(
   fetch: FetchFn,
   mutate: CatalogMutation
 ): Promise<void> {
-  await updateRdfDocument(
-    catalogUri,
-    fetch,
-    async (store, { exists }) => {
-      if (!exists) {
-        store.addQuad(quad(namedNode(catalogUri), RDF_TYPE, DCAT_CATALOG_CLASS));
-      }
-      return mutate(store);
-    },
-    {
-      parse: parseCatalogForWrite,
-      serialize: (quads) => serializeTurtle(quads, CATALOG_PREFIXES),
-    },
-  );
+  try {
+    await updateRdfDocument(
+      catalogUri,
+      fetch,
+      async (store, { exists }) => {
+        if (!exists) {
+          store.addQuad(quad(namedNode(catalogUri), RDF_TYPE, DCAT_CATALOG_CLASS));
+        }
+        return mutate(store);
+      },
+      {
+        parse: parseCatalogForWrite,
+        serialize: (quads) => serializeTurtle(quads, CATALOG_PREFIXES),
+      },
+    );
+  } catch (error) {
+    if (error instanceof RdfDocumentReadError) {
+      throw new CatalogReadError("unreadable", catalogUri, error.message, { cause: error });
+    }
+    throw error;
+  }
 }
 
 /**
@@ -643,11 +687,13 @@ function sanitizeClassUri(uri: string): string {
 }
 
 /**
- * Builds catalog entries from already-parsed quads.
+ * Builds catalog entries from already-parsed quads: one per `dcat:dataset`
+ * link of the catalog itself, `catalogUri`. A link of any other subject in
+ * the same document is not a row of this catalog.
  *
  * @internal
  */
-function entriesFromQuads(quads: Quad[]): CatalogEntry[] {
+function entriesFromQuads(quads: Quad[], catalogUri: string): CatalogEntry[] {
   const store = new N3Store(quads);
   const DCAT = RDF_NAMESPACES.DCAT;
   const DCTERMS = RDF_NAMESPACES.DCTERMS;
@@ -655,12 +701,15 @@ function entriesFromQuads(quads: Quad[]): CatalogEntry[] {
   const TAG = `${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`;
 
   const datasetUris = store
-    .getObjects(null, `${DCAT}dataset`, null)
+    .getObjects(namedNode(catalogUri), `${DCAT}dataset`, null)
+    .filter((term) => term.termType === "NamedNode")
     .map((term) => term.value)
     .filter(isUserVisibleDatasetUri);
 
+  // An empty subject would match every subject in the store, so a value is
+  // only looked up for a node that is really there.
   const queryFirstValue = (subject: string, predicate: string) =>
-    store.getObjects(subject, predicate, null)[0]?.value ?? "";
+    subject ? store.getObjects(namedNode(subject), predicate, null)[0]?.value ?? "" : "";
 
   return datasetUris.map((datasetUri) => {
     const distUri = queryFirstValue(datasetUri, `${DCAT}distribution`);
@@ -689,8 +738,8 @@ function entriesFromQuads(quads: Quad[]): CatalogEntry[] {
 function catalogParseError(documentUri: string, cause: unknown): Error {
   const detail = cause instanceof Error ? cause.message : String(cause);
   return new Error(
-    `${documentUri} contains invalid Turtle and could not be read (${detail}). ` +
-    `A previous write likely left it malformed — open the document and fix or remove the offending line.`
+    `${documentUri} contains invalid RDF and could not be read completely (${detail}). ` +
+    `Open the document and fix or remove the offending line.`
   );
 }
 
@@ -758,19 +807,19 @@ function parseQuadsRecovering(turtleText: string, baseUri: string): { quads: Qua
  * instead.
  *
  * @param turtleText - Raw Turtle content of the catalog
- * @param baseUri - Optional base URI for resolving relative IRIs
+ * @param baseUri - The catalog's own URI: the base for relative IRIs, and the subject whose `dcat:dataset` links are its rows
  * @returns Array of parsed catalog entries
  *
  * @public
  */
-export function parseCatalog(turtleText: string, baseUri?: string): CatalogEntry[] {
+export function parseCatalog(turtleText: string, baseUri: string): CatalogEntry[] {
   let quads;
   try {
-    quads = new N3Parser(baseUri ? { baseIRI: baseUri } : undefined).parse(turtleText);
+    quads = new N3Parser({ baseIRI: baseUri }).parse(turtleText);
   } catch {
     return [];
   }
-  return entriesFromQuads(quads);
+  return entriesFromQuads(quads, baseUri);
 }
 
 /**
@@ -803,7 +852,149 @@ export interface ParseCatalogRecoveringResult {
  */
 export function parseCatalogRecovering(turtleText: string, baseUri: string): ParseCatalogRecoveringResult {
   const { quads, error } = parseQuadsRecovering(turtleText, baseUri);
-  return { entries: entriesFromQuads(quads), error };
+  return { entries: entriesFromQuads(quads, baseUri), error };
+}
+
+/** The media type of a `Content-Type` value, without parameters, in lower case. */
+function mediaTypeOf(contentType: string | null): string {
+  return (contentType ?? "").split(";")[0].trim().toLowerCase();
+}
+
+/**
+ * Parses JSON-LD, keeping every statement read before an error. The
+ * parser is loaded only when a catalog actually comes as JSON-LD.
+ *
+ * @internal
+ */
+async function parseJsonLdRecovering(text: string, baseUri: string): Promise<{ quads: Quad[]; error: Error | null }> {
+  const { JsonLdParser } = await import("jsonld-streaming-parser");
+  const quads: Quad[] = [];
+  const error = await new Promise<Error | null>((resolve) => {
+    const parser = new JsonLdParser({ baseIRI: baseUri });
+    parser.on("data", (parsed: Quad) => quads.push(DataFactory.fromQuad(parsed) as Quad));
+    parser.on("error", (cause: unknown) => resolve(catalogParseError(baseUri, cause)));
+    parser.on("end", () => resolve(null));
+    parser.write(text);
+    parser.end();
+  });
+  return { quads, error };
+}
+
+/**
+ * A catalog document as {@link parseCatalogDocument} read it.
+ *
+ * @public
+ */
+export interface ParsedCatalogDocument {
+  /** Every statement that could be read: all of them, or those before the part that is not valid RDF. */
+  quads: Quad[];
+  /** Why the document cannot be used as it is, or null when it was read completely. */
+  failure: Exclude<CatalogReadFailure, "unreadable"> | null;
+  /** A {@link CatalogReadError} with `failure`, or null. */
+  error: CatalogReadError | null;
+}
+
+/**
+ * True when a document without statements has nothing a write would lose:
+ * white space and, in Turtle, `@prefix` and `@base` declarations (what a
+ * serializer writes for an empty graph); in JSON-LD, an empty object or
+ * array. A comment or anything else is the owner's text.
+ *
+ * @internal
+ */
+function isEmptyDocument(text: string, isJsonLd: boolean, parseError: Error | null): boolean {
+  if (parseError) return false;
+  if (isJsonLd) return /^\s*(\[\s*\]|\{\s*\})?\s*$/.test(text);
+  try {
+    return !new N3Lexer({ comments: true }).tokenize(text).some((token) => token.type === "comment");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Parses a catalog document as the server sent it: JSON-LD when its
+ * `Content-Type` says so, Turtle otherwise (also when there is none).
+ *
+ * @remarks
+ * A document without statements is an empty catalog when nothing in it
+ * would be lost by a write (white space, prefix declarations). One with
+ * text but no statement, such as plain text or only comments, is
+ * `not-a-catalog`. One of which only a leading part parses is `damaged`,
+ * and `quads` holds that part.
+ *
+ * @param text - The document's body
+ * @param contentType - Its `Content-Type`, or null
+ * @param catalogUri - The catalog's own URI, the base for relative IRIs
+ *
+ * @public
+ */
+export async function parseCatalogDocument(text: string, contentType: string | null, catalogUri: string): Promise<ParsedCatalogDocument> {
+  const isJsonLd = mediaTypeOf(contentType) === CONTENT_TYPES.JSON_LD;
+  const { quads, error: parseError } = isJsonLd
+    ? await parseJsonLdRecovering(text, catalogUri)
+    : parseQuadsRecovering(text, catalogUri);
+  if (quads.length === 0 && !isEmptyDocument(text, isJsonLd, parseError)) {
+    const detail = parseError ? parseError.message : `${catalogUri} holds text but no RDF statement.`;
+    return {
+      quads,
+      failure: "not-a-catalog",
+      error: new CatalogReadError("not-a-catalog", catalogUri, `${catalogUri} is not a catalog: ${detail}`),
+    };
+  }
+  if (parseError) {
+    return { quads, failure: "damaged", error: new CatalogReadError("damaged", catalogUri, parseError.message, { cause: parseError }) };
+  }
+  return { quads, failure: null, error: null };
+}
+
+/**
+ * A catalog as {@link readCatalog} read it.
+ *
+ * @public
+ */
+export interface CatalogRead {
+  /** False when there is no document at the catalog's address (404 or 410). */
+  exists: boolean;
+  /** The rows that could be read: all of them, or those before the part that is not valid RDF. */
+  entries: CatalogEntry[];
+  /** Why the catalog cannot be used as it is, or null when it was read completely or does not exist. */
+  failure: CatalogReadFailure | null;
+  /** A {@link CatalogReadError} with `failure`, or null. */
+  error: CatalogReadError | null;
+}
+
+/**
+ * Fetches a catalog past the HTTP cache, asking for Turtle and accepting
+ * JSON-LD, and reads its rows. Never throws.
+ *
+ * @remarks
+ * A document that is not there (404 or 410) is a catalog without rows.
+ * When the request fails or the server answers with another error, the
+ * catalog is `unreadable` and has no rows. Otherwise the rows are those
+ * {@link parseCatalogDocument} could read, with its `failure`.
+ *
+ * @public
+ */
+export async function readCatalog(catalogUri: string, fetch: FetchFn): Promise<CatalogRead> {
+  const unreadable = (detail: string, cause?: unknown): CatalogRead => ({
+    exists: true,
+    entries: [],
+    failure: "unreadable",
+    error: new CatalogReadError("unreadable", catalogUri, `Could not read ${catalogUri}: ${detail}`, { cause }),
+  });
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(catalogUri, { cache: "no-store", headers: { Accept: RDF_DOCUMENT_ACCEPT } });
+    if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null };
+    if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
+    text = await response.text();
+  } catch (cause) {
+    return unreadable(cause instanceof Error ? cause.message : String(cause), cause);
+  }
+  const parsed = await parseCatalogDocument(text, response.headers?.get?.("Content-Type") ?? null, catalogUri);
+  return { exists: true, entries: entriesFromQuads(parsed.quads, catalogUri), failure: parsed.failure, error: parsed.error };
 }
 
 /**

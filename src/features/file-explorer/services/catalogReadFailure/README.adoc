@@ -6,7 +6,7 @@ A folder goes to the Recycle bin together with the catalog rows of everything in
 
 == Functions
 
-`CATALOG_NOT_READ_REASONS`:: The failure reason per kind of failure: `unreadable` when the request failed or the server answered with an error, `damaged` when part of the catalog is not valid Turtle.
+`CATALOG_NOT_READ_REASONS`:: The failure reason per kind of failure: `unreadable` when the request failed or the server answered with an error, `damaged` when part of the catalog is not valid RDF, `not-a-catalog` when the document at the catalog's address holds no RDF statement.
 `catalogNotReadReason(error)`:: The reason for an error thrown by `readWholeCatalog`. Any other error counts as `unreadable`.
 `catalogReadFailureOfReason(reason)`:: Maps a reason back to its kind, or `null` for any other reason, so that link:../../hooks/useGuardedSoftDelete/[useGuardedSoftDelete] can show the translated text (`fileExplorer.deleteCatalogNotRead.*` in the locale files).
 
