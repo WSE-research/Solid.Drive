@@ -86,11 +86,26 @@ describe('useCatalogBreadcrumbs', () => {
     expect(withoutCatalog.current.profileHasCatalog).toBe(false);
   });
 
-  it('passes through entries, containerUris, and folderTitles from useCatalog', () => {
+  it('passes through the entries from useCatalog, and names the own container of each file row', () => {
     const { result } = renderHook(() =>
       useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }),
     );
     expect(result.current.catalogEntries).toEqual([fileEntry]);
+    expect(result.current.catalogContainerUris).toEqual(new Set(['https://pod.example/report/']));
+    expect(result.current.catalogFileRows).toEqual(new Map([['https://pod.example/report/', fileEntry]]));
+  });
+
+  it.each([
+    ['a plain file in a folder, which leaves the folder a folder', 'https://pod.example/private/diary.txt'],
+    ['the profile\'s container as a file', 'https://pod.example/profile/index.ttl'],
+    ['a file in the Recycle bin', 'https://pod.example/trash/abc/index.ttl'],
+    ['a file on another server', 'https://elsewhere.example/doc/index.ttl'],
+  ])('names no file container for a row of another app for %s', (_label, rowUri) => {
+    mockUseCatalog.mockImplementation(() => ({ ...useCatalogDefaults(), entries: [fileEntry, { uri: rowUri, title: 'x' }] }));
+    const ownProfile = { webId: 'https://pod.example/profile/card#me' } as never;
+    const { result } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile: ownProfile, storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
     expect(result.current.catalogContainerUris).toEqual(new Set(['https://pod.example/report/']));
   });
 

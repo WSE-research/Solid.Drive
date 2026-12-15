@@ -159,7 +159,7 @@ beforeEach(() => {
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-function renderCard(props: { readOnly?: boolean; containerUri?: string } = {}) {
+function renderCard(props: { readOnly?: boolean; containerUri?: string; catalogRow?: { uri: string; accessURL?: string } } = {}) {
   return render(
     <FileCard
       containerUri={CONTAINER_URI}
@@ -384,6 +384,13 @@ describe('FileCard — share panel toggle', () => {
     expect(screen.getByTestId('share-panel')).toBeInTheDocument();
   });
 
+  it('hands the share panel the catalog row the card is shown for, so that it shares only a container that holds that one file', () => {
+    const catalogRow = { uri: METADATA_URI, accessURL: `${CONTAINER_URI}doc.pdf` };
+    renderCard({ catalogRow });
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.share' }));
+    expect(sharePanelProps).toHaveBeenLastCalledWith(expect.objectContaining({ catalogRow }));
+  });
+
   it('hides SharePanel again after clicking a second time', () => {
     renderCard();
     fireEvent.click(screen.getByRole('button', { name: 'fileCard.share' }));
@@ -462,6 +469,14 @@ describe('FileCard — delete action', () => {
       }),
     );
     expect(deleteResource).not.toHaveBeenCalled();
+  });
+
+  it('hands the delete the catalog row the card is shown for, so that it moves only a container that holds that one file', async () => {
+    mockConfirm.mockResolvedValue(true);
+    const catalogRow = { uri: METADATA_URI, accessURL: `${CONTAINER_URI}doc.pdf` };
+    renderCard({ catalogRow });
+    fireEvent.click(screen.getByRole('button', { name: 'fileCard.delete' }));
+    await waitFor(() => expect(softDeleteFile).toHaveBeenCalledWith(expect.objectContaining({ containerUri: CONTAINER_URI, catalogRow })));
   });
 
   it('falls back to deleteResource when no storage root can be resolved', async () => {

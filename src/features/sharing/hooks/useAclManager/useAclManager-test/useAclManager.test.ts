@@ -3,8 +3,8 @@ import { renderHook, act } from '@testing-library/react';
 
 const mockFetch = vi.fn();
 const mockDiscoverAclUri = vi.fn();
-const mockReadAclAgents = vi.fn();
-const mockWriteAcl = vi.fn();
+const mockReadReadGrantAgents = vi.fn();
+const mockWriteReadGrants = vi.fn();
 const mockWriteResourceAcl = vi.fn();
 const mockEnsureDiscoveryAccess = vi.fn();
 const mockAppendToCatalog = vi.fn();
@@ -16,8 +16,9 @@ vi.mock('@ldo/solid-react', () => ({
 
 vi.mock('@/infrastructure/wac/aclManager', () => ({
   discoverAclUri: (...args: unknown[]) => mockDiscoverAclUri(...args),
-  readAclAgents: (...args: unknown[]) => mockReadAclAgents(...args),
-  writeAcl: (...args: unknown[]) => mockWriteAcl(...args),
+  readReadGrantAgents: (...args: unknown[]) => mockReadReadGrantAgents(...args),
+  CONTAINER_READ: { readersInherit: true, ownerInherits: true },
+  writeReadGrants: (...args: unknown[]) => mockWriteReadGrants(...args),
   writeResourceAcl: (...args: unknown[]) => mockWriteResourceAcl(...args),
   ensureDiscoveryAccess: (...args: unknown[]) => mockEnsureDiscoveryAccess(...args),
 }));
@@ -49,8 +50,10 @@ const sharedEntry = {
   modified: '2024-01-01T00:00:00Z',
 };
 
+const storageRootUri = 'https://pod.example/';
+
 const renderAclManager = () =>
-  renderHook(() => useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry));
+  renderHook(() => useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, storageRootUri));
 
 const doLoadAcl = async (result: ReturnType<typeof renderAclManager>['result']) => {
   await act(async () => { await result.current.loadAcl(); });
@@ -60,8 +63,8 @@ describe('useAclManager', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDiscoverAclUri.mockResolvedValue('https://pod.example/my-solid-app/files/doc/.acl');
-    mockReadAclAgents.mockResolvedValue([]);
-    mockWriteAcl.mockResolvedValue(undefined);
+    mockReadReadGrantAgents.mockResolvedValue([]);
+    mockWriteReadGrants.mockResolvedValue(undefined);
     mockWriteResourceAcl.mockResolvedValue(undefined);
     mockEnsureDiscoveryAccess.mockResolvedValue(undefined);
     mockAppendToCatalog.mockResolvedValue(undefined);
@@ -86,7 +89,7 @@ describe('useAclManager', () => {
   });
 
   it('loadAcl discovers ACL URI and reads grantees', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     expect(result.current.aclUri).toBe('https://pod.example/my-solid-app/files/doc/.acl');
@@ -96,14 +99,14 @@ describe('useAclManager', () => {
   });
 
   it('loadAcl calls appendToCatalog for each grantee to sync the shared catalog', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     expect(mockAppendToCatalog).toHaveBeenCalled();
   });
   
   it('loadAcl keeps the grantee list when one grantee\'s catalog resync fails', async () => {
-    mockReadAclAgents.mockResolvedValue([
+    mockReadReadGrantAgents.mockResolvedValue([
       'https://alice.example/profile/card#me',
       'https://bob.example/profile/card#me',
     ]);
@@ -139,7 +142,7 @@ describe('useAclManager', () => {
     mockDiscoverAclUri
       .mockRejectedValueOnce(new TypeError('NetworkError when attempting to fetch resource.'))
       .mockResolvedValue('https://pod.example/my-solid-app/files/doc/.acl');
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     expect(mockDiscoverAclUri.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -151,7 +154,7 @@ describe('useAclManager', () => {
     const { result } = renderAclManager();
     await doLoadAcl(result);
     await act(async () => { await result.current.grant('https://bob.example/profile/card#me'); });
-    expect(mockWriteAcl).toHaveBeenCalled();
+    expect(mockWriteReadGrants).toHaveBeenCalled();
     expect(result.current.grantees).toContain('https://bob.example/profile/card#me');
     expect(result.current.isSaving).toBe(false);
   });
@@ -173,29 +176,29 @@ describe('useAclManager', () => {
   it('grant does nothing when aclUri is null', async () => {
     const { result } = renderAclManager();
     await act(async () => { await result.current.grant('https://bob.example/profile/card#me'); });
-    expect(mockWriteAcl).not.toHaveBeenCalled();
+    expect(mockWriteReadGrants).not.toHaveBeenCalled();
   });
 
-  it('grant sets error message when writeAcl throws', async () => {
+  it('grant sets error message when writing the grants throws', async () => {
     const { result } = renderAclManager();
     await doLoadAcl(result);
-    mockWriteAcl.mockRejectedValue(new Error('Write failed'));
+    mockWriteReadGrants.mockRejectedValue(new Error('Write failed'));
     await act(async () => { await result.current.grant('https://bob.example/profile/card#me'); });
     expect(result.current.error).toBe('Write failed');
     expect(result.current.isSaving).toBe(false);
   });
 
   it('revoke removes a grantee and writes ACL', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
-    expect(mockWriteAcl).toHaveBeenCalled();
+    expect(mockWriteReadGrants).toHaveBeenCalled();
     expect(result.current.grantees).not.toContain('https://alice.example/profile/card#me');
   });
 
   it('revoke removes the per-contact catalog entry so the By-you tab drops the file', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
     mockRemoveFromCatalog.mockClear();
@@ -211,14 +214,14 @@ describe('useAclManager', () => {
   it('revoke does nothing when aclUri is null', async () => {
     const { result } = renderAclManager();
     await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
-    expect(mockWriteAcl).not.toHaveBeenCalled();
+    expect(mockWriteReadGrants).not.toHaveBeenCalled();
   });
 
   it('revoke sets error message when writeAcl throws', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
-    mockWriteAcl.mockRejectedValue(new Error('Revoke failed'));
+    mockWriteReadGrants.mockRejectedValue(new Error('Revoke failed'));
     await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
     expect(result.current.error).toBe('Revoke failed');
     expect(result.current.isSaving).toBe(false);
@@ -234,17 +237,168 @@ describe('useAclManager', () => {
   it('grant sets error as String for non-Error thrown', async () => {
     const { result } = renderAclManager();
     await doLoadAcl(result);
-    mockWriteAcl.mockRejectedValue(42);
+    mockWriteReadGrants.mockRejectedValue(42);
     await act(async () => { await result.current.grant('https://bob.example/profile/card#me'); });
     expect(result.current.error).toBe('42');
   });
 
   it('revoke sets error as String for non-Error thrown', async () => {
-    mockReadAclAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
     const { result } = renderAclManager();
     await doLoadAcl(result);
-    mockWriteAcl.mockRejectedValue({ code: 403 });
+    mockWriteReadGrants.mockRejectedValue({ code: 403 });
     await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
     expect(result.current.error).toBe('[object Object]');
+  });
+
+  describe('an item that is no file or folder of the owner', () => {
+    it.each([
+      ['the profile document', 'https://pod.example/profile/card', 'https://pod.example/profile/card', 'profile'],
+      ['a plain file that a row of another app names', 'https://pod.example/private/diary.txt', 'https://pod.example/private/diary.txt', 'notInLayout'],
+      ['a container whose row names another container', containerUri, 'https://pod.example/my-solid-app/files/other/index.ttl', 'notInLayout'],
+      ['the inbox', 'https://pod.example/inbox/', 'https://pod.example/inbox/', 'inbox'],
+    ])('reads and writes no access rule for %s, and says why', async (_label, target, metadataUri, problem) => {
+      const { result } = renderHook(() =>
+        useAclManager(target, catalogUri, appContainerUri, ownerWebId, { ...sharedEntry, metadataUri }, storageRootUri),
+      );
+
+      await doLoadAcl(result);
+      await act(async () => { await result.current.grant('https://bob.example/profile/card#me'); });
+      await act(async () => { await result.current.revoke('https://bob.example/profile/card#me'); });
+
+      expect(result.current.refusal).toBe(problem);
+      expect(result.current.loading).toBe(false);
+      expect(mockDiscoverAclUri).not.toHaveBeenCalled();
+      expect(mockReadReadGrantAgents).not.toHaveBeenCalled();
+      expect(mockWriteReadGrants).not.toHaveBeenCalled();
+      expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    });
+
+    it('refuses every item while the storage root is unknown', () => {
+      const { result } = renderHook(() => useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, null));
+
+      expect(result.current.refusal).toBe('storageUnknown');
+    });
+
+    it('refuses nothing for a file of the owner', () => {
+      expect(renderAclManager().result.current.refusal).toBeNull();
+    });
+  });
+
+  describe('an item listed with a catalog row for a file', () => {
+    const bob = 'https://bob.example/profile/card#me';
+    const fileRow = { uri: `${containerUri}index.ttl`, accessURL: `${containerUri}file.pdf` };
+    const listing = (children: string[]) =>
+      new Response(
+        `@prefix ldp: <http://www.w3.org/ns/ldp#> .\n<${containerUri}> ${children.map((child) => `ldp:contains <${child}>`).join(' ; ')} .`,
+        { status: 200, headers: { 'Content-Type': 'text/turtle' } },
+      );
+    const theFile = [`${containerUri}index.ttl`, `${containerUri}file.pdf`];
+    const aFolder = [`${containerUri}index.ttl`, `${containerUri}file.pdf`, `${containerUri}diary.txt`, `${containerUri}letters/`];
+    const renderWithRow = (row: { uri: string; accessURL?: string } = fileRow) =>
+      renderHook(() => useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, storageRootUri, row));
+
+    it('shares a container that holds that one file', async () => {
+      mockFetch.mockImplementation(async () => listing(theFile));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.refusal).toBeNull();
+      expect(result.current.shareRefusal).toBeNull();
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [bob], expect.anything(), mockFetch);
+    });
+
+    it('opens a folder that a row names as one file to nobody more, and says why', async () => {
+      // A row private/index.ttl names the whole folder private/.
+      mockFetch.mockImplementation(async () => listing(aFolder));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.refusal).toBeNull();
+      expect(result.current.shareRefusal).toBe('notOneFile');
+      expect(result.current.loading).toBe(false);
+      expect(result.current.grantees).toEqual([]);
+      expect(mockWriteReadGrants).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+    });
+
+    it('lists a contact who was given the file before its container got a second file, and takes the access back', async () => {
+      // Shared while it held one file; another app has added one since.
+      mockReadReadGrantAgents.mockResolvedValue([bob]);
+      mockFetch.mockImplementation(async () => listing([...theFile, `${containerUri}b.txt`]));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      expect(result.current.grantees).toEqual([bob]);
+      expect(result.current.shareRefusal).toBe('notOneFile');
+      await act(async () => { await result.current.revoke(bob); });
+
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [], expect.anything(), mockFetch);
+      expect(mockRemoveFromCatalog).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(bob)), sharedEntry.metadataUri, mockFetch);
+      expect(result.current.grantees).toEqual([]);
+      // Nothing about the container is written to the contact's catalog or discovery access on the way.
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+    });
+
+    it('still lists who can read when the container cannot be listed, and can take it back', async () => {
+      mockReadReadGrantAgents.mockResolvedValue([bob]);
+      mockFetch.mockImplementation(async () => new Response(null, { status: 503 }));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      expect(result.current.grantees).toEqual([bob]);
+      expect(result.current.error).not.toBeNull();
+      await act(async () => { await result.current.revoke(bob); });
+
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [], expect.anything(), mockFetch);
+    });
+
+    it('grants nothing when the container holds more by the time of the grant than when it was listed', async () => {
+      mockFetch.mockImplementationOnce(async () => listing(theFile)).mockImplementation(async () => listing(aFolder));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      expect(result.current.shareRefusal).toBeNull();
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.shareRefusal).toBe('notOneFile');
+      expect(mockWriteReadGrants).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    });
+
+    it('drops the refusal of a folder when the same panel turns to an item listed without a row', async () => {
+      mockFetch.mockImplementation(async () => listing(aFolder));
+      const { result, rerender } = renderHook(
+        ({ row }: { row?: { uri: string; accessURL?: string } }) =>
+          useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, storageRootUri, row),
+        { initialProps: { row: fileRow } as { row?: { uri: string; accessURL?: string } } },
+      );
+      await doLoadAcl(result);
+      expect(result.current.shareRefusal).toBe('notOneFile');
+
+      rerender({ row: undefined });
+      await doLoadAcl(result);
+
+      expect(result.current.shareRefusal).toBeNull();
+    });
+
+    it('lists nothing for a row that stands for another container', async () => {
+      const { result } = renderWithRow({ uri: 'https://pod.example/my-solid-app/files/other/index.ttl' });
+
+      await doLoadAcl(result);
+
+      expect(result.current.refusal).toBe('notInLayout');
+      expect(result.current.shareRefusal).toBe('notInLayout');
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockDiscoverAclUri).not.toHaveBeenCalled();
+    });
   });
 });

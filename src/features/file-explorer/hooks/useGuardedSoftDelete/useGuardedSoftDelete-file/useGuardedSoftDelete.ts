@@ -15,6 +15,7 @@ import { catalogReadFailureOfReason } from "@/features/file-explorer/services/ca
 import { CATALOG_ENTRY_NOT_REMOVED } from "@/features/file-explorer/services/deleteResource";
 import { FILE_CHANGED_DURING_DELETE } from "@/features/file-explorer/services/softDeleteFile";
 import { FOLDER_CHANGED_DURING_DELETE, FOLDER_CHANGED_WHILE_MOVED } from "@/features/file-explorer/services/softDeleteFolder";
+import { rowTargetProblemOfReason } from "@/infrastructure/solid/catalogRowTarget";
 
 /**
  * Translation keys of the reasons a move to the Recycle Bin gives when
@@ -76,7 +77,9 @@ export interface UseGuardedSoftDeleteReturn {
  * so a delete never fails silently.
  *
  * When a service refuses to delete something the Pod or the app needs
- * (see `deleteProtection`), refuses to delete for good a folder that
+ * (see `deleteProtection`), refuses a catalog row that stands for no file
+ * or folder of the owner (see `catalogRowTarget`; the toast names the
+ * reason), refuses to delete for good a folder that
  * only looks like a file (`HOLDS_MORE_THAN_ONE_FILE`), or did not move a
  * folder because the catalog could not be read completely (see
  * `catalogReadFailure`), the toast is the translated explanation of that
@@ -110,8 +113,11 @@ export function useGuardedSoftDelete(): UseGuardedSoftDeleteReturn {
           const protection = deleteProtectionKindOfReason(result.reason);
           const catalogFailure = catalogReadFailureOfReason(result.reason);
           const changedByOthers = CHANGED_BY_OTHERS_KEYS.get(result.reason);
+          const rowProblem = rowTargetProblemOfReason(result.reason);
           if (protection) {
             showError(translate(`fileExplorer.deleteProtected.${protection}`));
+          } else if (rowProblem) {
+            showError(translate("catalogRowTarget.deleteRefused", { reason: translate(`catalogRowTarget.${rowProblem}`) }));
           } else if (catalogFailure) {
             showError(translate(`fileExplorer.deleteCatalogNotRead.${catalogFailure}`));
           } else if (result.reason === HOLDS_MORE_THAN_ONE_FILE) {

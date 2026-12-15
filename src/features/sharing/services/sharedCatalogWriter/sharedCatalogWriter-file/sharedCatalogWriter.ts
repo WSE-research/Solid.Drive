@@ -1,18 +1,29 @@
 import { appendToCatalog } from "@/infrastructure/solid/catalog";
 import { discoverAclUri, writeResourceAcl } from "@/infrastructure/wac/aclManager";
 import { getSharedCatalogUri } from "@/infrastructure/solid/sharedCatalog";
+import { rowBinaryUri } from "@/infrastructure/solid/catalogRowTarget";
+import type { RowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import type { CatalogEntry, FetchFn, SharedEntry } from "@/types";
 
 /**
- * Maps a {@link CatalogEntry} to the {@link SharedEntry} shape consumed
- * by {@link syncSharedCatalog}.
+ * Maps a {@link CatalogEntry} of a file to the {@link SharedEntry} shape
+ * consumed by {@link syncSharedCatalog}.
+ *
+ * @remarks
+ * The row's `dcat:accessURL` is data and can name any URL, the owner's
+ * profile for example. It goes into the contact's shared catalog only
+ * when it is the file's own binary (`rowBinaryUri`); otherwise the
+ * file's container stands in for it, which is what was shared.
+ *
+ * @param entry - The owner's catalog row
+ * @param target - What the rule for catalog rows found the row stands for
  *
  * @public
  */
-export function catalogEntryToSharedEntry(entry: CatalogEntry): SharedEntry {
+export function catalogEntryToSharedEntry(entry: CatalogEntry, target: RowTarget): SharedEntry {
   return {
     metadataUri: entry.uri,
-    binaryUri: entry.accessURL,
+    binaryUri: rowBinaryUri(target, entry.accessURL) ?? target.containerUri,
     classUri: entry.conformsTo,
     mediaType: entry.mediaType,
     byteSize: entry.byteSize,

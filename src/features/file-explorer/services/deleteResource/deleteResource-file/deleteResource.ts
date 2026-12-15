@@ -27,7 +27,8 @@ import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import { INDEX_FILE } from '@/config';
 import { DELETE_PROTECTION_REASONS, findDeleteProtection } from '@/features/file-explorer/services/deleteProtection';
 import type { DeleteProtectionContext } from '@/features/file-explorer/services/deleteProtection';
-import { HOLDS_MORE_THAN_ONE_FILE, holdsAtMostOneFile } from '@/features/file-explorer/services/resourceBoundaries';
+import { HOLDS_MORE_THAN_ONE_FILE, holdsAtMostOneFile, isSameResource } from '@/features/file-explorer/services/resourceBoundaries';
+import { isTargetContainer, resolveCatalogRowTarget, ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 import type { FetchFn } from '@/types/solid';
 
 /**
@@ -71,7 +72,10 @@ export interface DeleteResourceArgs {
    * delete is refused, before any request, for a resource the Pod or the
    * app needs (see `deleteProtection`): the storage root, the Recycle Bin
    * itself, and the WebID document, the catalog, and the app container,
-   * or a container that holds one of them. Callers that delete what a
+   * or a container that holds one of them. With a `metadataUri`, the
+   * delete is also refused when that catalog row does not stand for
+   * exactly `containerUri` as a file or folder of the owner's storage in
+   * the app's layout (see `catalogRowTarget`). Callers that delete what a
    * user picked pass it. The trash services do not: what they delete is
    * named by a tombstone or a trash catalog row, which is data on the
    * Pod, and is checked against narrower rules before it gets here (see
@@ -251,6 +255,31 @@ async function removeDescendantCatalogEntries(
 }
 
 /**
+ * Why a delete of what a user picked is refused for its catalog row, or
+ * null when it may go on.
+ *
+ * @remarks
+ * The row (`metadataUri`) has to stand for exactly `containerUri`, as a
+ * file or folder of the owner's storage in the app's layout (see
+ * `catalogRowTarget`). While the storage root is not known, only the
+ * layout is checked: the row has to be the container itself or its
+ * `index.ttl`. A delete without a row (a plain file in a folder) is not a
+ * row's action, and is checked by `deleteProtection` alone.
+ *
+ * @internal
+ */
+function rowRefusal(containerUri: string, metadataUri: string | undefined, protect: DeleteProtectionContext): string | null {
+  if (!metadataUri) return null;
+  if (!protect.storageRootUri) {
+    const namesContainer = isSameResource(metadataUri, containerUri) || isSameResource(metadataUri, `${containerUri}${INDEX_FILE}`);
+    return containerUri.endsWith('/') && namesContainer ? null : ROW_TARGET_REASONS.notInLayout;
+  }
+  const result = resolveCatalogRowTarget(metadataUri, protect);
+  if (!result.ok) return ROW_TARGET_REASONS[result.problem];
+  return isTargetContainer(result, containerUri) ? null : ROW_TARGET_REASONS.notInLayout;
+}
+
+/**
  * Hard deletes a Solid container and all of its descendants. See file
  * docs. Returns a result envelope rather than throwing.
  * 
@@ -265,6 +294,8 @@ export async function deleteResource(
   if (args.protect) {
     const protection = findDeleteProtection(args.containerUri, args.protect);
     if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
+    const refusal = rowRefusal(args.containerUri, args.metadataUri, args.protect);
+    if (refusal) return { ok: false, reason: refusal };
   }
   const cleanup: CatalogCleanup = { entryLeft: false };
   const result = await deleteTree(args, cleanup);

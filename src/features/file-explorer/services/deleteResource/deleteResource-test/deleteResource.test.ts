@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CATALOG_ENTRY_NOT_REMOVED, deleteResource, deleteResourceQuietly, RESOURCE_RECREATED_DURING_DELETE } from '../deleteResource-file/deleteResource';
 import type { FetchFn } from '@/types/solid';
+import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 
 const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/solid/catalog', () => ({
@@ -546,6 +547,61 @@ describe('deleteResource with a protection context', () => {
 
     expect(result).toEqual({ ok: true });
     expect(fetchFn).toHaveBeenCalledWith(containerUri, { method: 'DELETE' });
+  });
+
+  it.each([
+    ['a row of another app for a plain file in the folder', `${storageRootUri}private/`, `${storageRootUri}private/diary.txt`, ROW_TARGET_REASONS.notInLayout],
+    ['a row for a file in another container', `${storageRootUri}private/`, `${storageRootUri}holidays/photo/index.ttl`, ROW_TARGET_REASONS.notInLayout],
+    ['a row for the inbox', `${storageRootUri}inbox/`, `${storageRootUri}inbox/`, ROW_TARGET_REASONS.inbox],
+  ])('refuses, without a request, the container of %s', async (_label, containerUri, metadataUri, reason) => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    const result = await deleteResource({ containerUri, metadataUri, catalogUri: protect.catalogUri, fetch: fetchFn, protect });
+
+    expect(result).toEqual({ ok: false, reason });
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a file whose row is its own index.ttl', `${storageRootUri}holidays/photo/`, `${storageRootUri}holidays/photo/index.ttl`],
+    ['a folder whose row is the folder itself', `${storageRootUri}holidays/`, `${storageRootUri}holidays/`],
+  ])('deletes %s', async (_label, containerUri, metadataUri) => {
+    const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+    const result = await deleteResource({ containerUri, metadataUri, fetch: fetchFn, protect });
+
+    expect(result).toEqual({ ok: true });
+    expect(fetchFn).toHaveBeenCalledWith(containerUri, { method: 'DELETE' });
+  });
+
+  describe('while the storage root is not known', () => {
+    const withoutRoot = { webId: protect.webId, catalogUri: protect.catalogUri };
+
+    it.each([
+      ['a row for a plain file in the folder', `${storageRootUri}private/`, `${storageRootUri}private/diary.txt`],
+      ['a plain file named by its own row', `${storageRootUri}private/diary.txt`, `${storageRootUri}private/diary.txt`],
+    ])('refuses, without a request, %s', async (_label, containerUri, metadataUri) => {
+      const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+      const result = await deleteResource({ containerUri, metadataUri, fetch: fetchFn, protect: withoutRoot });
+
+      expect(result).toEqual({ ok: false, reason: ROW_TARGET_REASONS.notInLayout });
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['its index.ttl', `${storageRootUri}holidays/photo/index.ttl`],
+      ['the container itself', `${storageRootUri}holidays/photo/`],
+    ])('deletes a container whose row is %s', async (_label, metadataUri) => {
+      const containerUri = `${storageRootUri}holidays/photo/`;
+      const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
+
+      const result = await deleteResource({ containerUri, metadataUri, fetch: fetchFn, protect: withoutRoot });
+
+      expect(result).toEqual({ ok: true });
+      expect(fetchFn).toHaveBeenCalledWith(containerUri, { method: 'DELETE' });
+    });
   });
 
   it('does not let the quiet variant delete a protected container either', async () => {

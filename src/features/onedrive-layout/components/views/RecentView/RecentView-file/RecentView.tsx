@@ -6,6 +6,11 @@
  * type chips and a person/name filter. Clicking a row opens it in the
  * shared {@link FilePreviewDialog}.
  *
+ * A row is opened and downloaded only when it stands for a file of the
+ * owner's storage in the app's layout, and only through the file's own
+ * binary that the row names (see `catalogRowTarget`). For any other row,
+ * a toast says why, and nothing is read.
+ *
  * @packageDocumentation
  */
 
@@ -15,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { useSolidAuth } from '@ldo/solid-react';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
+import { resolveCatalogRowTarget, rowBinaryUri } from '@/infrastructure/solid/catalogRowTarget';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { useCatalog } from '@/features/file-explorer/hooks/useCatalog';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
@@ -44,7 +50,7 @@ export const RecentView: FunctionComponent = () => {
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
   const { entries: catalogEntries, loading } = useCatalog(catalogUri);
   const { showError } = useNotifications();
-  const [previewEntry, setPreviewEntry] = useState<CatalogEntry | null>(null);
+  const [previewEntry, setPreviewEntry] = useState<{ entry: CatalogEntry; binaryUri: string } | null>(null);
 
   const ownerWebId = session.webId ?? '';
   const ownerName = getProfileDisplayName(profile, ownerWebId);
@@ -53,10 +59,26 @@ export const RecentView: FunctionComponent = () => {
     if (!open) setPreviewEntry(null);
   }, []);
 
+  const handleOpen = useCallback(
+    (entry: CatalogEntry) => {
+      const result = resolveCatalogRowTarget(entry.uri, { storageRootUri, webId: session.webId, catalogUri });
+      const binaryUri = result.ok ? rowBinaryUri(result.target, entry.accessURL) : undefined;
+      if (!binaryUri) {
+        // A file row of the owner that names no binary at all is no foreign row.
+        const namesNoBinary = result.ok && result.target.kind === 'file' && !entry.accessURL;
+        const problem = result.ok ? (namesNoBinary ? 'binaryUnknown' : 'notInLayout') : result.problem;
+        showError(translate('catalogRowTarget.openRefused', { reason: translate(`catalogRowTarget.${problem}`) }));
+        return;
+      }
+      setPreviewEntry({ entry, binaryUri });
+    },
+    [storageRootUri, session.webId, catalogUri, showError, translate],
+  );
+
   const handleDownload = useCallback(async () => {
     if (!previewEntry) return;
-    const binaryUri = previewEntry.accessURL || previewEntry.uri;
-    const result = await downloadResource(binaryUri, previewEntry.title, solidFetch);
+    const { entry, binaryUri } = previewEntry;
+    const result = await downloadResource(binaryUri, entry.title, solidFetch);
     if (!result.ok) {
       showError(
         `${translate('oneDriveLayout.toast.downloadFail', 'Download failed')}: ${result.reason}`,
@@ -119,16 +141,16 @@ export const RecentView: FunctionComponent = () => {
       <RecentFilesTable
         entries={visibleEntries}
         ownerName={ownerName}
-        onOpen={setPreviewEntry}
+        onOpen={handleOpen}
       />
 
       {previewEntry && (
         <FilePreviewDialog
           open
           onOpenChange={handlePreviewOpenChange}
-          binaryUri={previewEntry.accessURL || previewEntry.uri}
-          title={previewEntry.title || safeDecodeUriTail(previewEntry.uri)}
-          mediaType={previewEntry.mediaType}
+          binaryUri={previewEntry.binaryUri}
+          title={previewEntry.entry.title || safeDecodeUriTail(previewEntry.entry.uri)}
+          mediaType={previewEntry.entry.mediaType}
           solidFetch={solidFetch}
           onDownload={handleDownload}
         />
