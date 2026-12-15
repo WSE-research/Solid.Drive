@@ -532,5 +532,25 @@
       "invalidConfiguration": "{{issuer}} did not return a valid sign-in configuration, so sign-in was stopped. Check the address, or pick a different provider.",
       "unsafeEndpoint": "{{issuer}} announces a sign-in address that is not a secure web address ({{detail}}), so sign-in was stopped for your safety."
     }
+  },
+  "catalogRowTarget": {
+    "storageUnknown": "The storage of your Pod is not known yet.",
+    "outsideStorage": "The entry points outside your Pod storage.",
+    "storageRoot": "The entry points at the root of your Pod storage.",
+    "notInLayout": "The entry does not stand for a file or folder that Solid.drive stores.",
+    "accessRule": "The entry points at an access rule or a description document.",
+    "profile": "The entry points at your profile.",
+    "catalog": "The entry points at the list of your files.",
+    "trash": "The entry points into the Recycle bin.",
+    "inbox": "The entry points at your inbox.",
+    "settings": "The entry points at your settings.",
+    "appData": "The entry points at the folder where Solid.drive keeps its own data.",
+    "deleteRefused": "Nothing was moved or deleted. {{reason}}",
+    "shareRefused": "This item cannot be shared, and who has access to it stays as it is. {{reason}}",
+    "downloadRefused": "This item cannot be downloaded. {{reason}}",
+    "openRefused": "This item cannot be opened. {{reason}}",
+    "removeRowConfirm": "{{reason}} Remove only the entry “{{name}}” from your file list? What it points to stays as it is.",
+    "removeRowSuccess": "The entry “{{name}}” was removed from your file list",
+    "detailsNotice": "Solid.drive does not change what this entry points to. {{reason}}"
   }
 }
