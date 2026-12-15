@@ -41,7 +41,7 @@ Every entry also carries a unique tag, minted automatically unless a caller supp
 | `parseCatalogRecovering(turtleText, baseUri)` | Same as `parseCatalog`, but salvages what it can from malformed Turtle and returns the parse error alongside the recovered entries, instead of discarding it
 | `linkCatalogToProfile(catalogUri, webId, fetch)` | Adds `<WebID> dcat:catalog <catalog>` to the user's profile document via SPARQL PATCH, the statement `resolveCatalogUri` reads back. Earlier versions wrote the link about the profile document (`<card> dcat:catalog`) instead; `readProfileFacts` reads that one when the WebID has none, so such a profile is not linked a second time, and it is left in place
 | `resourceFileName(uri)` | Decodes a URI's resource filename, falling back to the raw tail on malformed percent-escapes
-| `buildEmptyCatalogTurtle(catalogUri)` | Turtle template for a new, empty catalog with an explicit `@base`. Used directly by `useAccessRequests`, independent of `appendToCatalog`'s own 404 handling
+| `buildEmptyCatalogTurtle(catalogUri)` | Turtle template for a new, empty catalog with an explicit `@base`, typed `dcat:Catalog` and carrying the marker, like every catalog this module writes: the marker says that a document is in Solid.Drive's catalog format, whether it is the owner's catalog, the Recycle bin's, a folder snapshot, or a shared catalog. Used directly by `useAccessRequests`, independent of `appendToCatalog`'s own 404 handling
 |===
 
 The vocabulary (`sd:StorageObject`, `sd:Folder`, `sd:File`, `sd:hasParent`, `sd:tag`) is defined in `public/vocab/solid-drive-catalog.ttl`, published under the `https://purl.org/solid-drive/catalog#` PURL.

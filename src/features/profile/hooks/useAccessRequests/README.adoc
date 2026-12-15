@@ -35,7 +35,7 @@ The check runs while the request list renders, so no value of a request may make
 ----
 User: click Approve (catalog)
   -> approve(request)
-    -> PUT sharedCatalog.ttl (empty)
+    -> PUT sharedCatalog.ttl (empty, typed dcat:Catalog, with the Solid.Drive marker)
     -> HEAD -> PUT sharedCatalog.acl  (secure shared catalog)
     -> HEAD -> GET -> PUT catalog.acl  (grant read on main catalog)
     -> HEAD -> PUT appContainer.acl   (grant list-only on app container)

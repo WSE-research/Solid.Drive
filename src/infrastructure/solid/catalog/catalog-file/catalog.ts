@@ -173,9 +173,11 @@ function gatherCatalogStatements(store: N3Store, catalogUri: string): void {
 }
 
 /**
- * Turtle for a new, empty catalog. Declares an explicit `@base` so the
- * document identifies itself even when read outside its own retrieval
- * context (copied, cached, or parsed without a baseUri).
+ * Turtle for a new, empty catalog, typed `dcat:Catalog` and carrying the
+ * Solid.Drive marker like every catalog this module writes. Declares an
+ * explicit `@base` so the document identifies itself even when read
+ * outside its own retrieval context (copied, cached, or parsed without a
+ * baseUri).
  *
  * @param catalogUri - The catalog's own URI, used as its base address
  *
@@ -184,8 +186,10 @@ function gatherCatalogStatements(store: N3Store, catalogUri: string): void {
 export function buildEmptyCatalogTurtle(catalogUri: string): string {
   return `@base <${catalogUri}> .
 @prefix dcat: <${RDF_NAMESPACES.DCAT}> .
+@prefix dcterms: <${RDF_NAMESPACES.DCTERMS}> .
 
-<> a dcat:Catalog .
+<> a dcat:Catalog ;
+  dcterms:conformsTo <${SOLID_DRIVE_SPECIFICATION_URI}> .
 `;
 }
 
