@@ -1,5 +1,6 @@
 export {
   checkItemRow,
+  holdsOnlyTheFile,
   isRemovableRow,
   isTargetContainer,
   resolveCatalogRowTarget,
@@ -7,7 +8,7 @@ export {
   rowTargetProblemOfReason,
   ROW_TARGET_REASONS,
 } from './catalogRowTarget-file/catalogRowTarget';
-export { removeCatalogRow } from './catalogRowTarget-file/catalogRowActions';
+export { containerHoldsOnlyTheFile, removeCatalogRow } from './catalogRowTarget-file/catalogRowActions';
 export type {
   ItemRowCheck,
   RowTarget,

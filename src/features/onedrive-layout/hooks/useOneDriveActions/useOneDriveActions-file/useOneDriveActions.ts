@@ -10,7 +10,10 @@
  * layout (see `catalogRowTarget`). For any other row, nothing it points
  * to is downloaded, moved, or deleted, and the toast or prompt says why;
  * the delete offers to remove only the row from the catalog instead,
- * where that cannot hide a file of the owner (see `isRemovableRow`).
+ * where that cannot hide a file of the owner (see `isRemovableRow`). A
+ * file row's container is moved only when it holds that one file (see
+ * `softDeleteFile`). A selection without a row is acted on as it is
+ * listed.
  */
 
 import { useCallback, useMemo } from 'react';
@@ -196,6 +199,7 @@ export function useOneDriveActions({
             storageRootUri: storageRootUri!,
             catalogUri: catalogUri!,
             entry: entry!,
+            catalogRow: row,
             ownerWebId: ownerWebId!,
             fetch: solidFetch,
           });

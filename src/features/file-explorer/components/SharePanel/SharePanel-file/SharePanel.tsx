@@ -92,12 +92,18 @@ type SharePanelProps = {
   sharedEntry: SharedEntry;
   /** The owner's storage root; only a file or folder below it is shared. */
   storageRootUri: string | null | undefined;
+  /**
+   * The catalog row the item is listed with, if any. A file row's
+   * container is shared only when it holds that one file.
+   */
+  catalogRow?: { uri: string; accessURL?: string };
 };
 
 /**
  * Panel for granting and revoking file access to contacts.
  * Manages ACLs and per-contact shared catalog entries. For an item that
- * is no file or folder of the owner (see `catalogRowTarget`), it only
+ * is no file or folder of the owner (see `catalogRowTarget`), or whose
+ * file row names a container that holds more than that file, it only
  * says why it cannot be shared.
  *
  * @public
@@ -109,6 +115,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   contacts,
   sharedEntry,
   storageRootUri,
+  catalogRow,
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
@@ -121,6 +128,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
     ownerWebId,
     sharedEntry,
     storageRootUri,
+    catalogRow,
   );
 
   useEffect(() => {

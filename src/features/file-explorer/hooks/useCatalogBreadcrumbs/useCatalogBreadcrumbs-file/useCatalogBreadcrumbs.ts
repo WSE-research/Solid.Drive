@@ -39,6 +39,12 @@ interface UseCatalogBreadcrumbsReturn {
    * as folders.
    */
   catalogContainerUris: Set<string>;
+  /**
+   * The file rows behind {@link UseCatalogBreadcrumbsReturn.catalogContainerUris},
+   * keyed by their container. A file's card hands its row to the delete
+   * and the share, which check what the container holds before acting.
+   */
+  catalogFileRows: Map<string, CatalogEntry>;
   /** Every folder's catalog title, keyed by container URI. */
   folderTitles: Map<string, string>;
   /** Fully-labeled breadcrumb trail for `currentUri`, root-first. */
@@ -77,14 +83,15 @@ export function useCatalogBreadcrumbs({
   // A row that another app wrote for `private/diary.txt` would otherwise
   // make `private/` look like the container of one file.
   const webId = profile?.webId;
-  const catalogContainerUris = useMemo(() => {
-    const containers = new Set<string>();
+  const catalogFileRows = useMemo(() => {
+    const rows = new Map<string, CatalogEntry>();
     for (const entry of entries) {
       const result = resolveCatalogRowTarget(entry.uri, { storageRootUri, webId, catalogUri });
-      if (result.ok && result.target.kind === "file") containers.add(result.target.containerUri);
+      if (result.ok && result.target.kind === "file") rows.set(result.target.containerUri, entry);
     }
-    return containers;
+    return rows;
   }, [entries, storageRootUri, webId, catalogUri]);
+  const catalogContainerUris = useMemo(() => new Set(catalogFileRows.keys()), [catalogFileRows]);
 
   const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri);
   const rootEntryStatus = useCatalogRootEntry(catalogUri, storageRootUri, rootAlreadyPresent);
@@ -110,6 +117,7 @@ export function useCatalogBreadcrumbs({
     profileHasCatalog,
     catalogEntries: entries,
     catalogContainerUris,
+    catalogFileRows,
     folderTitles,
     breadcrumbs,
   };

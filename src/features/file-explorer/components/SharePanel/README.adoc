@@ -3,7 +3,7 @@
 Manage per file access sharing from within a `FileCard`.
 Loads the file container's WAC ACL to discover current grantees, then lets the owner grant or revoke access for contacts from their profile.
 
-For an item that is no file or folder of the owner's storage in the app's layout (`refusal` of `useAclManager`, for example a row of another app that points at the profile), the panel only says why it cannot be shared (`catalogRowTarget.shareRefused` with the reason) and offers no contact; nothing is read or written. `storageRootUri` is the owner's storage root.
+For an item that is no file or folder of the owner's storage in the app's layout (`refusal` of `useAclManager`, for example a row of another app that points at the profile), or one listed with a file row whose container holds more than that file (`notOneFile`), the panel only says why it cannot be shared (`catalogRowTarget.shareRefused` with the reason) and offers no contact; no access rule is written. `storageRootUri` is the owner's storage root; `catalogRow` is the catalog row the item is listed with, if any, which `FileCard` and the OneDrive layout's `ShareDialog` pass through.
 
 == Actions
 

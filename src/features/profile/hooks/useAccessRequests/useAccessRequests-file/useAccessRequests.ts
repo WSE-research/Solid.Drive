@@ -22,8 +22,9 @@ import {
 import {
   getAppContainerUri,
   getSharedCatalogUri,
-  toContainerUri,
 } from "@/infrastructure/solid/sharedCatalog";
+import { containerHoldsOnlyTheFile, resolveCatalogRowTarget, ROW_TARGET_REASONS } from "@/infrastructure/solid/catalogRowTarget";
+import type { RowTargetContext } from "@/infrastructure/solid/catalogRowTarget";
 import { buildEmptyCatalogTurtle, parseCatalog } from "@/infrastructure/solid/catalog";
 import {
   catalogEntryToSharedEntry,
@@ -32,7 +33,7 @@ import {
 import { isCatalogInStorage, reviewAccessRequest } from "@/features/profile/utils/reviewAccessRequest";
 import type { AccessRequestReview, CatalogOwner } from "@/features/profile/utils/reviewAccessRequest";
 import { CONTENT_TYPES } from "@/config";
-import type { CatalogEntry, FetchFn } from "@/types";
+import type { CatalogEntry, FetchFn, SharedEntry } from "@/types";
 
 const dedupeKey = (request: AccessRequest): string =>
   `${request.requestType}|${request.requesterWebId}|${request.accessTo}|${request.forClass ?? ""}`;
@@ -105,26 +106,38 @@ async function readCatalogEntries(catalogUri: string, fetch: FetchFn): Promise<C
  *
  * @remarks
  * `entries` come from {@link reviewAccessRequest}, never from the request
- * itself: the request only selects among the owner's own file rows.
+ * itself: the request only selects among the owner's own file rows. A row
+ * is data, though, and a row `private/index.ttl` names the whole folder
+ * `private/`. So each row's container is listed first, and access is
+ * granted only to a container that holds that one file (see
+ * `containerHoldsOnlyTheFile`); any other row fails with the reason
+ * `ROW_TARGET_REASONS.notOneFile`, and nothing is granted for it.
  */
 async function grantFileRows(
   entries: readonly CatalogEntry[],
   requesterWebId: string,
   appContainerUri: string,
   ownerWebId: string,
+  context: RowTargetContext,
   fetch: FetchFn,
 ): Promise<void> {
-  const granted: CatalogEntry[] = [];
+  const granted: SharedEntry[] = [];
   const failures: unknown[] = [];
   for (const entry of entries) {
     try {
+      const result = resolveCatalogRowTarget(entry.uri, context);
+      if (!result.ok) throw new Error(ROW_TARGET_REASONS[result.problem]);
+      if (result.target.kind !== "file") throw new Error(ROW_TARGET_REASONS.notInLayout);
+      if (!(await containerHoldsOnlyTheFile(result.target, entry.accessURL, fetch))) {
+        throw new Error(ROW_TARGET_REASONS.notOneFile);
+      }
       await grantContainerReadAccess(
-        toContainerUri(entry.uri),
+        result.target.containerUri,
         ownerWebId,
         requesterWebId,
         fetch,
       );
-      granted.push(entry);
+      granted.push(catalogEntryToSharedEntry(entry, result.target));
     } catch (err) {
       failures.push(err);
     }
@@ -133,7 +146,7 @@ async function grantFileRows(
     appContainerUri,
     contactWebId: requesterWebId,
     ownerWebId,
-    entries: granted.map(catalogEntryToSharedEntry),
+    entries: granted,
     fetch,
   });
   if (entries.length > 0 && granted.length === 0) {
@@ -324,6 +337,7 @@ export function useAccessRequests(
             request.requesterWebId,
             appContainerUri,
             ownerWebId,
+            { storageRootUri: storageRoot, webId: ownerWebId, catalogUri },
             solidFetch,
           );
         }

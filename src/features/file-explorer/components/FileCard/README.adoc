@@ -14,7 +14,7 @@ Also resolves the publisher's WebID to a display name.
 | Info | Toggles a panel with type, size, upload date, modified date, publisher
 | Share | Opens `SharePanel` to grant / revoke access
 | Download | Links directly to the binary
-| Delete ("Move to bin") | Moves the file to the Recycle bin via `softDeleteFile`, when the required owner information is available; otherwise falls back to a hard delete. A container that holds more than the file (a folder of another app that holds an `index.ttl`) goes to the Recycle bin as a whole folder.
+| Delete ("Move to bin") | Moves the file to the Recycle bin via `softDeleteFile`, when the required owner information is available; otherwise falls back to a hard delete. A card shown for a catalog row (`catalogRow`) hands that row on, and the container is moved only when it holds that one file, so a row `private/index.ttl` moves nothing out of the folder `private/`. A card shown without a row, for a container that holds more than the file (a folder of another app that holds an `index.ttl`), moves it to the Recycle bin as a whole folder.
 | Delete permanently | Permanently removes the catalog entry and file container, bypassing the Recycle Bin. Requires confirmation that the action cannot be undone. Refused, with an explanation, for a container that holds more than one file (`singleFileOnly` of `deleteResource`), since the card stands for one file.
 |===
 
@@ -22,7 +22,7 @@ Both delete actions use a shared ref-based lock to prevent duplicate or concurre
 
 Neither delete action is offered for a container the Pod or the app needs (see link:../../services/deleteProtection/[deleteProtection]); the delete services refuse it as well.
 
-Pass `readOnly` to hide mutation controls (used by `SharedWithMeSection` for files you don't own).
+Pass `readOnly` to hide mutation controls (used by `SharedWithMeSection` for files you don't own). Pass `catalogRow`, the catalog row the card is shown for, when there is one: `DriveFileList` does for a container with an accepted file row, and `SearchResults` for every file hit. Share hands it to `SharePanel`, which then shares the container only when it holds that one file.
 
 == Hooks
 

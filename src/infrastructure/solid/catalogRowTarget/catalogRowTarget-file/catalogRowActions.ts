@@ -1,15 +1,20 @@
 /**
  * @packageDocumentation
- * Removing a refused catalog row from the catalog without touching
- * anything else.
+ * The two Pod requests that the rule for catalog rows needs: listing a
+ * file row's container before an action grants access to it or moves it,
+ * and removing a refused row from the catalog without touching anything
+ * else.
  */
 
 import { DataFactory, Parser } from "n3";
 import type { Quad, Store as N3Store } from "n3";
 import { RDF_NAMESPACES } from "@/config";
+import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { updateRdfDocument } from "@/infrastructure/solid/rdfDocumentUpdate";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import type { FetchFn } from "@/types/solid";
+import { holdsOnlyTheFile, rowBinaryUri } from "./catalogRowTarget";
+import type { RowTarget } from "./catalogRowTarget";
 
 const { namedNode } = DataFactory;
 
@@ -20,6 +25,28 @@ const PREFIXES = {
   dcterms: RDF_NAMESPACES.DCTERMS,
   sd: RDF_NAMESPACES.SOLID_DRIVE_CATALOG,
 };
+
+/**
+ * Lists a file row's container and tells whether it holds that one file
+ * (see {@link holdsOnlyTheFile}).
+ *
+ * @remarks
+ * The listing bypasses the HTTP cache. A container that is gone holds no
+ * file, so the answer is false for it too.
+ *
+ * @param target - A file target from `resolveCatalogRowTarget`
+ * @param accessUrl - The row's `dcat:accessURL`
+ * @param fetch - Authenticated fetch
+ * @returns True when the container holds only the file
+ * @throws Error if the container cannot be listed
+ *
+ * @public
+ */
+export async function containerHoldsOnlyTheFile(target: RowTarget, accessUrl: string | null | undefined, fetch: FetchFn): Promise<boolean> {
+  if (target.kind !== "file") return false;
+  const children = await listContainerChildren(target.containerUri, fetch, { missingAsEmpty: true });
+  return holdsOnlyTheFile(target, rowBinaryUri(target, accessUrl), children);
+}
 
 /**
  * Parses the catalog for the removal. A document that does not parse

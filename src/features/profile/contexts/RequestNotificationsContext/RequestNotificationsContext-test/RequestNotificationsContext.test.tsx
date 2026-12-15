@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { useEffect } from 'react';
 import type { AccessRequest } from '@/infrastructure/inbox/inboxAccess';
+import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 
 const mockShowInfo = vi.fn();
 const mockUseAccessRequests = vi.fn();
@@ -62,6 +63,7 @@ vi.mock('react-i18next', () => ({
         }
       }
       if (key === 'requestsPanel.requestsAccess') return 'wants access to your catalog';
+      if (options && typeof options === 'object' && 'reason' in options) return `${key}:${String(options.reason)}`;
       return key;
     },
   ],
@@ -325,6 +327,29 @@ describe('RequestNotificationsContext', () => {
     expect(captured.value?.busyMessageUri).toBe('urn:msg:busy');
     expect(captured.value?.approve).toBe(approve);
     expect(captured.value?.deny).toBe(deny);
+  });
+
+  it('shows an approval refused for what a catalog row stands for in the user\'s language', () => {
+    mockUseAccessRequests.mockReturnValue({
+      requests: [],
+      loading: false,
+      error: ROW_TARGET_REASONS.notOneFile,
+      busyMessageUri: null,
+      loadRequests: vi.fn(),
+      approve: vi.fn(),
+      deny: vi.fn(),
+    });
+    const captured: { value: Captured } = { value: null };
+    render(
+      <RequestNotificationsProvider
+        ownerWebId="https://owner.example/profile/card#me"
+        storageRoot="https://owner.example/"
+        catalogUri="https://owner.example/catalog.ttl"
+      >
+        <CaptureValue onValue={(value) => { captured.value = value; }} />
+      </RequestNotificationsProvider>,
+    );
+    expect(captured.value?.error).toBe('catalogRowTarget.approveRefused:catalogRowTarget.notOneFile');
   });
 
   it('opens a Solid Notifications WebSocket subscription on the inbox', async () => {

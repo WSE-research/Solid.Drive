@@ -142,16 +142,6 @@ describe("Deleting a row moves only what the row stands for", () => {
     expect(pod.descendants(`${ROOT}trash/`)).toEqual([]);
   };
 
-  it("keeps the folder's files when the row is moved from the folder list, where the row makes the folder look like a file", async () => {
-    // Browsing the storage root: the row's container is listed as a file.
-    const { result } = renderDelete({ kind: "file", uri: PRIVATE, name: "private" });
-
-    await act(async () => { await result.current.handleDelete(); });
-
-    expectNothingMoved();
-    expect(showError).toHaveBeenCalledWith(expect.stringContaining("catalogRowTarget.notInLayout"));
-  });
-
   it("keeps the file and the folder's other files when the row is moved from the search results, and removes only the row", async () => {
     const { result } = renderDelete({ kind: "file", uri: DIARY, name: "Written by another app" });
 

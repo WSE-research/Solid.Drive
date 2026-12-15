@@ -372,6 +372,7 @@ export const OneDriveLayout: FunctionComponent = () => {
           contacts={contacts}
           sharedEntry={sharedEntry}
           storageRootUri={storageRootUri}
+          catalogRow={matchedCatalogEntry}
         />
       )}
     </onedrive-layout>

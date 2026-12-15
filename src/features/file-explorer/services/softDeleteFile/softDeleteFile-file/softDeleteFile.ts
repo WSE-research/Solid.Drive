@@ -6,17 +6,24 @@
  * read stops the move.
  *
  * A file is exactly two resources in a container of its own: the binary
- * and `index.ttl`. Before any request, the entry's row
- * (`entry.metadataUri`) has to be the `index.ttl` of exactly this
- * container, and the container a file of the owner's storage in the
- * app's layout (see `catalogRowTarget`). The container is listed before
- * anything is copied. One that lists no `index.ttl` is no file of the
- * app, and nothing is moved. If it holds anything else besides the binary
- * (a second file, a subfolder), it is not a file but a folder that
- * happens to hold an `index.ttl`, for example one that another Solid app
- * wrote; the whole container then goes to the Recycle Bin through
- * `softDeleteFolder`, which copies everything in it. A file delete never
- * removes more than the two resources it copied.
+ * and `index.ttl`. The container is listed before anything is copied.
+ *
+ * When the delete starts from a catalog row (`catalogRow`), the row is
+ * data that another app can write, so it decides nothing on its own:
+ * before any request it has to stand for exactly this container as a
+ * file of the owner's storage in the app's layout (see
+ * `catalogRowTarget`), and the listing has to show that one file, its
+ * `index.ttl` and at most the row's own binary, with no container. A row
+ * `private/index.ttl` for a folder `private/` that holds other files
+ * moves nothing.
+ *
+ * Without a row, the owner picked the container as it is listed. If it
+ * holds anything else besides the binary (a second file, a subfolder), it
+ * is not a file but a folder that happens to hold an `index.ttl`, for
+ * example one that another Solid app wrote; the whole container then goes
+ * to the Recycle Bin through `softDeleteFolder`, which copies everything
+ * in it. A file delete never removes more than the two resources it
+ * copied.
  *
  * If preparation fails, the partial trash copy is rolled back and the
  * original remains untouched.
@@ -62,7 +69,8 @@
 
 import { CONTENT_TYPES, DEFAULT_FILE_TYPE_URI, INDEX_FILE, SYSTEM_FILES, TRASH_RETENTION_DAYS } from "@/config";
 import { appendToCatalog, parseCatalogRecovering, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
-import { isTargetContainer, resolveCatalogRowTarget, ROW_TARGET_REASONS } from "@/infrastructure/solid/catalogRowTarget";
+import { checkItemRow, holdsOnlyTheFile, ROW_TARGET_REASONS, rowBinaryUri } from "@/infrastructure/solid/catalogRowTarget";
+import type { RowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
 import type { CopiedRepresentation } from "@/infrastructure/solid/resourceCopy";
@@ -95,6 +103,13 @@ export interface SoftDeleteFileArgs {
   catalogUri: string;
   // The file's catalog row payload. 
   entry: SharedEntry;
+  /**
+   * The catalog row the delete starts from, when the item was picked
+   * through one. Given, it has to stand for exactly this container as one
+   * file (see the file docs); without it, the container is moved as it is
+   * listed.
+   */
+  catalogRow?: { uri: string; accessURL?: string };
   // WebID of the file's owner, used as the trash catalog entry's publisher.
   ownerWebId: string;
   // Authenticated Solid fetch.
@@ -444,12 +459,15 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   // WebID document, the catalog, and the app's own data, or what holds them.
   const protection = findDeleteProtection(containerUri, { storageRootUri, webId: ownerWebId, catalogUri });
   if (protection) return { ok: false, reason: DELETE_PROTECTION_REASONS[protection] };
-  // The row has to stand for a file of the owner's storage, in the app's
-  // layout, and its target has to be exactly this container.
-  const fileTarget = resolveCatalogRowTarget(entry.metadataUri, { storageRootUri, webId: ownerWebId, catalogUri });
-  if (!fileTarget.ok) return { ok: false, reason: ROW_TARGET_REASONS[fileTarget.problem] };
-  if (fileTarget.target.kind !== "file" || !isTargetContainer(fileTarget, containerUri)) {
-    return { ok: false, reason: ROW_TARGET_REASONS.notInLayout };
+  // A row the delete starts from has to stand for a file of the owner's
+  // storage, in the app's layout, and for exactly this container.
+  const { catalogRow } = args;
+  let rowTarget: RowTarget | null = null;
+  if (catalogRow) {
+    const check = checkItemRow(containerUri, catalogRow, { storageRootUri, webId: ownerWebId, catalogUri });
+    if (check.refusal) return { ok: false, reason: ROW_TARGET_REASONS[check.refusal] };
+    if (check.target?.kind !== "file") return { ok: false, reason: ROW_TARGET_REASONS.notInLayout };
+    rowTarget = check.target;
   }
 
   // What the container holds decides whether this is a file at all. A
@@ -463,11 +481,12 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
     return { ok: false, reason: errorMessage(error) };
   }
   const sourceBinaryUri = pickSourceBinaryUri(containerUri, entry, children);
-  // A container that lists no `index.ttl` is no file of Solid.Drive (a
-  // folder that a row of another app points into, for example), so
-  // nothing in it is moved for the row.
-  const listsOwnIndex = children.some((child) => isSameResource(child, `${containerUri}${INDEX_FILE}`));
-  if (children.length > 0 && !listsOwnIndex) return { ok: false, reason: ROW_TARGET_REASONS.notInLayout };
+  // A row stands for one file only where the container holds that one
+  // file: a row `private/index.ttl` names the folder `private/`, whatever
+  // it holds, and nothing in such a folder is moved for the row.
+  const holdsOnlyTheRowsFile = !rowTarget || children.length === 0
+    || holdsOnlyTheFile(rowTarget, rowBinaryUri(rowTarget, catalogRow?.accessURL), children);
+  if (!holdsOnlyTheRowsFile) return { ok: false, reason: ROW_TARGET_REASONS.notOneFile };
   const holdsMoreThanTheFile = children.some(
     (child) =>
       !isSameResource(child, `${containerUri}${INDEX_FILE}`) &&
@@ -475,8 +494,9 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   );
   // A folder that holds an `index.ttl` is shown as a file. Copying two of
   // its resources and deleting the container would destroy the rest, so
-  // it goes to the Recycle Bin as the folder it is.
-  if (holdsMoreThanTheFile) return softDeleteAsFolder(args);
+  // it goes to the Recycle Bin as the folder it is, unless a row named it
+  // as one file.
+  if (holdsMoreThanTheFile) return rowTarget ? { ok: false, reason: ROW_TARGET_REASONS.notOneFile } : softDeleteAsFolder(args);
   if (!sourceBinaryUri) {
     // A plain file has no container of its own, so there is nothing to finish either.
     return containerUri.endsWith("/")

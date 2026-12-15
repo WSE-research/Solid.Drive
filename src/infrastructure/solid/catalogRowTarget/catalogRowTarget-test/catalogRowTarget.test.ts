@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   checkItemRow,
+  holdsOnlyTheFile,
   isRemovableRow,
   isTargetContainer,
   resolveCatalogRowTarget,
@@ -210,6 +211,44 @@ describe("checkItemRow", () => {
     expect(checkItemRow(`${ROOT}profile/card`, { uri: `${ROOT}profile/card` }, CONTEXT).refusal).toBe("profile");
     expect(checkItemRow(`${ROOT}private/diary.txt`, { uri: `${ROOT}private/diary.txt` }, CONTEXT).refusal).toBe("notInLayout");
     expect(checkItemRow(`${ROOT}private/`, { uri: `${FILE}index.ttl` }, CONTEXT)).toEqual({ refusal: "notInLayout", target: null, binaryUri: undefined });
+  });
+});
+
+describe("holdsOnlyTheFile", () => {
+  const FILE = `${ROOT}notes.txt/`;
+  const target = { kind: "file" as const, rowUri: `${FILE}index.ttl`, containerUri: FILE, metadataUri: `${FILE}index.ttl` };
+  const binary = `${FILE}notes.txt`;
+
+  it("holds for a container that lists the file's index.ttl and its binary, as Solid.drive and Solid.Sync write it", () => {
+    expect(holdsOnlyTheFile(target, binary, [`${FILE}index.ttl`, binary])).toBe(true);
+    expect(holdsOnlyTheFile(target, binary, [`${FILE}index.ttl`])).toBe(true);
+    expect(holdsOnlyTheFile(target, undefined, [`${FILE}index.ttl`, `${FILE}scan.pdf`])).toBe(true);
+    expect(holdsOnlyTheFile(target, binary, ["https://POD.example/alice/notes.txt/index.ttl", binary])).toBe(true);
+  });
+
+  it("does not count an access rule or description document that a server lists", () => {
+    expect(holdsOnlyTheFile(target, binary, [`${FILE}index.ttl`, binary, `${FILE}.acl`, `${FILE}notes.txt.meta`])).toBe(true);
+  });
+
+  it("does not hold for a folder that a row private/index.ttl names", () => {
+    const folder = { kind: "file" as const, rowUri: `${ROOT}private/index.ttl`, containerUri: `${ROOT}private/`, metadataUri: `${ROOT}private/index.ttl` };
+    const children = [`${ROOT}private/index.ttl`, `${ROOT}private/diary.txt`, `${ROOT}private/letters/`];
+    expect(holdsOnlyTheFile(folder, undefined, children)).toBe(false);
+  });
+
+  it.each([
+    ["no index.ttl", [binary]],
+    ["a second file", [`${FILE}index.ttl`, binary, `${FILE}other.txt`]],
+    ["a container", [`${FILE}index.ttl`, `${FILE}sub/`]],
+    ["another file than the binary the row names", [`${FILE}index.ttl`, `${FILE}other.txt`]],
+    ["something outside the container", [`${FILE}index.ttl`, `${ROOT}elsewhere.txt`]],
+    ["something that is no http(s) URL", [`${FILE}index.ttl`, "urn:x"]],
+  ])("does not hold for a container that lists %s", (_label, children) => {
+    expect(holdsOnlyTheFile(target, binary, children)).toBe(false);
+  });
+
+  it("does not hold for a folder target", () => {
+    expect(holdsOnlyTheFile({ kind: "folder", rowUri: FILE, containerUri: FILE }, undefined, [`${FILE}index.ttl`])).toBe(false);
   });
 });
 

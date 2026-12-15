@@ -23,6 +23,8 @@ interface ShareDialogProps {
   sharedEntry: SharedEntry;
   /** The owner's storage root; only a file or folder below it is shared. */
   storageRootUri: string | null | undefined;
+  /** The catalog row the item is listed with, if any (see SharePanel). */
+  catalogRow?: { uri: string; accessURL?: string };
 }
 
 /**
@@ -37,6 +39,7 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
   contacts,
   sharedEntry,
   storageRootUri,
+  catalogRow,
 }) => {
   const [translate] = useTranslation();
   return (
@@ -65,6 +68,7 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
             contacts={contacts}
             sharedEntry={sharedEntry}
             storageRootUri={storageRootUri}
+            catalogRow={catalogRow}
           />
         </Dialog.Content>
       </Dialog.Portal>

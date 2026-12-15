@@ -30,9 +30,11 @@ interface SearchResultsProps {
  * Shows an empty state (with the query interpolated) when `results` is empty.
  * Otherwise renders a pluralized match count (`fileExplorer.searchMatchCount`)
  * followed by one `FileCard` per hit, reusing the existing metadata render.
- * A hit whose row stands for no file of the owner's storage in the app's
- * layout (see `catalogRowTarget`), such as a row of another app for a
- * plain file in a folder, gets no card and so no action; it shows its
+ * A hit whose row stands for a file gets a card with that row, so that
+ * the card's delete and share act only when the container holds that one
+ * file. A hit whose row stands for no file of the owner's storage in the
+ * app's layout (see `catalogRowTarget`), such as a row of another app for
+ * a plain file in a folder, gets no card and so no action; it shows its
  * title and why Solid.drive does not act on it.
  *
  * @public
@@ -62,7 +64,7 @@ export const SearchResults: FunctionComponent<SearchResultsProps> = ({
       {results.map((entry) => {
         const result = resolveCatalogRowTarget(entry.uri, rowContext);
         if (result.ok && result.target.kind === "file") {
-          return <FileCard key={entry.uri} containerUri={result.target.containerUri} catalogUri={catalogUri} />;
+          return <FileCard key={entry.uri} containerUri={result.target.containerUri} catalogUri={catalogUri} catalogRow={entry} />;
         }
         const problem = result.ok ? "notInLayout" : result.problem;
         return (

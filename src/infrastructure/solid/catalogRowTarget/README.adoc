@@ -25,6 +25,7 @@ The rule follows the layout Solid.Drive writes (see `useFileUpload`, `useCreateF
 | `appData` | its target is or holds `my-solid-app/`; files uploaded into it are accepted
 | `accessRule` | the resource it names (its last segment) ends in `.acl` or `.meta`; a container of such a name, `x.acl/`, is an ordinary container (Community Solid Server serves it with an access rule of its own and refuses only a document of that name)
 | `notInLayout` | it is neither `<folder>/<name>/index.ttl` nor `<folder>/<name>/`, or is written with a query, a fragment, a `.` or `..` segment, or an empty segment
+| `notOneFile` | (found by listing, not by the rule) a file row's container holds more than that file, see below
 |===
 
 The names `trash/`, `inbox/`, `settings/`, and `my-solid-app/` are compared without regard to case, since a server that stores its data on a case-insensitive file system serves `Trash/` as `trash/`.
@@ -39,9 +40,17 @@ The target of a file row is its container, `<folder>/<name>/`; that of a folder 
 `isTargetContainer(result, containerUri)`:: True when the row was accepted and its target is exactly that container. An action that starts from a container (a selection, the share dialog, a delete service) checks with it that the row stands for what it is about to act on.
 `checkItemRow(itemUri, row, context)`:: For an item a user picked (a selection, a search hit) and the row found for it: no check without a row; otherwise the problem when the row is refused or stands for another item (`notInLayout`), or the accepted target with the file's own binary. The OneDrive layout uses it for every action on a selection.
 `rowBinaryUri(target, accessUrl)`:: The row's `dcat:accessURL` when it lies directly in the file's own container and is not `index.ttl`, a container, or an auxiliary resource; otherwise `undefined`. Download, preview, and sharing take the binary only from here.
+`holdsOnlyTheFile(target, binaryUri, children)`:: Whether what a file row's container lists is that one file (see below).
+`containerHoldsOnlyTheFile(target, accessUrl, fetch)`:: Lists the container, bypassing the HTTP cache, and answers `holdsOnlyTheFile` for it; false for a container that is gone.
 `isRemovableRow(rowUri, context)`:: Whether a refused row may be removed from the catalog on its own (see below).
 `removeCatalogRow(catalogUri, rowUri, fetch)`:: Removes that one row from the catalog (see below).
 `ROW_TARGET_REASONS`, `rowTargetProblemOfReason(reason)`:: The English reason a service returns per problem, and the way back to the problem, so the UI can show `catalogRowTarget.<problem>` from the locale files instead.
+
+== A file row stands for one file only where its container holds one
+
+The rule accepts a file row from its URI alone, and the URI cannot tell a file's container from a folder: a row `private/index.ttl` names the folder `private/`, whatever it holds, also when another app put an `index.ttl` into it, and also when there is none. So every action that grants access to a file row's container or moves it lists the container first and goes on only when `holdsOnlyTheFile` holds: the listing has the row's `index.ttl`, at most one other resource, which is the row's own binary when `rowBinaryUri` names one, and no container. Every file that Solid.Drive or Solid.Sync stores passes, since its container holds exactly the binary and `index.ttl`. Otherwise the action is refused with `notOneFile`, before anything is written: link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] (moving), link:../../../features/sharing/hooks/useAclManager/[useAclManager] (sharing, listed again before each grant), and link:../../../features/profile/hooks/useAccessRequests/[useAccessRequests] (approving).
+
+The check applies only where a row names the target. A container the owner picks as the listing shows it, without a row (a folder of another app that holds an `index.ttl`, such as an address book), is acted on as it is: Move to bin moves the whole folder.
 
 == A refused row can be removed from the list on its own
 
@@ -53,9 +62,9 @@ A refused row is not acted on, but the owner can remove it from the catalog: the
 
 == Where it is used
 
-* link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile], link:../../../features/file-explorer/services/softDeleteFolder/[softDeleteFolder], and link:../../../features/file-explorer/services/deleteResource/[deleteResource] refuse a target the rule refuses, before any request; link:../../../features/file-explorer/hooks/useGuardedSoftDelete/[useGuardedSoftDelete] shows why. `softDeleteFile` also moves nothing from a container that lists no `index.ttl` of its own.
+* link:../../../features/file-explorer/services/softDeleteFile/[softDeleteFile] (for the row a delete starts from), link:../../../features/file-explorer/services/softDeleteFolder/[softDeleteFolder], and link:../../../features/file-explorer/services/deleteResource/[deleteResource] refuse a target the rule refuses, before any request; link:../../../features/file-explorer/hooks/useGuardedSoftDelete/[useGuardedSoftDelete] shows why. `softDeleteFile` also moves nothing for a row whose container is not that one file.
 * link:../../../features/sharing/hooks/useAclManager/[useAclManager] reads and writes no access rule for a refused target; link:../../../features/file-explorer/components/SharePanel/[SharePanel] shows why.
-* link:../../../features/profile/utils/reviewAccessRequest/[reviewAccessRequest] opens only file rows the rule accepts.
+* link:../../../features/profile/utils/reviewAccessRequest/[reviewAccessRequest] opens only file rows the rule accepts, and link:../../../features/profile/hooks/useAccessRequests/[useAccessRequests] grants a row only when its container holds that one file; link:../../../features/profile/contexts/RequestNotificationsContext/[RequestNotificationsContext] shows why.
 * The OneDrive layout resolves the selected row (link:../../../features/onedrive-layout/components/OneDriveLayout/[OneDriveLayout], link:../../../features/onedrive-layout/hooks/useOneDriveActions/[useOneDriveActions], link:../../../features/onedrive-layout/hooks/useResourceDetails/[useResourceDetails], link:../../../features/onedrive-layout/components/views/RecentView/[RecentView]), and link:../../../features/file-explorer/hooks/useCatalogBreadcrumbs/[useCatalogBreadcrumbs] shows a container as a file only for a row the rule accepts.
 
 == Navigation
@@ -65,5 +74,6 @@ link:../[infrastructure/solid]
 
 .Uses
 * link:../rdfUtils/[rdfUtils]
+* link:../containerListing/[containerListing]
 * link:../rdfDocumentUpdate/[rdfDocumentUpdate]
 * link:../../../config/[config]

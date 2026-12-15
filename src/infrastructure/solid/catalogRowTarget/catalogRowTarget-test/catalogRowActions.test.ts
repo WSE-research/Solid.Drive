@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { Parser } from "n3";
-import { removeCatalogRow } from "../catalogRowTarget-file/catalogRowActions";
+import { containerHoldsOnlyTheFile, removeCatalogRow } from "../catalogRowTarget-file/catalogRowActions";
 import type { FetchFn } from "@/types/solid";
 
 const ROOT = "https://pod.example/";
@@ -100,5 +100,51 @@ describe("removeCatalogRow", () => {
 
     await expect(removeCatalogRow(CATALOG, FOREIGN, fetch)).rejects.toThrow();
     expect(written).toEqual([]);
+  });
+});
+
+describe("containerHoldsOnlyTheFile", () => {
+  const FILE = `${ROOT}notes/`;
+  const target = { kind: "file" as const, rowUri: `${FILE}index.ttl`, containerUri: FILE, metadataUri: `${FILE}index.ttl` };
+  const listing = (children: string[], status = 200) =>
+    vi.fn<FetchFn>(async () =>
+      new Response(
+        status === 200 ? `@prefix ldp: <http://www.w3.org/ns/ldp#> .\n<${FILE}> ${children.map((child) => `ldp:contains <${child}>`).join(" ; ")} .` : "",
+        { status, headers: { "Content-Type": "text/turtle" } },
+      ),
+    );
+
+  it("lists the container, bypassing the cache, and holds for the file's index.ttl and binary", async () => {
+    const fetch = listing([`${FILE}index.ttl`, `${FILE}notes.txt`]);
+
+    await expect(containerHoldsOnlyTheFile(target, `${FILE}notes.txt`, fetch)).resolves.toBe(true);
+    expect(fetch).toHaveBeenCalledWith(FILE, expect.objectContaining({ cache: "no-store" }));
+  });
+
+  it("does not hold for a folder that holds more", async () => {
+    const fetch = listing([`${FILE}index.ttl`, `${FILE}notes.txt`, `${FILE}letters/`]);
+
+    await expect(containerHoldsOnlyTheFile(target, `${FILE}notes.txt`, fetch)).resolves.toBe(false);
+  });
+
+  it("ignores an access URL that is no binary of the file's own", async () => {
+    const fetch = listing([`${FILE}index.ttl`, `${FILE}notes.txt`]);
+
+    await expect(containerHoldsOnlyTheFile(target, `${ROOT}profile/card`, fetch)).resolves.toBe(true);
+  });
+
+  it("does not hold for a container that is gone", async () => {
+    await expect(containerHoldsOnlyTheFile(target, undefined, listing([], 404))).resolves.toBe(false);
+  });
+
+  it("throws when the container cannot be listed", async () => {
+    await expect(containerHoldsOnlyTheFile(target, undefined, listing([], 503))).rejects.toThrow();
+  });
+
+  it("lists nothing for a folder target", async () => {
+    const fetch = listing([]);
+
+    await expect(containerHoldsOnlyTheFile({ kind: "folder", rowUri: FILE, containerUri: FILE }, undefined, fetch)).resolves.toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

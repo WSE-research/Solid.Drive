@@ -286,4 +286,85 @@ describe('useAclManager', () => {
       expect(renderAclManager().result.current.refusal).toBeNull();
     });
   });
+
+  describe('an item listed with a catalog row for a file', () => {
+    const bob = 'https://bob.example/profile/card#me';
+    const fileRow = { uri: `${containerUri}index.ttl`, accessURL: `${containerUri}file.pdf` };
+    const listing = (children: string[]) =>
+      new Response(
+        `@prefix ldp: <http://www.w3.org/ns/ldp#> .\n<${containerUri}> ${children.map((child) => `ldp:contains <${child}>`).join(' ; ')} .`,
+        { status: 200, headers: { 'Content-Type': 'text/turtle' } },
+      );
+    const theFile = [`${containerUri}index.ttl`, `${containerUri}file.pdf`];
+    const aFolder = [`${containerUri}index.ttl`, `${containerUri}file.pdf`, `${containerUri}diary.txt`, `${containerUri}letters/`];
+    const renderWithRow = (row: { uri: string; accessURL?: string } = fileRow) =>
+      renderHook(() => useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, storageRootUri, row));
+
+    it('shares a container that holds that one file', async () => {
+      mockFetch.mockImplementation(async () => listing(theFile));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.refusal).toBeNull();
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [bob], expect.anything(), mockFetch);
+    });
+
+    it('reads and writes no access rule for a folder that a row names as one file, and says why', async () => {
+      // A row private/index.ttl names the whole folder private/.
+      mockFetch.mockImplementation(async () => listing(aFolder));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.refusal).toBe('notOneFile');
+      expect(result.current.loading).toBe(false);
+      expect(mockDiscoverAclUri).not.toHaveBeenCalled();
+      expect(mockWriteReadGrants).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockEnsureDiscoveryAccess).not.toHaveBeenCalled();
+    });
+
+    it('grants nothing when the container holds more by the time of the grant than when it was listed', async () => {
+      mockFetch.mockImplementationOnce(async () => listing(theFile)).mockImplementation(async () => listing(aFolder));
+      const { result } = renderWithRow();
+
+      await doLoadAcl(result);
+      expect(result.current.refusal).toBeNull();
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.refusal).toBe('notOneFile');
+      expect(mockWriteReadGrants).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+    });
+
+    it('drops the refusal of a folder when the same panel turns to an item listed without a row', async () => {
+      mockFetch.mockImplementation(async () => listing(aFolder));
+      const { result, rerender } = renderHook(
+        ({ row }: { row?: { uri: string; accessURL?: string } }) =>
+          useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, storageRootUri, row),
+        { initialProps: { row: fileRow } as { row?: { uri: string; accessURL?: string } } },
+      );
+      await doLoadAcl(result);
+      expect(result.current.refusal).toBe('notOneFile');
+
+      rerender({ row: undefined });
+      await doLoadAcl(result);
+
+      expect(result.current.refusal).toBeNull();
+      expect(mockDiscoverAclUri).toHaveBeenCalled();
+    });
+
+    it('lists nothing for a row that stands for another container', async () => {
+      const { result } = renderWithRow({ uri: 'https://pod.example/my-solid-app/files/other/index.ttl' });
+
+      await doLoadAcl(result);
+
+      expect(result.current.refusal).toBe('notInLayout');
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockDiscoverAclUri).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -15,6 +15,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FunctionComponent, ReactNode } from 'react';
 import { useSolidAuth } from '@ldo/solid-react';
+import { useTranslation } from 'react-i18next';
+import { rowTargetProblemOfReason } from '@/infrastructure/solid/catalogRowTarget';
 import { useAccessRequests } from '@/features/profile/hooks/useAccessRequests';
 import { useSeenRequests } from '@/features/profile/hooks/useSeenRequests';
 import { discoverInboxUri } from '@/infrastructure/inbox/inboxAccess';
@@ -49,15 +51,23 @@ export const RequestNotificationsProvider: FunctionComponent<
   RequestNotificationsProviderProps
 > = ({ ownerWebId, storageRoot, catalogUri, children }) => {
   const { fetch: solidFetch } = useSolidAuth();
+  const [translate] = useTranslation();
   const {
     requests,
     loading,
-    error,
+    error: requestError,
     busyMessageUri,
     loadRequests,
     approve,
     deny,
   } = useAccessRequests(ownerWebId, storageRoot, catalogUri);
+  // An approval refused for what a catalog row stands for (a row
+  // `private/index.ttl` for a folder that holds more, for example) is
+  // shown in the user's language; any other failure as it came.
+  const refusedRowProblem = requestError ? rowTargetProblemOfReason(requestError) : null;
+  const error = refusedRowProblem
+    ? translate('catalogRowTarget.approveRefused', { reason: translate(`catalogRowTarget.${refusedRowProblem}`) })
+    : requestError;
   const { seenIds, isSeen, markSeen } = useSeenRequests();
   const [selectedRequestId, setSelectedRequestId] = useState<string | null>(null);
   const [navigationCount, setNavigationCount] = useState(0);

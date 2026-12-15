@@ -14,8 +14,8 @@ vi.mock('react-i18next', () => ({
 }));
 
 vi.mock('@/features/file-explorer/components/FileCard', () => ({
-  FileCard: ({ containerUri, catalogUri }: { containerUri: string; catalogUri: string }) => (
-    <div data-testid="file-card" data-container={containerUri} data-catalog={catalogUri} />
+  FileCard: ({ containerUri, catalogUri, catalogRow }: { containerUri: string; catalogUri: string; catalogRow?: { uri: string } }) => (
+    <div data-testid="file-card" data-container={containerUri} data-catalog={catalogUri} data-row={catalogRow?.uri ?? ''} />
   ),
 }));
 
@@ -49,6 +49,11 @@ describe('SearchResults', () => {
     expect(renderedCards[0]).toHaveAttribute('data-container', 'https://pod.example/report/');
     expect(renderedCards[0]).toHaveAttribute('data-catalog', CATALOG_URI);
     expect(renderedCards[1]).toHaveAttribute('data-container', 'https://pod.example/invoice/');
+  });
+
+  it('hands each file card its row, so that the card acts only on a container that holds that one file', () => {
+    render(<SearchResults query="report" results={[makeEntry(REPORT_ENTRY_URI, 'Report')]} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
+    expect(screen.getByTestId('file-card')).toHaveAttribute('data-row', REPORT_ENTRY_URI);
   });
 
   it('renders the match count above the results', () => {

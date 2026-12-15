@@ -309,12 +309,25 @@ describe('useOneDriveActions', () => {
         storageRootUri: 'https://pod.example/',
         catalogUri: 'https://pod.example/app/catalog.ttl',
         entry: sampleSharedEntry,
+        // The row the selection came through: the delete checks what its container holds.
+        catalogRow: sampleCatalogEntry,
         ownerWebId: 'https://owner.example/#me',
         fetch: expect.any(Function),
       });
       expect(mockDeleteResource).not.toHaveBeenCalled();
       expect(mockShowSuccess).toHaveBeenCalled();
       expect(onAfterDelete).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves a container picked from the listing without a catalog row through the file delete, without a row', async () => {
+      const { result } = renderHook(() =>
+        useOneDriveActions({ ...softDeleteArgs(), catalogByContainer: new Map() }),
+      );
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockSoftDeleteFile).toHaveBeenCalledWith(expect.objectContaining({ containerUri: fileSelection.uri, catalogRow: undefined }));
+      expect(mockShowError).not.toHaveBeenCalled();
     });
 
     it('soft-deletes a folder selection when storageRootUri, catalogUri, and ownerWebId are all resolved', async () => {

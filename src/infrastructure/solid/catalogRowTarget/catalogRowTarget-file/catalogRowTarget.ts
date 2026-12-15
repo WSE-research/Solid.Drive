@@ -65,7 +65,13 @@ export type RowTargetProblem =
   /** Its target is, holds, or lies in the settings. */
   | "settings"
   /** Its target is or holds the app's own container. */
-  | "appData";
+  | "appData"
+  /**
+   * A file row whose container holds more than the file: something besides
+   * `index.ttl` and the row's own binary, or a container. Found by listing
+   * the container (see {@link holdsOnlyTheFile}), not from the row alone.
+   */
+  | "notOneFile";
 
 /**
  * What a row stands for.
@@ -105,6 +111,7 @@ export const ROW_TARGET_REASONS: Readonly<Record<RowTargetProblem, string>> = {
   inbox: "This entry points at your inbox, so nothing was changed.",
   settings: "This entry points at your settings, so nothing was changed.",
   appData: "This entry points at the folder where Solid.drive keeps its own data, so nothing was changed.",
+  notOneFile: "This entry stands for a folder that holds more than one file, so nothing was changed.",
 };
 
 /**
@@ -260,7 +267,11 @@ function reservedMatchOf(target: string, root: string, context: RowTargetContext
  * reserved place is still recognised. The names of `trash/`, `inbox/`,
  * `settings/`, and `my-solid-app/` are compared without regard to case,
  * as a server on a case-insensitive file system serves them.
-
+ *
+ * A file row is accepted from its URI alone. Whether its container really
+ * holds one file is told by listing it ({@link holdsOnlyTheFile}), which
+ * every action that grants access to the container or moves it does
+ * first.
  *
  * @param rowUri - The row's URI, the object of `dcat:dataset`
  * @param context - What is known about the owner
@@ -355,6 +366,44 @@ export function rowBinaryUri(target: RowTarget, accessUrl: string | null | undef
   const isDirectChild = name !== "" && !name.includes("/");
   const isReserved = name === INDEX_FILE || AUXILIARY_SUFFIXES.some((suffix) => name.endsWith(suffix));
   return isDirectChild && !isReserved ? accessUrl : undefined;
+}
+
+/**
+ * True when what a file row's container lists is that one file: its
+ * `index.ttl` and at most one other resource, which is the row's own
+ * binary when the row names one, and no container.
+ *
+ * @remarks
+ * A row is data, and its URI alone cannot tell a file's container from a
+ * folder that another app gave an `index.ttl`: a row
+ * `private/index.ttl` names `private/`, whatever it holds. Every action
+ * that grants access to a file's container or moves it lists the
+ * container first and goes on only when this holds. Every file that
+ * Solid.drive or Solid.Sync stores passes: its container holds exactly
+ * the binary and `index.ttl`. An access rule or description document
+ * (`.acl`, `.meta`) that a server lists is not counted: it is no content,
+ * and a shared file has one.
+ *
+ * @param target - A file target from {@link resolveCatalogRowTarget}
+ * @param binaryUri - The row's own binary ({@link rowBinaryUri}), if it names one
+ * @param children - What the container lists
+ *
+ * @public
+ */
+export function holdsOnlyTheFile(target: RowTarget, binaryUri: string | undefined, children: readonly string[]): boolean {
+  if (target.kind !== "file") return false;
+  const container = toComparable(target.containerUri);
+  if (container === null) return false;
+  const index = `${container}${INDEX_FILE}`;
+  const binary = binaryUri ? toComparable(binaryUri) : null;
+  const isAuxiliary = (child: string) =>
+    AUXILIARY_SUFFIXES.some((suffix) => decodeSegment(child.slice(child.lastIndexOf("/") + 1)).endsWith(suffix));
+  const listed = children.map(toComparable).filter((child) => child === null || !isAuxiliary(child));
+  if (listed.some((child) => child === null || child.endsWith("/") || !child.startsWith(container))) return false;
+  if (!listed.includes(index)) return false;
+  const others = listed.filter((child) => child !== index);
+  if (others.length > 1) return false;
+  return others.length === 0 || binary === null || others[0] === binary;
 }
 
 /**

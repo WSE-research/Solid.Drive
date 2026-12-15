@@ -76,6 +76,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
     profileHasCatalog,
     catalogEntries,
     catalogContainerUris,
+    catalogFileRows,
     folderTitles,
     breadcrumbs,
   } = useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel });
@@ -384,6 +385,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
             isInAppFolder={isInAppFolder}
             catalogUri={catalogUri ?? ""}
             catalogContainerUris={catalogContainerUris}
+            catalogFileRows={catalogFileRows}
             folderTitles={folderTitles}
             storageRootUri={storageRootUri}
             ownerWebId={session.webId}

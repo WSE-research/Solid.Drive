@@ -91,6 +91,7 @@ describe('useCatalogBreadcrumbs', () => {
     );
     expect(result.current.catalogEntries).toEqual([fileEntry]);
     expect(result.current.catalogContainerUris).toEqual(new Set(['https://pod.example/report/']));
+    expect(result.current.catalogFileRows).toEqual(new Map([['https://pod.example/report/', fileEntry]]));
   });
 
   it.each([
