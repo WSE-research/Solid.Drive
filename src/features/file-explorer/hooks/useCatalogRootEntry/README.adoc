@@ -2,7 +2,7 @@
 
 Registers the pod's storage root as its own parentless catalog entry once `catalogUri` and `storageRootUri` are both known. This is the terminator every folder's `sd:hasParent` chain walks up to.
 
-Skips the write entirely when the caller already knows a fresh `folderIndex` has the root entry, so a returning visit doesn't repeat a PATCH that would be a no-op anyway.
+Skips the write entirely when the caller already knows a fresh `folderIndex` has the root entry, so a returning visit doesn't repeat a PATCH that would be a no-op anyway. link:../useCatalogBreadcrumbs/[useCatalogBreadcrumbs] passes no `catalogUri` until the catalog was read completely, so nothing is written into a damaged document or one that is not a catalog; `ensureCatalogRootEntry` refuses such a document as well.
 
 == Exports
 

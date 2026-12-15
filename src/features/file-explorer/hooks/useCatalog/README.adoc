@@ -4,12 +4,12 @@ Loads the list of files and folders a user has stored, from a catalog file kept 
 
 == Behaviour
 
-. Fetches the catalog and reads it into a list of entries.
+. Reads the catalog with `readCatalog`, as Turtle or JSON-LD, into a list of entries: the rows of the catalog itself.
 . Splits that list into files and folders, so folders never get mistaken for files anywhere else in the app (search, upload duplicate checks, the Recent list, and so on).
 . Keeps a shared cache, so if another part of the app already loaded the same catalog a moment ago, this just reuses that result instead of fetching again.
 . Reloads when the catalog address changes, or after this app confirms a write (upload, delete, folder creation, rename, ...) via `notifyCatalogChanged`. A plain re-render never triggers a fetch. Cleans up safely if the component disappears mid-fetch.
 . A reload of the *same* address keeps serving the last-known entries while it re-fetches, so views don't flash empty. Switching to a *different* address resets to empty until the new catalog loads.
-. If loading fails, everything resets to empty and the failure is reported separately so the caller can show an error message. This covers two different situations the same way on the outside but not on the inside: a catalog that doesn't exist yet (a fresh pod) reads as zero entries with no error, while a catalog that exists but is malformed (invalid Turtle from some earlier bad write) reports a real `error` instead of silently looking the same as "nothing here yet."
+. A catalog that doesn't exist yet (a fresh pod) reads as zero entries with no `problem`. Otherwise `problem` says what kept the catalog from being read completely, so the view can tell the owner: `unreadable` when the server did not answer with it (everything resets to empty, it is not shown as an empty catalog), `damaged` when only a leading part is valid RDF (the rows of that part are listed), `not-a-catalog` when the document holds no RDF statement. `error` carries the technical detail.
 
 == Parameters
 
@@ -33,6 +33,7 @@ Loads the list of files and folders a user has stored, from a catalog file kept 
 | `folderIndex`   | `FolderIndex`         | Every folder in the catalog, keyed by address, with its own parent link. Lets a breadcrumb trail be built without extra fetches
 | `loading`       | `boolean`             | True while the catalog is being loaded
 | `error`         | `Error \| null`       | Set if loading failed, otherwise null
+| `problem`       | `CatalogReadFailure \| null` | Why the catalog could not be read completely (`unreadable`, `damaged`, `not-a-catalog`), or null
 |===
 
 == See also

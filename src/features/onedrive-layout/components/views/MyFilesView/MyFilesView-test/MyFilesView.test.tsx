@@ -20,7 +20,8 @@ const renderProps = {
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => [
-    (key: string, fallback?: string) => fallback ?? key,
+    // A second argument is a fallback text or an options object; only the former stands in for the key.
+    (key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : key),
   ],
 }));
 
@@ -68,6 +69,7 @@ const useCatalogBreadcrumbsDefaults = () => ({
     label: string;
     uri: string;
   }>,
+  catalogProblem: null as 'unreadable' | 'damaged' | 'not-a-catalog' | null,
 });
 const mockUseCatalogBreadcrumbs = vi.fn(useCatalogBreadcrumbsDefaults);
 let lastCatalogBreadcrumbsParams: Record<string, unknown> | undefined;
@@ -256,6 +258,21 @@ describe('MyFilesView — skeleton', () => {
     expect(
       screen.queryByRole('navigation', { name: /breadcrumb/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('MyFilesView — catalog problems', () => {
+  afterEach(() => mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults));
+
+  it.each(['damaged', 'unreadable', 'not-a-catalog'] as const)('tells the owner when the catalog is %s', (problem) => {
+    mockUseCatalogBreadcrumbs.mockImplementation(() => ({ ...useCatalogBreadcrumbsDefaults(), catalogProblem: problem }));
+    render(<MyFilesView {...renderProps} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(`fileExplorer.catalogProblem.${problem}`);
+  });
+
+  it('shows no notice for a catalog that was read completely', () => {
+    render(<MyFilesView {...renderProps} />);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

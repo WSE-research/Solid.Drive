@@ -6,7 +6,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
-import { isFolderEntry, parseCatalogRecovering } from "@/infrastructure/solid/catalog";
+import { isFolderEntry, readCatalog } from "@/infrastructure/solid/catalog";
+import type { CatalogReadFailure } from "@/infrastructure/solid/catalog";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { useCatalogVersion } from "@/shared/hooks/useCatalogVersion";
 import type { CatalogEntry, FolderIndex, FolderNode } from "@/types";
@@ -25,6 +26,12 @@ interface UseCatalogReturn {
   folderIndex: FolderIndex;
   loading: boolean;
   error: Error | null;
+  /**
+   * Why the catalog cannot be used as it is: it could not be loaded, part
+   * of it is not valid RDF, or the document at its address is not a
+   * catalog. Null when it was read completely or does not exist yet.
+   */
+  problem: CatalogReadFailure | null;
 }
 
 interface CatalogCacheEntry {
@@ -33,9 +40,10 @@ interface CatalogCacheEntry {
   folderEntries: CatalogEntry[];
   containerUris: Set<string>;
   folderIndex: FolderIndex;
-  // Set when the document needed truncating (or couldn't be read at all)
-  // to parse. `entries` still holds whatever was recovered before that.
+  // Set when the catalog could not be loaded, or could be read only in
+  // part or not at all. `entries` still holds whatever was recovered.
   parseError: Error | null;
+  problem: CatalogReadFailure | null;
 }
 
 const EMPTY_RESULT: Omit<CatalogCacheEntry, "signal"> = {
@@ -44,6 +52,7 @@ const EMPTY_RESULT: Omit<CatalogCacheEntry, "signal"> = {
   containerUris: new Set(),
   folderIndex: new Map(),
   parseError: null,
+  problem: null,
 };
 
 // Splits parsed entries into files and folders.
@@ -82,9 +91,12 @@ const catalogInflight = new Map<string, Promise<CatalogCacheEntry>>();
  * container URI set used to decide how folders are shown.
  *
  * @remarks
- * Runs again when `catalogUri` changes. A non-2xx response is treated as
- * an empty catalog. If the fetch succeeds but the document is malformed,
- * any entries parsed before the error are still returned and `error` is set.
+ * Runs again when `catalogUri` changes. Reads with `readCatalog`: Turtle
+ * preferred, JSON-LD accepted. A missing catalog (404 or 410) is empty. A
+ * catalog that could not be loaded is empty too, but with `problem`
+ * `unreadable`; one that is damaged or not a catalog returns the entries
+ * read before the damaged part, with `problem` saying which. `error`
+ * carries the details in each of these cases.
  *
  * @param catalogUri - URI of the DCAT catalog Turtle document
  *
@@ -96,6 +108,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
   const [folderEntries, setFolderEntries] = useState<CatalogEntry[]>([]);
   const [folderIndex, setFolderIndex] = useState<FolderIndex>(new Map());
   const [error, setError] = useState<Error | null>(null);
+  const [problem, setProblem] = useState<CatalogReadFailure | null>(null);
   const [settledAttemptKey, setSettledAttemptKey] = useState<string | undefined>(undefined);
   // Which catalogUri the current entries/folderIndex belong to, so a
   // same-catalog refetch can keep serving them instead of going empty.
@@ -125,22 +138,16 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
     if (!promise) {
       promise = (async () => {
         try {
-          const response = await solidFetch(catalogUri, { cache: "no-store" });
-          if (!response.ok) {
-            const empty: CatalogCacheEntry = { signal: signalKey, ...EMPTY_RESULT };
-            catalogCache.set(catalogUri, empty);
-            return empty;
-          }
-          const text = await response.text();
-          const { entries: parsedEntries, error: parseError } = parseCatalogRecovering(text, catalogUri);
-          const { fileEntries, folderEntries } = partitionEntries(parsedEntries);
+          const read = await readCatalog(catalogUri, solidFetch);
+          const { fileEntries, folderEntries } = partitionEntries(read.entries);
           const entry: CatalogCacheEntry = {
             signal: signalKey,
             entries: fileEntries,
             folderEntries,
             containerUris: new Set(fileEntries.map((e) => toContainerUri(e.uri))),
             folderIndex: buildFolderIndex(folderEntries),
-            parseError,
+            parseError: read.error,
+            problem: read.failure,
           };
           catalogCache.set(catalogUri, entry);
           return entry;
@@ -160,6 +167,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
         setFolderIndex(result.folderIndex);
         setEntriesCatalogUri(catalogUri);
         setError(result.parseError);
+        setProblem(result.problem);
       },
       (err: unknown) => {
         if (cancelled) return;
@@ -169,6 +177,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
         setFolderIndex(EMPTY_RESULT.folderIndex);
         setEntriesCatalogUri(catalogUri);
         setError(err instanceof Error ? err : new Error(String(err)));
+        setProblem("unreadable");
       },
     );
 
@@ -196,6 +205,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
       folderIndex: effectiveFolderIndex,
       loading,
       error: cached.parseError,
+      problem: cached.problem,
     };
   }
 
@@ -204,12 +214,12 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
   // serving its last-known entries instead of flashing empty.
   if (!isSettled) {
     if (entriesCatalogUri === catalogUri) {
-      return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error };
+      return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem };
     }
     return { ...EMPTY_RESULT, folderTitles: new Map(), loading, error: null };
   }
 
-  return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error };
+  return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem };
 }
 
 /**

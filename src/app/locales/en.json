@@ -138,6 +138,11 @@
       "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
       "not-a-catalog": "The document at the address of your catalog is not a catalog, so nothing was moved to the Recycle bin."
     },
+    "catalogProblem": {
+      "unreadable": "The catalog of your files ({{catalog}}) could not be loaded, so titles, descriptions, Home, and search may be incomplete. Try again later.",
+      "damaged": "Part of the catalog of your files ({{catalog}}) cannot be read, so some files may be missing from Home and search, or be shown without their titles and descriptions. Solid.Drive does not write to the catalog until the damaged part is repaired, so that no entry in it is lost.",
+      "not-a-catalog": "The document at the address of your catalog ({{catalog}}) is not a catalog. Solid.Drive does not change it, and saves no uploads or new folders until there is a catalog at that address."
+    },
     "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",
     "deleteChangedByOthers": {
       "file": "Someone else changed the file while it was being moved to the Recycle bin, so it was kept. Check the current version.",

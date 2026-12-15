@@ -24,6 +24,7 @@ import { NewFolderInput } from "@/features/file-explorer/components/NewFolderInp
 import { SearchInput } from "@/features/file-explorer/components/SearchInput";
 import { SearchResults } from "@/features/file-explorer/components/SearchResults";
 import { DropZone } from "@/features/file-explorer/components/DropZone";
+import { CatalogProblemNotice } from "@/features/file-explorer/components/CatalogProblemNotice";
 import { UploadTray } from "@/features/file-explorer/components/UploadTray";
 import { hasUnsupportedFolderDrop } from "@/features/file-explorer/services/dragAndDrop";
 import { createDownloadUrl } from "@/features/file-explorer/services/previewSource";
@@ -78,6 +79,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
     catalogContainerUris,
     folderTitles,
     breadcrumbs,
+    catalogProblem,
   } = useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel });
   const [searchQuery, setSearchQuery] = useState("");
   const { debouncedQuery, results: searchResults } = useFileSearch(catalogEntries, searchQuery);
@@ -290,6 +292,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
       onDrop={handlePanelDrop}
     >
       <SearchInput value={searchQuery} onChange={setSearchQuery} />
+      <CatalogProblemNotice problem={catalogProblem} catalogUri={catalogUri} />
       <DropZone visible={isOverPanel} destinationLabel={currentFolderLabel} />
       {isSearching ? (
         <SearchResults
