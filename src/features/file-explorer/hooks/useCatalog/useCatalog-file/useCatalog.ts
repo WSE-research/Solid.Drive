@@ -38,6 +38,12 @@ interface UseCatalogReturn {
    * (the next write adds the marker), and when it cannot be used.
    */
   marked: boolean;
+  /**
+   * Whether a catalog without the marker holds comments, which a write
+   * lets the server drop; then only a write the owner starts adds the
+   * marker. False otherwise.
+   */
+  hasComments: boolean;
 }
 
 interface CatalogCacheEntry {
@@ -51,6 +57,7 @@ interface CatalogCacheEntry {
   parseError: Error | null;
   problem: CatalogReadFailure | null;
   marked: boolean;
+  hasComments: boolean;
 }
 
 const EMPTY_RESULT: Omit<CatalogCacheEntry, "signal"> = {
@@ -61,6 +68,7 @@ const EMPTY_RESULT: Omit<CatalogCacheEntry, "signal"> = {
   parseError: null,
   problem: null,
   marked: false,
+  hasComments: false,
 };
 
 // Splits parsed entries into files and folders.
@@ -106,7 +114,8 @@ const catalogInflight = new Map<string, Promise<CatalogCacheEntry>>();
  * damaged part, with `problem` `damaged`; a document that is not a
  * Solid.Drive catalog is empty, with `problem` `not-a-catalog`. `error`
  * carries the details in each of these cases. `marked` says whether the
- * catalog carries the Solid.Drive marker.
+ * catalog carries the Solid.Drive marker, and `hasComments` whether one
+ * without it holds comments.
  *
  * @param catalogUri - URI of the DCAT catalog Turtle document
  *
@@ -120,6 +129,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
   const [error, setError] = useState<Error | null>(null);
   const [problem, setProblem] = useState<CatalogReadFailure | null>(null);
   const [marked, setMarked] = useState(false);
+  const [hasComments, setHasComments] = useState(false);
   const [settledAttemptKey, setSettledAttemptKey] = useState<string | undefined>(undefined);
   // Which catalogUri the current entries/folderIndex belong to, so a
   // same-catalog refetch can keep serving them instead of going empty.
@@ -160,6 +170,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
             parseError: read.error,
             problem: read.failure,
             marked: read.marked,
+            hasComments: read.hasComments,
           };
           catalogCache.set(catalogUri, entry);
           return entry;
@@ -181,6 +192,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
         setError(result.parseError);
         setProblem(result.problem);
         setMarked(result.marked);
+        setHasComments(result.hasComments);
       },
       (err: unknown) => {
         if (cancelled) return;
@@ -192,6 +204,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
         setError(err instanceof Error ? err : new Error(String(err)));
         setProblem("unreadable");
         setMarked(false);
+        setHasComments(false);
       },
     );
 
@@ -221,6 +234,7 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
       error: cached.parseError,
       problem: cached.problem,
       marked: cached.marked,
+      hasComments: cached.hasComments,
     };
   }
 
@@ -229,12 +243,12 @@ export function useCatalog(catalogUri: string | undefined): UseCatalogReturn {
   // serving its last-known entries instead of flashing empty.
   if (!isSettled) {
     if (entriesCatalogUri === catalogUri) {
-      return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem, marked };
+      return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem, marked, hasComments };
     }
     return { ...EMPTY_RESULT, folderTitles: new Map(), loading, error: null };
   }
 
-  return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem, marked };
+  return { entries, folderEntries, containerUris, folderTitles, folderIndex, loading, error, problem, marked, hasComments };
 }
 
 /**

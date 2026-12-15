@@ -9,7 +9,8 @@ import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 /**
  * The Solid.Drive marker on the catalog and the catalog address, against
  * Community Solid Server (#234): a new catalog is marked, a catalog an
- * earlier version wrote gets the marker and keeps every statement, another
+ * earlier version wrote gets the marker and keeps every statement (when it
+ * holds comments, only with the next write the owner starts), another
  * app's catalog or an address book at the catalog address is left byte for
  * byte, a catalog link outside the storage is not used, and the profile
  * does not get a second catalog link. The e2e profile links the catalog
@@ -169,6 +170,37 @@ for (const withoutType of [false, true]) {
     for (const statement of nTriples(before.quads)) expect(after.has(statement), statement).toBe(true);
   });
 }
+
+test("a catalog an earlier version wrote that holds comments keeps its text when My Files opens, and gets the marker with the next upload", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+  await seedHoliday(peach);
+  const seeded = await getDocument(peach, peach.pod.catalogUri);
+  expect(isMarked(seeded.quads, peach.pod.catalogUri)).toBe(false);
+  const commented = `# My own notes about this catalog. Keep them.\n${seeded.body}`;
+  await putDocument(peach, peach.pod.catalogUri, commented);
+
+  const { page, close } = await freshLogin(browser, peach);
+  await openMyFiles(page);
+  await expect(notice(page)).toHaveCount(0);
+  await expectHolidayListed(page);
+  // The write that opening My Files made into such a catalog followed its
+  // first read at once; three seconds after the files are listed it would
+  // have gone out. (The app keeps a connection open, so the network is
+  // never idle.)
+  await page.waitForTimeout(3_000);
+  expect((await getDocument(peach, peach.pod.catalogUri)).body).toBe(commented);
+
+  const fileName = `notes-${Date.now()}.txt`;
+  await uploadThroughCreateMenu(page, fileName);
+  await expect(page.getByText("File uploaded successfully")).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await close();
+
+  const after = await getDocument(peach, peach.pod.catalogUri);
+  expect(isMarked(after.quads, peach.pod.catalogUri)).toBe(true);
+  expect(after.body).toContain(fileName);
+  const kept = nTriples(after.quads);
+  for (const statement of nTriples(seeded.quads)) expect(kept.has(statement), statement).toBe(true);
+});
 
 test("a catalog link outside the storage is not used", async ({ browser, peach }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);

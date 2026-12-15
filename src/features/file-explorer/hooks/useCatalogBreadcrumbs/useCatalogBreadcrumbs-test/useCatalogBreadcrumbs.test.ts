@@ -28,6 +28,7 @@ const useCatalogDefaults = () => ({
   error: null,
   problem: null as 'unreadable' | 'damaged' | 'not-a-catalog' | null,
   marked: true,
+  hasComments: false,
 });
 const mockUseCatalog = vi.fn(useCatalogDefaults);
 vi.mock('@/features/file-explorer/hooks/useCatalog', () => ({
@@ -113,6 +114,27 @@ describe('useCatalogBreadcrumbs', () => {
       marked: false,
       folderIndex: new Map([[storageRootUri, { uri: storageRootUri, title: '', parentUri: '', conformsTo: '' }]]),
     }));
+    renderHook(() => useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }));
+    expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(
+      'https://pod.example/catalog.ttl', storageRootUri, false,
+    );
+  });
+
+  it('does not write into a catalog without the marker that lists the root and holds comments, so the marker waits for a write the owner starts', () => {
+    mockUseCatalog.mockImplementation(() => ({
+      ...useCatalogDefaults(),
+      marked: false,
+      hasComments: true,
+      folderIndex: new Map([[storageRootUri, { uri: storageRootUri, title: '', parentUri: '', conformsTo: '' }]]),
+    }));
+    renderHook(() => useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }));
+    expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(
+      'https://pod.example/catalog.ttl', storageRootUri, true,
+    );
+  });
+
+  it('still registers a missing root in a catalog with comments', () => {
+    mockUseCatalog.mockImplementation(() => ({ ...useCatalogDefaults(), marked: false, hasComments: true }));
     renderHook(() => useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel: 'My Pod' }));
     expect(mockUseCatalogRootEntry).toHaveBeenCalledWith(
       'https://pod.example/catalog.ttl', storageRootUri, false,

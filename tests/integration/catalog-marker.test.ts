@@ -335,6 +335,23 @@ describe('A catalog written by an earlier version gets the marker', () => {
     expect(isMarked(pod.body(catalogUri)!)).toBe(true);
   });
 
+  it('says that a catalog without the marker holds comments, which a write would cost, so My Files does not write it on opening', async () => {
+    const pod = new FakePod(root);
+    const [, document] = earlierCatalogs[1];
+    pod.write(catalogUri, `# My own notes about this catalog. Keep them.\n${document}`, 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ failure: null, marked: false, hasComments: true });
+  });
+
+  it('does not check a marked catalog or JSON-LD for comments', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, `# Notes.\n<${catalogUri}> a <${DCAT}Catalog> ; <${DCTERMS}conformsTo> <${SPECIFICATION}> .\n`, 'text/turtle');
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ marked: true, hasComments: false });
+
+    pod.write(catalogUri, JSON.stringify({ '@id': catalogUri, '@type': `${DCAT}Catalog` }), 'application/ld+json');
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ failure: null, marked: false, hasComments: false });
+  });
+
   it('marks it with the first upload, keeping every row', async () => {
     const pod = new FakePod(root);
     const [, document, rows] = earlierCatalogs[0];

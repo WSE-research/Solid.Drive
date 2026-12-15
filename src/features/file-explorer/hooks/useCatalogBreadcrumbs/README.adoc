@@ -2,7 +2,7 @@
 
 Resolves a user's catalog, registers the pod's root entry in it, and builds the current folder's breadcrumb trail. `MyFilesView` and `FileExplorer` both need this same setup, so it lives here once instead of being repeated at each call site.
 
-The root entry is registered only in a catalog that was read completely: not before its first read has settled, and not when it is damaged, could not be loaded, or is not a catalog, so opening My Files never writes into such a document. A reload of the same catalog after a write does not start the registration again. The reason is passed on as `catalogProblem` for the view to show. The registration also runs when the catalog lists the root but lacks the Solid.Drive marker, as a catalog of an earlier version does, so that opening My Files adds the marker.
+The root entry is registered only in a catalog that was read completely: not before its first read has settled, and not when it is damaged, could not be loaded, or is not a catalog, so opening My Files never writes into such a document. A reload of the same catalog after a write does not start the registration again. The reason is passed on as `catalogProblem` for the view to show. The registration also runs when the catalog lists the root but lacks the Solid.Drive marker, as a catalog of an earlier version does, so that opening My Files adds the marker; it does not when such a catalog holds comments (`hasComments` of `useCatalog`), since the write lets the server re-serialize the document and drop them, so the marker waits for the next write the owner starts.
 
 == Parameters
 

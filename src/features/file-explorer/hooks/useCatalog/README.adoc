@@ -35,6 +35,7 @@ Loads the list of files and folders a user has stored, from a catalog file kept 
 | `error`         | `Error \| null`       | Set if loading failed, otherwise null
 | `problem`       | `CatalogReadFailure \| null` | Why the catalog could not be read completely (`unreadable`, `damaged`, `not-a-catalog`), or null
 | `marked`        | `boolean`             | Whether the catalog carries the Solid.Drive marker; false while it loads, when it does not exist, and when it cannot be used
+| `hasComments`   | `boolean`             | Whether a catalog without the marker holds comments, which a write lets the server drop; then only a write the owner starts adds the marker
 |===
 
 == See also

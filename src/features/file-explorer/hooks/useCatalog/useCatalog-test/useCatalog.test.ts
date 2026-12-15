@@ -125,6 +125,16 @@ describe('useCatalog', () => {
     expect(earlier.current.marked).toBe(false);
   });
 
+  it('reports whether a catalog without the marker holds comments, also from the cache', async () => {
+    mockReadCatalog.mockResolvedValue({ ...entries([]), marked: false, hasComments: true });
+    const { result } = renderHook(() => useCatalog(CATALOG_URI));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.hasComments).toBe(true);
+
+    const { result: second } = renderHook(() => useCatalog(CATALOG_URI));
+    expect(second.current.hasComments).toBe(true);
+  });
+
   it('reports a catalog as unmarked while it loads and when it cannot be loaded', async () => {
     const read = pendingRead();
     mockReadCatalog.mockReturnValue(read.promise);

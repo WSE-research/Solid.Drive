@@ -935,6 +935,27 @@ export interface ParsedCatalogDocument {
   error: CatalogReadError | null;
   /** Whether the catalog carries the Solid.Drive marker. */
   marked: boolean;
+  /**
+   * Whether a catalog that is not marked yet holds a comment in its Turtle,
+   * which any write lets the server drop (it re-serializes the document).
+   * Only checked for such a catalog: false for a marked one, for JSON-LD,
+   * and for a document that cannot be used.
+   */
+  hasComments: boolean;
+}
+
+/**
+ * True when Turtle holds a comment, or cannot be split into tokens, in
+ * which case it may hold one.
+ *
+ * @internal
+ */
+function hasTurtleComment(text: string): boolean {
+  try {
+    return new N3Lexer({ comments: true }).tokenize(text).some((token) => token.type === "comment");
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -969,11 +990,7 @@ function isEmptyJsonLd(text: string): boolean {
 function isEmptyDocument(text: string, isJsonLd: boolean, parseError: Error | null): boolean {
   if (parseError) return false;
   if (isJsonLd) return isEmptyJsonLd(text);
-  try {
-    return !new N3Lexer({ comments: true }).tokenize(text).some((token) => token.type === "comment");
-  } catch {
-    return false;
-  }
+  return !hasTurtleComment(text);
 }
 
 /**
@@ -1076,17 +1093,25 @@ export async function parseCatalogDocument(text: string, contentType: string | n
       failure: "not-a-catalog",
       error: new CatalogReadError("not-a-catalog", catalogUri, `${catalogUri} is not a Solid.Drive catalog: ${detail}`),
       marked: false,
+      hasComments: false,
     };
   }
   if (parseError) {
-    return { quads, failure: "damaged", error: new CatalogReadError("damaged", catalogUri, parseError.message, { cause: parseError }), marked: false };
+    return {
+      quads,
+      failure: "damaged",
+      error: new CatalogReadError("damaged", catalogUri, parseError.message, { cause: parseError }),
+      marked: false,
+      hasComments: false,
+    };
   }
   const standing = catalogStanding(quads, catalogUri);
   if (standing === "foreign") {
     const detail = `${catalogUri} is not a Solid.Drive catalog: it does not state dcterms:conformsTo <${SOLID_DRIVE_SPECIFICATION_URI}>, and no earlier version of Solid.Drive wrote it.`;
-    return { quads, failure: "not-a-catalog", error: new CatalogReadError("not-a-catalog", catalogUri, detail), marked: false };
+    return { quads, failure: "not-a-catalog", error: new CatalogReadError("not-a-catalog", catalogUri, detail), marked: false, hasComments: false };
   }
-  return { quads, failure: null, error: null, marked: standing === "marked" };
+  const marked = standing === "marked";
+  return { quads, failure: null, error: null, marked, hasComments: !marked && !isJsonLd && hasTurtleComment(text) };
 }
 
 /**
@@ -1105,6 +1130,8 @@ export interface CatalogRead {
   error: CatalogReadError | null;
   /** Whether the catalog carries the Solid.Drive marker; false when it does not exist or could not be read. */
   marked: boolean;
+  /** Whether a catalog without the marker holds a comment (see {@link ParsedCatalogDocument}). */
+  hasComments: boolean;
 }
 
 /**
@@ -1127,12 +1154,13 @@ export async function readCatalog(catalogUri: string, fetch: FetchFn): Promise<C
     failure: "unreadable",
     error: new CatalogReadError("unreadable", catalogUri, `Could not read ${catalogUri}: ${detail}`, { cause }),
     marked: false,
+    hasComments: false,
   });
   let response: Response;
   let text: string;
   try {
     response = await fetch(catalogUri, { cache: "no-store", headers: { Accept: RDF_DOCUMENT_ACCEPT } });
-    if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null, marked: false };
+    if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null, marked: false, hasComments: false };
     if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
     text = await response.text();
   } catch (cause) {
@@ -1140,7 +1168,7 @@ export async function readCatalog(catalogUri: string, fetch: FetchFn): Promise<C
   }
   const parsed = await parseCatalogDocument(text, response.headers?.get?.("Content-Type") ?? null, catalogUri);
   const entries = parsed.failure === "not-a-catalog" ? [] : entriesFromQuads(parsed.quads, catalogUri);
-  return { exists: true, entries, failure: parsed.failure, error: parsed.error, marked: parsed.marked };
+  return { exists: true, entries, failure: parsed.failure, error: parsed.error, marked: parsed.marked, hasComments: parsed.hasComments };
 }
 
 /**

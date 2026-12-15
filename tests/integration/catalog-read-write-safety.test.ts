@@ -306,7 +306,7 @@ describe('A catalog that cannot be loaded is reported', () => {
   it('treats a catalog that is not there as empty, not as a problem', async () => {
     const pod = new FakePod(root);
 
-    expect(await readCatalog(catalogUri, pod.fetch)).toEqual({ marked: false, exists: false, entries: [], failure: null, error: null });
+    expect(await readCatalog(catalogUri, pod.fetch)).toEqual({ marked: false, hasComments: false, exists: false, entries: [], failure: null, error: null });
   });
 
   it('treats a catalog the server reports as gone (410) as not there, when reading and when writing', async () => {
