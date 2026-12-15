@@ -11,13 +11,13 @@ File request:: The target is the own container of a file row: below the storage 
 Type request:: The class is a file class of the link:../../../../infrastructure/validation/fileTypeRegistry/[type registry]. The approval opens the file rows of that class, each under the rule for a file request. Folder rows never match.
 Catalog request:: Opens no file.
 
-A file row is a row that is not a folder row and whose URI is a document (`index.ttl` or the file itself), not a container.
+A file row is a row that is not a folder row and that the rule for catalog rows (link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]) accepts as a file: `<folder>/<name>/index.ttl` below the storage root, whose container is not and does not hold the profile, the catalog, or the app's own container, and is not in the Recycle Bin, the inbox, or the settings. Any other row opens nothing, but still counts as something that lives in each container above it, so that a row for `profile/card` keeps a request for `profile/` from being approved instead of making `profile/` look like the container of one file.
 
 Addresses are compared as parsed, normalised URLs. A target or storage root that Turtle accepts as an IRI but that is not a URL (`https://x:99999/`, `https://%zz/`) lies below nothing, so the request is refused with `target`; the review never throws on a value of a request.
 
 == Public surface
 
-`reviewAccessRequest(request, entries, storageRoot)`:: Returns `{ approvable: true, entries }` with the file rows the approval opens, or `{ approvable: false, reason }` with `reason` one of `requester`, `target`, `type`. The caller passes the rows of the owner's own catalog only.
+`reviewAccessRequest(request, entries, storageRoot, owner)`:: `owner` holds the recipient's `webId` and `catalogUri`, which the rule for catalog rows needs. Returns `{ approvable: true, entries }` with the file rows the approval opens, or `{ approvable: false, reason }` with `reason` one of `requester`, `target`, `type`. The caller passes the rows of the owner's own catalog only.
 `isCatalogInStorage(catalogUri, storageRoot)`:: True when the catalog's address is a document strictly below the storage root (same origin, a path below the root's path, compared on the parsed, normalised URLs, no query or fragment). The rows of a document anywhere else say nothing about the owner's files, so the caller approves no request on them (`invalidReason` `catalog`) and does not read them. Lying below the root is necessary for the owner's catalog, not sufficient: others can write documents there too (the inbox, a folder shared for writing), so the caller has to take the address from the owner's own profile document.
 
 == Navigation
@@ -31,6 +31,7 @@ link:../[profile/utils]
 .Uses
 * link:../../../../infrastructure/inbox/inboxAccess/[inboxAccess]
 * link:../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]
 * link:../../../../infrastructure/solid/rdfUtils/[rdfUtils]
 * link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]
 * link:../../../../infrastructure/validation/fileTypeRegistry/[fileTypeRegistry]

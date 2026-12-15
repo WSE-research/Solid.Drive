@@ -11,6 +11,8 @@
 
 import type { AccessRequest, AccessRequestInvalidReason } from "@/infrastructure/inbox/inboxAccess";
 import { isFolderEntry } from "@/infrastructure/solid/catalog";
+import { resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
+import type { RowTargetContext } from "@/infrastructure/solid/catalogRowTarget";
 import { isSafeIri } from "@/infrastructure/solid/rdfUtils";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { getAllFileTypes } from "@/infrastructure/validation/fileTypeRegistry";
@@ -28,13 +30,26 @@ export type AccessRequestReview =
   | { approvable: false; reason: AccessRequestInvalidReason };
 
 /**
- * A file row describes one file: it is not a folder row, and its URI is a
- * document (the file's `index.ttl` or the file itself), not a container.
+ * Who owns the catalog, beyond the storage root: what the rule for catalog
+ * rows needs to keep the profile and the catalog out of every grant.
+ *
+ * @public
+ */
+export type CatalogOwner = Pick<RowTargetContext, "webId" | "catalogUri">;
+
+/**
+ * The container of the file a row stands for, or null when the row is no
+ * file of the owner: a folder row, or a row that the rule for catalog
+ * rows refuses (see `catalogRowTarget`), such as one for the profile or
+ * for a plain file in a folder.
  *
  * @internal
  */
-const isFileRow = (entry: CatalogEntry): boolean =>
-  !isFolderEntry(entry) && !entry.uri.endsWith("/");
+function ownFileContainerOf(entry: CatalogEntry, context: RowTargetContext): string | null {
+  if (isFolderEntry(entry)) return null;
+  const result = resolveCatalogRowTarget(entry.uri, context);
+  return result.ok && result.target.kind === "file" ? result.target.containerUri : null;
+}
 
 /**
  * `value` as a parsed URL, or null when it is none. An IRI that Turtle
@@ -127,7 +142,7 @@ function containersAbove(uri: string): string[] {
   return containers;
 }
 
-function indexCatalog(entries: readonly CatalogEntry[]): CatalogIndex {
+function indexCatalog(entries: readonly CatalogEntry[], context: RowTargetContext): CatalogIndex {
   const fileRowsByContainer = new Map<string, CatalogEntry[]>();
   const sharedContainers = new Set<string>();
 
@@ -135,12 +150,15 @@ function indexCatalog(entries: readonly CatalogEntry[]): CatalogIndex {
     if (entry.parentUri) sharedContainers.add(entry.parentUri);
 
     const above = containersAbove(entry.uri);
-    if (isFileRow(entry)) {
+    const own = ownFileContainerOf(entry, context);
+    if (own !== null) {
       // The nearest container is the file's own; everything further up
       // holds this file among other things.
-      const own = above.pop();
-      if (own !== undefined) fileRowsByContainer.set(own, [...(fileRowsByContainer.get(own) ?? []), entry]);
+      above.pop();
+      fileRowsByContainer.set(own, [...(fileRowsByContainer.get(own) ?? []), entry]);
     }
+    // A row that is no file of the owner opens nothing, but still tells
+    // that its containers hold something besides their own file.
     above.forEach((container) => sharedContainers.add(container));
   }
 
@@ -170,6 +188,10 @@ function fileRowsOwningContainer(containerUri: string, catalog: CatalogIndex, st
  *
  * @remarks
  * - Every request: the requester is an `http(s)` WebID.
+ * - Only file rows that the rule for catalog rows accepts (see
+ *   `catalogRowTarget`) are opened: a file of the owner's storage in the
+ *   app's layout, never the profile, the catalog, or anything in the
+ *   Recycle Bin, the inbox, or the settings.
  * - File request: the target is the own container of a file row.
  * - Type request: the class is a file class of the type registry; the
  *   approval opens the file rows of that class, each in its own container.
@@ -181,6 +203,7 @@ function fileRowsOwningContainer(containerUri: string, catalog: CatalogIndex, st
  * @param request - The request as parsed from the inbox
  * @param entries - Rows of the recipient's own catalog
  * @param storageRoot - Root of the recipient's storage
+ * @param owner - The recipient's WebID and catalog
  *
  * @public
  */
@@ -188,7 +211,9 @@ export function reviewAccessRequest(
   request: AccessRequest,
   entries: readonly CatalogEntry[],
   storageRoot: string,
+  owner: CatalogOwner,
 ): AccessRequestReview {
+  const context: RowTargetContext = { ...owner, storageRootUri: storageRoot };
   if (!isSafeIri(request.requesterWebId)) return { approvable: false, reason: "requester" };
 
   if (request.requestType === "catalog") return { approvable: true, entries: [] };
@@ -196,7 +221,7 @@ export function reviewAccessRequest(
   if (request.requestType === "type") {
     const isFileClass = getAllFileTypes().some((fileType) => fileType.uri === request.forClass);
     if (!isFileClass) return { approvable: false, reason: "type" };
-    const catalog = indexCatalog(entries);
+    const catalog = indexCatalog(entries, context);
     return {
       approvable: true,
       entries: entries.filter(
@@ -207,6 +232,6 @@ export function reviewAccessRequest(
     };
   }
 
-  const owners = fileRowsOwningContainer(request.accessTo, indexCatalog(entries), storageRoot);
+  const owners = fileRowsOwningContainer(request.accessTo, indexCatalog(entries, context), storageRoot);
   return owners.length > 0 ? { approvable: true, entries: owners } : { approvable: false, reason: "target" };
 }

@@ -30,7 +30,7 @@ import {
   syncSharedCatalog,
 } from "@/features/sharing/services/sharedCatalogWriter";
 import { isCatalogInStorage, reviewAccessRequest } from "@/features/profile/utils/reviewAccessRequest";
-import type { AccessRequestReview } from "@/features/profile/utils/reviewAccessRequest";
+import type { AccessRequestReview, CatalogOwner } from "@/features/profile/utils/reviewAccessRequest";
 import { CONTENT_TYPES } from "@/config";
 import type { CatalogEntry, FetchFn } from "@/types";
 
@@ -155,9 +155,10 @@ function reviewOrRefuse(
   request: AccessRequest,
   entries: readonly CatalogEntry[],
   storageRoot: string,
+  owner: CatalogOwner,
 ): AccessRequestReview {
   try {
-    return reviewAccessRequest(request, entries, storageRoot);
+    return reviewAccessRequest(request, entries, storageRoot, owner);
   } catch {
     return { approvable: false, reason: "target" };
   }
@@ -173,14 +174,14 @@ function markIfInvalid(
   request: AccessRequest,
   catalogEntries: readonly CatalogEntry[] | null,
   storageRoot: string,
-  catalogUri: string,
+  owner: { webId: string; catalogUri: string },
 ): AccessRequest {
-  if (catalogUri && !isCatalogInStorage(catalogUri, storageRoot)) {
+  if (owner.catalogUri && !isCatalogInStorage(owner.catalogUri, storageRoot)) {
     return { ...request, invalidReason: "catalog" };
   }
   const entries = needsCatalog(request) ? catalogEntries : [];
   if (entries === null) return request;
-  const review = reviewOrRefuse(request, entries, storageRoot);
+  const review = reviewOrRefuse(request, entries, storageRoot, owner);
   return review.approvable ? request : { ...request, invalidReason: review.reason };
 }
 
@@ -246,9 +247,9 @@ export function useAccessRequests(
   const requests = useMemo(
     () =>
       dedupeAccessRequests(allRequests).map((request) =>
-        markIfInvalid(request, catalogEntries, storageRoot, catalogUri),
+        markIfInvalid(request, catalogEntries, storageRoot, { webId: ownerWebId, catalogUri }),
       ),
-    [allRequests, catalogEntries, storageRoot, catalogUri],
+    [allRequests, catalogEntries, storageRoot, ownerWebId, catalogUri],
   );
 
   const findDuplicateMessageUris = useCallback((request: AccessRequest): string[] => {
@@ -307,7 +308,7 @@ export function useAccessRequests(
         const entries = needsCatalog(request)
           ? await readCatalogEntries(catalogUri, solidFetch)
           : [];
-        const review = reviewOrRefuse(request, entries, storageRoot);
+        const review = reviewOrRefuse(request, entries, storageRoot, { webId: ownerWebId, catalogUri });
         if (!review.approvable) {
           // Publishing the catalog just read makes the list show the
           // request as invalid; it stays in the inbox and can be denied.
