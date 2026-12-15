@@ -18,10 +18,16 @@
  *   statements is deleted and re-inserted as a guard, so if another client
  *   removed that subject (or the whole document) the patch fails instead
  *   of leaving orphaned statements. A 409 (a statement to delete is gone)
- *   or 404 or 410 (the document is gone) re-reads and retries.
+ *   or 404 or 410 (the document is gone) re-reads and retries. N3 Patch
+ *   cannot name a blank node (Solid Protocol, 5.3.1), so a statement with
+ *   a blank node that the mutation removed is left out of the patch and
+ *   stays in the document, as Solid.Sync does: removing a catalog row
+ *   removes its named statements, and a blank-node description of it
+ *   stays behind, unlisted. Only a mutation that adds a statement with a
+ *   blank node needs the whole document written.
  * - Otherwise (no N3 Patch, such as the PHP Solid Server; a 405, 415, 422,
- *   or 501 answer to the patch; or a change involving blank nodes, which
- *   N3 Patch forbids), the whole document is PUT, and only with a
+ *   or 501 answer to the patch; or a mutation that adds a statement with a
+ *   blank node), the whole document is PUT, and only with a
  *   precondition: `If-None-Match: *` when it did not exist yet,
  *   `If-Match: <ETag>` with a strong entity tag, and otherwise
  *   `If-Unmodified-Since: <Last-Modified>` after a `HEAD` right before the
@@ -303,9 +309,11 @@ async function attemptUpdate(
 
   if (before) {
     const inserts = difference(store, before);
-    const deletes = difference(before, store);
+    // A removed statement with a blank node cannot be named in the patch,
+    // so it stays (see the file docs).
+    const deletes = difference(before, store).filter((q) => !hasBlankNode(q));
     if (inserts.length === 0 && deletes.length === 0) return "done";
-    if (![...inserts, ...deletes].some(hasBlankNode)) {
+    if (!inserts.some(hasBlankNode)) {
       const guards = guardStatements(before, store, inserts, deletes);
       const patchResponse = await fetch(documentUri, {
         method: "PATCH",

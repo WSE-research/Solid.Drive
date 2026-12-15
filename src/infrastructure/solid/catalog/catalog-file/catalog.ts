@@ -224,13 +224,23 @@ const catalogWriteQueues = new Map<string, Promise<void>>();
  */
 type CatalogMutation = (store: N3Store) => void | false | Promise<void | false>;
 
+/**
+ * Runs `mutate` in the queue of `catalogUri`, and then `afterWrite`, if
+ * given, once the write succeeded, still in the same place in the queue.
+ *
+ * @internal
+ */
 async function withCatalogStore(
   catalogUri: string,
   fetch: FetchFn,
-  mutate: CatalogMutation
+  mutate: CatalogMutation,
+  afterWrite?: () => Promise<void>,
 ): Promise<void> {
   const previous = catalogWriteQueues.get(catalogUri) ?? Promise.resolve();
-  const queued = previous.catch(() => {}).then(() => performCatalogWrite(catalogUri, fetch, mutate));
+  const queued = previous.catch(() => {}).then(async () => {
+    await performCatalogWrite(catalogUri, fetch, mutate);
+    if (afterWrite) await afterWrite();
+  });
   const settled = queued.catch(() => {});
   catalogWriteQueues.set(catalogUri, settled);
   // Drop the entry once this write settles, unless a later write has
@@ -598,11 +608,15 @@ export async function setCatalogEntryDescription(
  * never takes a row that is still listed for removed. The catalog
  * is updated through a single read and write, so all related triples are
  * removed together. If the entry carried an OR-set tag, that tag is
- * tombstoned before the write completes, so a stale re-add of it gets
- * suppressed instead of resurrecting the entry. Tombstoning happens
- * inside the same queued write as the removal, so a concurrent add
- * checking this exact tag either runs entirely before or entirely after
- * it, never in between.
+ * tombstoned once the catalog write succeeded, so a stale re-add of it
+ * gets suppressed instead of resurrecting the entry. A write that is
+ * refused or fails tombstones nothing, so the log never names a row the
+ * catalog still lists. A row whose tag is not a UUID is removed like an
+ * untagged row, since the log can only name UUIDs. If appending the tag
+ * fails after the row was removed, the call throws although the row is
+ * gone. Tombstoning happens in the same place in the
+ * write queue as the removal, so a concurrent add from this client that
+ * checks this exact tag runs entirely before or entirely after both.
  *
  * @param catalogUri - URI of the catalog resource.
  * @param instanceUri - URI of the dataset to remove.
@@ -621,24 +635,28 @@ export async function removeFromCatalog(
     throw new Error(`Failed to read ${catalogUri}: ${headResponse.status} ${headResponse.statusText}`);
   }
 
-  // The mutation runs again when a concurrent write forces a retry, so a
-  // tag is tombstoned only once per call, not once per attempt.
-  const tombstoned = new Set<string>();
-  await withCatalogStore(catalogUri, fetch, async (store) => {
-    const catalog = namedNode(catalogUri);
-    const instance = namedNode(instanceUri);
-    const distribution = namedNode(`${instanceUri}${DISTRIBUTION_FRAGMENT}`);
+  // The mutation runs again when a concurrent write forces a retry, so the
+  // tag is the one the last attempt, the one that was written, removed.
+  let removedTag = "";
+  await withCatalogStore(
+    catalogUri,
+    fetch,
+    (store) => {
+      const catalog = namedNode(catalogUri);
+      const instance = namedNode(instanceUri);
+      const distribution = namedNode(`${instanceUri}${DISTRIBUTION_FRAGMENT}`);
 
-    const removedTag = store.getObjects(instance, SD_TAG, null)[0]?.value ?? "";
-    store.removeQuads(store.getQuads(catalog, DCAT_DATASET, instance, null));
-    store.removeQuads(store.getQuads(instance, null, null, null));
-    store.removeQuads(store.getQuads(distribution, null, null, null));
-
-    if (removedTag && !tombstoned.has(removedTag)) {
-      await appendTombstones(catalogUri, [removedTag], fetch);
-      tombstoned.add(removedTag);
-    }
-  });
+      removedTag = store.getObjects(instance, SD_TAG, null)[0]?.value ?? "";
+      store.removeQuads(store.getQuads(catalog, DCAT_DATASET, instance, null));
+      store.removeQuads(store.getQuads(instance, null, null, null));
+      store.removeQuads(store.getQuads(distribution, null, null, null));
+    },
+    async () => {
+      // A tag that is not a UUID cannot be logged (`urn:uuid:<tag>`): the
+      // row is treated like an untagged one, which the log cannot suppress.
+      if (isValidEntryTag(removedTag)) await appendTombstones(catalogUri, [removedTag], fetch);
+    },
+  );
 }
 
 /**
@@ -712,7 +730,11 @@ function entriesFromQuads(quads: Quad[], catalogUri: string): CatalogEntry[] {
     subject ? store.getObjects(namedNode(subject), predicate, null)[0]?.value ?? "" : "";
 
   return datasetUris.map((datasetUri) => {
-    const distUri = queryFirstValue(datasetUri, `${DCAT}distribution`);
+    // A distribution described with a blank node has no address to look
+    // its data up by; a named one, if the row also has one, is used.
+    const distUri = store
+      .getObjects(namedNode(datasetUri), `${DCAT}distribution`, null)
+      .find((term) => term.termType === "NamedNode")?.value ?? "";
     return {
       uri: datasetUri,
       tag: queryFirstValue(datasetUri, TAG) || undefined,

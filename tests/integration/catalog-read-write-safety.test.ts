@@ -117,6 +117,20 @@ describe('A row without a distribution shows no file data', () => {
     expect(bare).toMatchObject({ mediaType: '', byteSize: 0, accessURL: '' });
   });
 
+  it('reads the file data of the named distribution of a row that also has a blank-node one', () => {
+    const instance = instanceOf('photo.png');
+    const document = [
+      catalogHeader,
+      // Written first, so a reader that takes the first distribution takes this one.
+      `<${instance}> <${DCAT}distribution> [ <${DCAT}accessURL> <${root}elsewhere/other.png> ; <${DCAT}mediaType> "text/plain" ] .`,
+      fileRow('photo.png'),
+    ].join('\n');
+
+    const photo = parseCatalog(document, catalogUri).find((entry) => entry.uri === instance);
+
+    expect(photo).toMatchObject({ mediaType: 'image/png', byteSize: 2048, accessURL: `${root}files/photo.png/photo.png` });
+  });
+
   it('still reads the file data of a row that has a distribution', () => {
     const document = [catalogHeader, fileRow('bare', false), fileRow('photo.png')].join('\n');
 
