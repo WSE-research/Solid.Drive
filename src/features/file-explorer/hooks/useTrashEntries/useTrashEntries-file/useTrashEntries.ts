@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
 import { useCatalog } from "@/features/file-explorer/hooks/useCatalog";
-import { isFolderEntry } from "@/infrastructure/solid/catalog";
+import { isFolderEntry, type CatalogReadFailure } from "@/infrastructure/solid/catalog";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { getTombstoneUri, getTrashCatalogUri } from "@/infrastructure/solid/trashPaths";
 import { readTrashFolderContents, type TrashFolderContents } from "@/infrastructure/solid/catalogSnapshot";
@@ -65,6 +65,10 @@ export interface UseTrashEntriesReturn {
   entries: TrashEntry[];
   loading: boolean;
   error: Error | null;
+  /** What is wrong with the Recycle bin's catalog (see `useCatalog`), or null. */
+  catalogProblem: CatalogReadFailure | null;
+  /** The Recycle bin's catalog, `undefined` while the storage root is still resolving. */
+  trashCatalogUri: string | undefined;
   restore: (item: TrashEntry, resolution?: RestoreResolution) => Promise<RestoreTrashedFileResult | RestoreTrashedFolderResult>;
   /**
    * Permanently deletes a trashed item using {@link deleteResource}
@@ -103,7 +107,7 @@ export function useTrashEntries(storageRootUri: string | undefined, catalogUri: 
   const { session, fetch: solidFetch } = useSolidAuth();
   const trashCatalogUri = storageRootUri ? getTrashCatalogUri(storageRootUri) : undefined;
   // The trash catalog is flat, so it needs both file and folder entries.
-  const { entries: fileRows, folderEntries: folderRows = NO_FOLDER_ENTRIES, loading, error } = useCatalog(trashCatalogUri);
+  const { entries: fileRows, folderEntries: folderRows = NO_FOLDER_ENTRIES, loading, error, problem } = useCatalog(trashCatalogUri);
   const rows = useMemo(() => [...fileRows, ...folderRows], [fileRows, folderRows]);
 
   const [entries, setEntries] = useState<TrashEntry[]>([]);
@@ -233,5 +237,5 @@ export function useTrashEntries(storageRootUri: string | undefined, catalogUri: 
   // when storageRootUri disappears, and needs no extra render to settle.
   const visibleEntries = trashCatalogUri ? entries : [];
 
-  return { entries: visibleEntries, loading, error: error ?? purgeError, restore, purge };
+  return { entries: visibleEntries, loading, error: error ?? purgeError, catalogProblem: problem ?? null, trashCatalogUri, restore, purge };
 }

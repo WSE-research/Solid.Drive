@@ -20,7 +20,7 @@ Tries per-contact shared catalogs first, then falls back to the contact's main c
 == See also
 
 * link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog] provides the URI helpers and `hasAccess` function this hook calls when resolving which files are accessible.
-* link:../../../../infrastructure/solid/catalog/[catalog] provides `parseCatalog`, which this hook uses to parse both the per-contact shared catalog and the main catalog fallback.
+* link:../../../../infrastructure/solid/catalog/[catalog] provides `readCatalog`, with which this hook reads both the per-contact shared catalog and the main catalog fallback, the same way the file lists read a catalog (Turtle or JSON-LD, rows only of the catalog itself). A catalog that is missing or cannot be read for this user is skipped, as before.
 * link:../../components/SharedWithMeSection/[SharedWithMeSection] is the component that calls this hook once per contact.
 * link:../../components/TypeFolder/[TypeFolder] renders the `typeGroups` that this hook returns for files not yet accessible.
 

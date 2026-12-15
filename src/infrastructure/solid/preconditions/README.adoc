@@ -18,7 +18,7 @@ Requests that take effect only while a resource is in the state the caller expec
 
 With a strong entity tag the `DELETE` carries `If-Match`. A 412 is followed by a `HEAD`, because some servers answer 412 rather than 404 for a document that no longer exists. RFC 9110 compares `If-Match` strongly, so a weak or missing tag cannot guard the delete: then `versionStateSince` checks the document right before the `DELETE` (tag by weak comparison, `Last-Modified`, `Content-Length`), and the `DELETE` carries `If-Unmodified-Since`. Remaining window on such a server: a write between that check and the `DELETE`, within the same second as the read's `Last-Modified` (or with none at all), with the same length and weak tag, is deleted.
 
-`versionStateSince(uri, version, fetch)` answers `unchanged`, `changed`, or `gone` (404 or 410), reading past the HTTP cache, and throws when the state cannot be read.
+`versionStateSince(uri, version, fetch, accept?)` answers `unchanged`, `changed`, or `gone` (404 or 410), reading past the HTTP cache, and throws when the state cannot be read. `accept` is the `Accept` header of the read that `version` came from: a server that negotiates the representation describes the same one only when the `HEAD` asks the same way.
 
 == Create only where nothing is
 

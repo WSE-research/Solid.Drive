@@ -146,7 +146,7 @@ describe("approving an access request from the inbox", () => {
       `${MESSAGE_PREFIXES} <> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${PHOTO_CONTAINER}> .`,
     );
     expect(result.current.requests).toHaveLength(1);
-    await waitFor(() => expect(pod.fetch).toHaveBeenCalledWith(CATALOG));
+    await waitFor(() => expect(pod.fetch).toHaveBeenCalledWith(CATALOG, expect.anything()));
     expect(result.current.requests[0].invalidReason).toBeUndefined();
 
     await act(async () => { await result.current.approve(result.current.requests[0]); });
@@ -164,6 +164,63 @@ describe("approving an access request from the inbox", () => {
     expect(pod.documents.has(`${ROOT}.acl`)).toBe(false);
     expect(pod.documents.has(`${REPORT_CONTAINER}.acl`)).toBe(false);
     expect(pod.documents.has(MESSAGE)).toBe(false);
+  });
+
+  describe("with the catalog read as the file list reads it", () => {
+    const fileRequest = `${MESSAGE_PREFIXES} <> a sa:FileAccessRequest ; acl:agent <${REQUESTER}> ; acl:accessTo <${PHOTO_CONTAINER}> .`;
+
+    /** Serves the catalog with `body` and `contentType` instead of the Turtle above. */
+    function serveCatalog(body: string, contentType: string) {
+      pod.documents.set(CATALOG, body);
+      const serve = pod.fetch.getMockImplementation()!;
+      pod.fetch.mockImplementation(async (input, init) => {
+        const response = await serve(input, init);
+        const isCatalogRead = String(input) === CATALOG && (init?.method ?? "GET") === "GET" && response.ok;
+        return isCatalogRead ? new Response(await response.text(), { status: 200, headers: { "Content-Type": contentType } }) : response;
+      });
+    }
+
+    it("approves a file request against a catalog stored as JSON-LD", async () => {
+      const photo = `${PHOTO_CONTAINER}index.ttl`;
+      const jsonLd = JSON.stringify({
+        "@context": { dcat: "http://www.w3.org/ns/dcat#", dcterms: "http://purl.org/dc/terms/", sd: SD },
+        "@graph": [
+          { "@id": CATALOG, "@type": "dcat:Catalog", "dcat:dataset": [{ "@id": ROOT }, { "@id": photo }] },
+          { "@id": ROOT, "@type": ["dcat:Dataset", "sd:Folder"], "dcterms:conformsTo": { "@id": "sd:Folder" } },
+          {
+            "@id": photo,
+            "@type": ["dcat:Dataset", "sd:File"],
+            "dcterms:conformsTo": { "@id": "http://schema.org/ImageObject" },
+            "dcterms:title": "Holiday photo",
+            "sd:hasParent": { "@id": APP },
+            "dcat:distribution": { "@id": `${photo}#dist` },
+          },
+          { "@id": `${photo}#dist`, "@type": "dcat:Distribution", "dcat:accessURL": { "@id": `${PHOTO_CONTAINER}holiday.png` }, "dcat:mediaType": "image/png" },
+        ],
+      });
+      pod = makePod(fileRequest);
+      serveCatalog(jsonLd, "application/ld+json");
+      const { result } = renderHook(() => useAccessRequests(OWNER, ROOT, CATALOG));
+      await waitFor(() => expect(result.current.requests).toHaveLength(1));
+
+      await act(async () => { await result.current.approve(result.current.requests[0]); });
+
+      expect(result.current.error).toBeNull();
+      expect(grantsIn(`${PHOTO_CONTAINER}.acl`, REQUESTER, PHOTO_CONTAINER)).toEqual(["accessTo:Read", "default:Read"]);
+    });
+
+    it("approves nothing against a damaged catalog, and says that the catalog could not be read", async () => {
+      pod = makePod(fileRequest);
+      serveCatalog(`${CATALOG_TTL}\nthis line is not Turtle\n`, "text/turtle");
+      const { result } = renderHook(() => useAccessRequests(OWNER, ROOT, CATALOG));
+      await waitFor(() => expect(result.current.requests).toHaveLength(1));
+
+      await act(async () => { await result.current.approve(result.current.requests[0]); });
+
+      expect(result.current.error).toContain("Failed to read catalog");
+      expect(aclWrites()).toEqual([]);
+      expect(result.current.requests).toHaveLength(1);
+    });
   });
 
   it("opens every file of the requested type, and only files", async () => {

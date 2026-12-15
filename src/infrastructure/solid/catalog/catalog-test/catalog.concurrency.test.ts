@@ -14,9 +14,14 @@ type ServerKind = 'n3-patch' | 'put-only';
 /**
  * What the server sends to tell versions apart: a strong entity tag; a
  * weak one with a `Last-Modified` date that stays in the same second (so
- * `If-Unmodified-Since` cannot see a change); or nothing at all.
+ * `If-Unmodified-Since` cannot see a change); nothing at all; or, like the
+ * Node Solid Server 6.0.0, nothing on GET, and on HEAD a weak entity tag
+ * and the length of the body "OK" instead of the document's.
  */
-type Validators = 'strong-etag' | 'weak-etag-same-second' | 'none';
+type Validators = 'strong-etag' | 'weak-etag-same-second' | 'none' | 'nss-6';
+
+/** The entity tag NSS 6.0.0 sends on HEAD of any document: that of the body "OK". */
+const NSS_HEAD_ETAG = 'W/"2-nOO9QiTIwXgNtWtBJezz8kv3SLc"';
 
 /** Every version gets this date, as when all writes land within one second. */
 const SAME_SECOND = 'Sun, 13 Dec 2026 10:00:00 GMT';
@@ -84,6 +89,10 @@ class FakePod {
       if (this.validators === 'weak-etag-same-second') {
         responseHeaders.ETag = `W/${etag}`;
         responseHeaders['Last-Modified'] = SAME_SECOND;
+      }
+      if (this.validators === 'nss-6' && method === 'HEAD') {
+        responseHeaders.ETag = NSS_HEAD_ETAG;
+        responseHeaders['Content-Length'] = '2';
       }
       if (this.kind === 'n3-patch') responseHeaders['Accept-Patch'] = 'text/n3, application/sparql-update';
       return new Response(method === 'HEAD' ? null : doc.text, { status: 200, headers: responseHeaders });
@@ -425,5 +434,159 @@ describe('a server without strong entity tags', () => {
 
     expect(rows(pod, catalogUri)).toEqual([instance('existing'), instance('from-other-app')].sort());
     expect(pod.requests.filter((request) => request.method === 'PUT')).toEqual([]);
+  });
+});
+
+describe('a server like the Node Solid Server 6: N3 Patch, but no entity tag or Last-Modified on GET', () => {
+  const catalogUri = `${STORAGE}catalog.ttl`;
+  const logUri = resolveTombstoneLogUri(catalogUri);
+  const DCAT = 'http://www.w3.org/ns/dcat#';
+  const tag = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
+
+  /** A row as another app or a hand edit writes it: its distribution is a blank node. */
+  function seedBlankNodeRow(pod: FakePod, name: string): void {
+    pod.seed(
+      catalogUri,
+      `${pod.text(catalogUri)}\n<${catalogUri}> <${DCAT}dataset> <${instance(name)}> .\n` +
+        `<${instance(name)}> <http://purl.org/dc/terms/title> "${name}" ; <https://purl.org/solid-drive/catalog#tag> "${tag}" ; <${DCAT}distribution> _:dist .\n` +
+        `_:dist <${DCAT}accessURL> <${STORAGE}files/${name}/${name}.png> .\n`,
+    );
+  }
+
+  const catalogPuts = (pod: FakePod) => pod.requests.filter((request) => request.method === 'PUT' && request.url === catalogUri);
+
+  it('removes a row whose distribution is a blank node with an N3 Patch, which needs no validator, and leaves the blank-node statements', async () => {
+    const pod = new FakePod('n3-patch', 'nss-6');
+    const [client] = [await loadClient()];
+    await appendFile(client, pod, catalogUri, 'kept');
+    seedBlankNodeRow(pod, 'photo');
+
+    await client.removeFromCatalog(catalogUri, instance('photo'), pod.fetch);
+
+    expect(rows(pod, catalogUri)).toEqual([instance('kept')]);
+    expect(catalogPuts(pod)).toHaveLength(1); // only the PUT that created the catalog
+    expect(pod.text(catalogUri)).toContain(`<${DCAT}accessURL> <${STORAGE}files/photo/photo.png>`);
+    expect(pod.text(catalogUri)).not.toContain('"photo"');
+  });
+
+  it('writes the tag of the removed row to the deletion log after the row is removed, not before', async () => {
+    const pod = new FakePod('n3-patch', 'nss-6');
+    const [client] = [await loadClient()];
+    await appendFile(client, pod, catalogUri, 'kept');
+    seedBlankNodeRow(pod, 'photo');
+    const before = pod.requests.length;
+
+    await client.removeFromCatalog(catalogUri, instance('photo'), pod.fetch);
+
+    // The log does not exist yet, so its PATCH gets a 404 and it is created with a PUT.
+    const writes = pod.requests.slice(before).filter((request) => request.method !== 'GET' && request.method !== 'HEAD');
+    expect(writes.map((request) => `${request.method} ${request.url}`)).toEqual([`PATCH ${catalogUri}`, `PATCH ${logUri}`, `PUT ${logUri}`]);
+    expect([...(await readTombstonedTags(catalogUri, pod.fetch)).keys()]).toEqual([tag]);
+  });
+
+  it('changes the description of a row with a blank-node distribution with an N3 Patch', async () => {
+    const pod = new FakePod('n3-patch', 'nss-6');
+    const [client] = [await loadClient()];
+    await appendFile(client, pod, catalogUri, 'kept');
+    seedBlankNodeRow(pod, 'photo');
+
+    const { updated } = await client.setCatalogEntryDescription({ catalogUri, instanceUri: instance('photo'), description: 'At the lake', fetch: pod.fetch });
+
+    expect(updated).toBe(true);
+    expect(catalogPuts(pod)).toHaveLength(1);
+    expect(pod.text(catalogUri)).toContain('"At the lake"');
+  });
+});
+
+describe('a removal that the server refuses', () => {
+  it('writes no tag to the deletion log, so the log never names a row the catalog still lists', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const logUri = resolveTombstoneLogUri(catalogUri);
+    const pod = new FakePod('put-only', 'none');
+    const tag = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
+    pod.seed(
+      catalogUri,
+      `<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instance('photo')}> .\n<${instance('photo')}> <https://purl.org/solid-drive/catalog#tag> "${tag}" .\n`,
+    );
+    const [client] = [await loadClient()];
+
+    await expect(client.removeFromCatalog(catalogUri, instance('photo'), pod.fetch)).rejects.toMatchObject({ name: 'NoWritePreconditionError' });
+
+    expect(rows(pod, catalogUri)).toEqual([instance('photo')]);
+    expect(pod.requests.filter((request) => request.url === logUri && request.method !== 'GET' && request.method !== 'HEAD')).toEqual([]);
+    expect(pod.text(logUri)).toBe('');
+  });
+
+  it('removes a row whose tag is not a UUID, and writes nothing to the deletion log, which can only name UUIDs', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const logUri = resolveTombstoneLogUri(catalogUri);
+    const pod = new FakePod('n3-patch');
+    pod.seed(
+      catalogUri,
+      `<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instance('photo')}> .\n<${instance('photo')}> <https://purl.org/solid-drive/catalog#tag> "photo-from-another-app" .\n`,
+    );
+    const [client] = [await loadClient()];
+
+    await client.removeFromCatalog(catalogUri, instance('photo'), pod.fetch);
+
+    expect(rows(pod, catalogUri)).toEqual([]);
+    expect(pod.requests.filter((request) => request.url === logUri)).toEqual([]);
+  });
+});
+
+describe('a catalog that another writer changes before every write', () => {
+  it('reports a catalog that kept changing with its own error', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const pod = new FakePod('put-only');
+    const [writer, busy] = [await loadClient(), await loadClient()];
+    await appendFile(busy, pod, catalogUri, 'existing');
+    let busyWriting = false;
+    pod.beforeResponding = async (method, url) => {
+      if (busyWriting || method !== 'GET' || url !== catalogUri) return;
+      busyWriting = true;
+      await appendFile(busy, pod, catalogUri, `busy-${crypto.randomUUID()}`);
+      busyWriting = false;
+    };
+
+    await expect(appendFile(writer, pod, catalogUri, 'blocked')).rejects.toMatchObject({ name: 'RdfDocumentKeptChangingError', documentUri: catalogUri });
+    vi.restoreAllMocks();
+  });
+});
+
+describe('a server that negotiates the representation and sends weak entity tags', () => {
+  it('re-checks the version it read with the same Accept header, and so writes', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const turtle = `<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instance('existing')}> .\n`;
+    let stored = turtle;
+    const requests: { method: string; accept: string | undefined }[] = [];
+    const fetch: FetchFn = async (_input, init) => {
+      const method = init?.method ?? 'GET';
+      const accept = (init?.headers as Record<string, string> | undefined)?.Accept;
+      requests.push({ method, accept });
+      const asTurtle = (accept ?? '').startsWith('text/turtle');
+      // Without an Accept header this server prefers JSON-LD, a representation of another length.
+      const body = asTurtle ? stored : JSON.stringify({ '@id': catalogUri, other: 'representation' });
+      const headers = {
+        'Content-Type': asTurtle ? 'text/turtle' : 'application/ld+json',
+        'Content-Length': String(new TextEncoder().encode(body).length),
+        ETag: 'W/"1700000000000"',
+        'Last-Modified': SAME_SECOND,
+      };
+      if (method === 'HEAD') return new Response(null, { status: 200, headers });
+      if (method === 'GET') return new Response(body, { status: 200, headers });
+      if (method === 'PUT') {
+        stored = String(init?.body ?? '');
+        return new Response(null, { status: 205 });
+      }
+      return new Response(null, { status: 405 });
+    };
+    const [client] = [await loadClient()];
+    const appended = appendFile(client, { fetch } as unknown as FakePod, catalogUri, 'new');
+
+    await expect(appended).resolves.toEqual({ suppressed: false });
+    expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
+    expect(requests.filter((request) => request.method === 'HEAD').every((request) => request.accept?.startsWith('text/turtle'))).toBe(true);
+    expect(parseCatalog(stored, catalogUri).map((row) => row.uri).sort()).toEqual([instance('existing'), instance('new')].sort());
   });
 });

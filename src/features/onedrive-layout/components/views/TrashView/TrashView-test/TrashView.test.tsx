@@ -22,7 +22,13 @@ vi.mock('@/features/file-explorer/hooks/useDriveInitialization', () => ({
 
 const mockRestore = vi.fn();
 const mockPurge = vi.fn();
-let mockTrashState: { entries: TrashEntry[]; loading: boolean; error: Error | null } = {
+let mockTrashState: {
+  entries: TrashEntry[];
+  loading: boolean;
+  error: Error | null;
+  catalogProblem?: 'unreadable' | 'damaged' | 'not-a-catalog' | null;
+  trashCatalogUri?: string;
+} = {
   entries: [],
   loading: false,
   error: null,
@@ -92,6 +98,23 @@ describe('TrashView', () => {
     mockTrashState = { entries: [], loading: true, error: null };
     render(<TrashView />);
     expect(screen.getByText(/loading/i)).toBeInTheDocument();
+  });
+
+  it('says what is wrong with the Recycle bin\'s catalog above the entries that could be read', () => {
+    mockTrashState = { entries: [item], loading: false, error: null, catalogProblem: 'damaged', trashCatalogUri: 'https://pod.example/trash/catalog.ttl' };
+    render(<TrashView />);
+
+    const notice = screen.getByRole('alert');
+    expect(notice).toHaveAttribute('data-problem', 'damaged');
+    expect(notice).toHaveTextContent('fileExplorer.trashCatalogProblem.damaged');
+    expect(screen.getByText('photo.jpg')).toBeInTheDocument();
+  });
+
+  it('shows no notice when the Recycle bin\'s catalog was read completely', () => {
+    mockTrashState = { entries: [item], loading: false, error: null, catalogProblem: null, trashCatalogUri: 'https://pod.example/trash/catalog.ttl' };
+    render(<TrashView />);
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('shows the error state', () => {
@@ -375,6 +398,22 @@ describe('TrashView', () => {
       expect(mockShowSuccess).toHaveBeenCalledWith('"Project" restored');
       expect(mockShowError).toHaveBeenCalledTimes(1);
       expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('some files are back without their titles and descriptions'));
+    });
+
+    it('says that the saved rows are not a catalog, not that they are damaged, when the snapshot is not a catalog', async () => {
+      mockTrashState = { entries: [folderItem], loading: false, error: null };
+      mockRestore.mockResolvedValue({
+        ok: true,
+        restoredContainerUri: 'https://pod.example/project/',
+        aclRestored: true,
+        catalogSnapshotNotACatalog: true,
+      });
+      const user = userEvent.setup();
+      render(<TrashView />);
+      await user.click(screen.getByRole('button', { name: /restore: project/i }));
+
+      expect(mockShowError).toHaveBeenCalledTimes(1);
+      expect(mockShowError).toHaveBeenCalledWith(expect.stringContaining('are not a catalog that Solid.Drive can read'));
     });
 
     it('gives both warnings when sharing settings and saved rows are missing', async () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { TFunction } from 'i18next';
 import { CatalogReadError } from '@/infrastructure/solid/catalogSnapshot';
-import { NoWritePreconditionError } from '@/infrastructure/solid/rdfDocumentUpdate';
+import { NoWritePreconditionError, RdfDocumentKeptChangingError } from '@/infrastructure/solid/rdfDocumentUpdate';
 import {
   CATALOG_NOT_READ_REASONS,
   catalogNotReadReason,
@@ -54,6 +54,15 @@ describe('catalogWriteRefusal', () => {
     expect(catalogWriteRefusal(wrapped(new NoWritePreconditionError(catalogUri)))).toBe('unsafe-write');
   });
 
+  it('finds a write given up because the catalog kept changing, and says so in words', () => {
+    const error = wrapped(new RdfDocumentKeptChangingError(catalogUri, 8));
+
+    expect(catalogWriteRefusal(error)).toBe('kept-changing');
+    expect(catalogWriteRefusalMessage(error, translate)).toBe(
+      'The catalog of your files changed again and again while Solid.Drive tried to save, perhaps because another app is writing to it, so nothing was saved. Try again in a moment.',
+    );
+  });
+
   it('finds nothing in any other error, and stops at an error that is its own cause', () => {
     const loop = new Error('loop');
     (loop as { cause?: unknown }).cause = loop;
@@ -71,7 +80,7 @@ describe('catalogWriteRefusal', () => {
 
   it('has a message for every refusal, in English and German', async () => {
     const de = (await import('@/app/locales/de.json')).default as { fileExplorer: { catalogWriteRefused: Record<string, string> } };
-    for (const refusal of ['unreadable', 'damaged', 'not-a-catalog', 'unsafe-write']) {
+    for (const refusal of ['unreadable', 'damaged', 'not-a-catalog', 'unsafe-write', 'kept-changing']) {
       expect(englishTranslate(`fileExplorer.catalogWriteRefused.${refusal}`)).not.toBe(`fileExplorer.catalogWriteRefused.${refusal}`);
       expect(de.fileExplorer.catalogWriteRefused[refusal]).toBeTruthy();
     }

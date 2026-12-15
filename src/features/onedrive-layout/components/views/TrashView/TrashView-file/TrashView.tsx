@@ -28,6 +28,7 @@ import type { RestoreTrashedFolderResult } from '@/features/file-explorer/servic
 import { NOT_A_TRASH_ENTRY } from '@/features/file-explorer/services/resourceBoundaries';
 import { containerUriFromCatalogUri, safeDecodeUriTail } from '@/features/onedrive-layout/formatting';
 import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
+import { CatalogProblemNotice } from '@/features/file-explorer/components/CatalogProblemNotice';
 import { TrashTable } from './TrashTable';
 
 /** How many items a toast names before it cuts the list short. */
@@ -64,7 +65,7 @@ export interface TrashViewProps {
 export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => {
   const [translate] = useTranslation();
   const { storageRootUri } = useDriveInitialization();
-  const { entries, loading, error, restore, purge } = useTrashEntries(storageRootUri, catalogUri);
+  const { entries, loading, error, catalogProblem, trashCatalogUri, restore, purge } = useTrashEntries(storageRootUri, catalogUri);
   const { showSuccess, showError, confirm } = useNotifications();
   const [busyContainerUri, setBusyContainerUri] = useState<string | undefined>(undefined);
   const [emptying, setEmptying] = useState(false);
@@ -139,6 +140,14 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
             translate(
               'oneDriveLayout.trashView.toast.catalogSnapshotDamaged',
               'Restored, but part of the saved details of the files in it could not be read: some files are back without their titles and descriptions.',
+            ),
+          );
+        }
+        if ('catalogSnapshotNotACatalog' in result && result.catalogSnapshotNotACatalog) {
+          showError(
+            translate(
+              'oneDriveLayout.trashView.toast.catalogSnapshotNotACatalog',
+              'Restored, but the saved details of the files in it are not a catalog that Solid.Drive can read: the files are back without their titles and descriptions.',
             ),
           );
         }
@@ -317,6 +326,7 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
             </button>
           )}
         </trash-header>
+        <CatalogProblemNotice problem={catalogProblem} catalogUri={trashCatalogUri} scope="trash" />
         {body}
       </onedrive-view>
       {conflict && (

@@ -5,7 +5,7 @@ The notice a file list shows when the catalog of the user's files cannot be used
 == Behaviour
 
 . Renders nothing when `problem` is null.
-. Otherwise renders a paragraph with `role="alert"` and the text `fileExplorer.catalogProblem.<problem>`, with the address as `{{catalog}}`.
+. Otherwise renders a paragraph with `role="alert"` and the text `fileExplorer.catalogProblem.<problem>`, or `fileExplorer.trashCatalogProblem.<problem>` with `scope="trash"`, with the address as `{{catalog}}`.
 
 == Props
 
@@ -15,12 +15,14 @@ The notice a file list shows when the catalog of the user's files cannot be used
 
 | `problem` | `CatalogReadFailure \| null` | `unreadable`, `damaged`, or `not-a-catalog`, as `useCatalog` reports it through `useCatalogBreadcrumbs`
 | `catalogUri` | `string \| undefined` | The catalog's address
+| `scope` | `"files" \| "trash"` | Which catalog it is, that of the user's files (default) or that of the Recycle bin
 |===
 
 == Used by
 
 * link:../../../onedrive-layout/components/views/MyFilesView/[MyFilesView]
 * link:../FileExplorer/[FileExplorer]
+* link:../../../onedrive-layout/components/views/TrashView/[TrashView], for the Recycle bin's catalog
 
 == Navigation
 

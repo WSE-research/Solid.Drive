@@ -45,7 +45,7 @@ describe('readTrashCatalogSnapshot', () => {
 
   it.each([404, 410])('returns an empty list when the entry has no snapshot (%i)', async (status) => {
     const fetch = vi.fn().mockResolvedValue({ ok: false, status });
-    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false });
+    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false, notACatalog: false });
   });
 
   it.each([
@@ -76,6 +76,12 @@ describe('readTrashCatalogSnapshot', () => {
 
     expect(damaged).toBe(true);
     expect(entries.map((entry) => entry.title)).toEqual(['Photos']);
+  });
+
+  it('says that a snapshot holding only text is not a catalog, not that it is damaged', async () => {
+    const fetch = vi.fn<FetchFn>(async () => new Response('Notes instead of the saved rows.\n', { status: 200, headers: { 'Content-Type': 'text/plain' } }));
+
+    expect(await readTrashCatalogSnapshot(trashItemContainerUri, fetch)).toEqual({ entries: [], damaged: false, notACatalog: true });
   });
 });
 

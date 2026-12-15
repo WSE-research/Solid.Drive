@@ -39,7 +39,7 @@ When the binary is gone (its `HEAD` answers `404` or `410`), or the container ho
 
 Apart from the conditional delete of the binary and the search for the Recycle bin entry of an earlier delete, no new delete or catalog logic exists in this module. It reuses:
 
-* `appendToCatalog` (link:../../../../infrastructure/solid/catalog/[catalog]) for the trash catalog row, and `parseCatalogRecovering` with `readTombstone` (link:../../../../infrastructure/solid/tombstone/[tombstone]) to find the entry of an earlier delete.
+* `appendToCatalog` (link:../../../../infrastructure/solid/catalog/[catalog]) for the trash catalog row, and `readCatalog` with `readTombstone` (link:../../../../infrastructure/solid/tombstone/[tombstone]) to find the entry of an earlier delete.
 * `deleteResourceQuietly` (link:../deleteResource/[deleteResource]) for the rollback of the trash copy. The original is not removed through the recursive `deleteResource` any more.
 * `softDeleteFolder` (link:../softDeleteFolder/[softDeleteFolder]) for a container that holds more than the file.
 * `snapshotAcl` (link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]) for the ACL copy.

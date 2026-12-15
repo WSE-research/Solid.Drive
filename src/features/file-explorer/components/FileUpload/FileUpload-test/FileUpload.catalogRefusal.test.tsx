@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { SolidContainer } from '@ldo/connected-solid';
 import { CatalogReadError } from '@/infrastructure/solid/catalog';
+import { RdfDocumentKeptChangingError } from '@/infrastructure/solid/rdfDocumentUpdate';
 import { englishTranslate } from '@/features/file-explorer/services/catalogReadFailure/catalogReadFailure-test/englishTranslate';
 import { FileUpload } from '../FileUpload-file/FileUpload';
 
@@ -62,6 +63,14 @@ describe('FileUpload: an upload into an unusable catalog says what is wrong', ()
     await submit();
 
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/^Upload failed: Part of the catalog of your files cannot be read/));
+  });
+
+  it('says that the catalog kept changing, instead of a technical message', async () => {
+    mockUpload.mockRejectedValue(new Error('Catalog could not be updated.', { cause: new RdfDocumentKeptChangingError(catalogUri, 8) }));
+
+    await submit();
+
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/^Upload failed: The catalog of your files changed again and again/));
   });
 
   it('keeps the message of any other failure', async () => {

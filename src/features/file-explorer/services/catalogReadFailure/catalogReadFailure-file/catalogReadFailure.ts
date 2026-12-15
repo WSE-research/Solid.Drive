@@ -47,12 +47,14 @@ export function catalogReadFailureOfReason(reason: string): CatalogReadFailure |
 
 /**
  * Why the catalog stopped a write: one of the {@link CatalogReadFailure}s,
- * or `unsafe-write` when the server offers no way to make the write
- * conditional, so it could overwrite another app's change.
+ * `unsafe-write` when the server offers no way to make the write
+ * conditional, so it could overwrite another app's change, or
+ * `kept-changing` when the catalog changed between the read and the write
+ * in every attempt.
  *
  * @public
  */
-export type CatalogWriteRefusal = CatalogReadFailure | "unsafe-write";
+export type CatalogWriteRefusal = CatalogReadFailure | "unsafe-write" | "kept-changing";
 
 /**
  * The reason the catalog stopped a write, found on `error` or on one of
@@ -61,7 +63,8 @@ export type CatalogWriteRefusal = CatalogReadFailure | "unsafe-write";
  *
  * @remarks
  * The errors are recognized by their `name` (`CatalogReadError`,
- * `NoWritePreconditionError`), not by `instanceof`, so that the message
+ * `NoWritePreconditionError`, `RdfDocumentKeptChangingError`), not by
+ * `instanceof`, so that the message
  * does not depend on which copy of the catalog module threw them.
  *
  * @public
@@ -72,6 +75,7 @@ export function catalogWriteRefusal(error: unknown): CatalogWriteRefusal | null 
     seen.add(current);
     if (current.name === "CatalogReadError" && "failure" in current) return (current as CatalogReadError).failure;
     if (current.name === "NoWritePreconditionError") return "unsafe-write";
+    if (current.name === "RdfDocumentKeptChangingError") return "kept-changing";
   }
   return null;
 }

@@ -118,6 +118,20 @@ describe('A row without a distribution shows no file data', () => {
     expect(bare).toMatchObject({ mediaType: '', byteSize: 0, accessURL: '' });
   });
 
+  it('reads the file data of the named distribution of a row that also has a blank-node one', () => {
+    const instance = instanceOf('photo.png');
+    const document = [
+      catalogHeader,
+      // Written first, so a reader that takes the first distribution takes this one.
+      `<${instance}> <${DCAT}distribution> [ <${DCAT}accessURL> <${root}elsewhere/other.png> ; <${DCAT}mediaType> "text/plain" ] .`,
+      fileRow('photo.png'),
+    ].join('\n');
+
+    const photo = parseCatalog(document, catalogUri).find((entry) => entry.uri === instance);
+
+    expect(photo).toMatchObject({ mediaType: 'image/png', byteSize: 2048, accessURL: `${root}files/photo.png/photo.png` });
+  });
+
   it('still reads the file data of a row that has a distribution', () => {
     const document = [catalogHeader, fileRow('bare', false), fileRow('photo.png')].join('\n');
 
@@ -155,6 +169,27 @@ describe('An unreadable line does not cost the rows after it', () => {
 
     expect(pod.body(catalogUri)).toBe(damaged);
     expect(catalogWrites(pod)).toEqual([]);
+  });
+});
+
+describe('A catalog damaged from its first statement on is reported as damaged', () => {
+  it.each([
+    ['a broken first statement', `@prefix dcat: <${DCAT}> .\n<${catalogUri}> a dcat:Catalog ; dcat:dataset <${instanceOf('a.png')}> ; ;; broken\n${fileRow('after.png')}`],
+    ['a stray line before the catalog', `My catalog, do not touch\n${catalogHeader}\n${fileRow('after.png')}`],
+  ])('reports a catalog with %s as damaged, not as a document of another kind, and does not write to it', async (_label, text) => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, text, 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ entries: [], failure: 'damaged' });
+    await expect(upload(pod, 'new.png')).rejects.toMatchObject({ name: 'CatalogReadError', failure: 'damaged' });
+    expect(pod.body(catalogUri)).toBe(text);
+  });
+
+  it('still reports a stray line before a document that says nothing about the catalog as not a catalog', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, `My contacts\n<${root}contacts#alice> <http://www.w3.org/2006/vcard/ns#fn> "Alice" .\n`, 'text/turtle');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ entries: [], failure: 'not-a-catalog' });
   });
 });
 
@@ -224,6 +259,15 @@ describe('A catalog stored as JSON-LD can be used', () => {
     expect(titles).toEqual(['Birthday', 'Holiday', 'new.png']);
   });
 
+  it('takes JSON-LD that holds only a @context for an empty catalog, and writes to it', async () => {
+    const pod = new FakePod(root);
+    pod.write(catalogUri, JSON.stringify({ '@context': { dcat: DCAT, dcterms: DCTERMS } }), 'application/ld+json');
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ exists: true, entries: [], failure: null });
+    await upload(pod, 'first.png');
+    expect((await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.uri)).toEqual([instanceOf('first.png')]);
+  });
+
   it('reports JSON-LD that is not valid JSON as not a catalog, and does not write to it', async () => {
     const pod = new FakePod(root);
     pod.write(catalogUri, '{ "@id": ', 'application/ld+json');
@@ -263,6 +307,19 @@ describe('A catalog that cannot be loaded is reported', () => {
     const pod = new FakePod(root);
 
     expect(await readCatalog(catalogUri, pod.fetch)).toEqual({ marked: false, exists: false, entries: [], failure: null, error: null });
+  });
+
+  it('treats a catalog the server reports as gone (410) as not there, when reading and when writing', async () => {
+    const pod = new FakePod(root);
+    pod.intercept = ({ method, url }) =>
+      method === 'GET' && url === catalogUri && pod.body(catalogUri) === undefined ? new Response(null, { status: 410, statusText: 'Gone' }) : undefined;
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ exists: false, failure: null });
+    await upload(pod, 'first.png');
+
+    const put = pod.requests.find(({ method, url }) => method === 'PUT' && url === catalogUri);
+    expect(put?.headers['if-none-match']).toBe('*');
+    expect((await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.uri)).toEqual([instanceOf('first.png')]);
   });
 });
 
