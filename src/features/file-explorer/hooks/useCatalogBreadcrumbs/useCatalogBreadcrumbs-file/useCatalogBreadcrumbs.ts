@@ -4,9 +4,10 @@
  * together, since every consumer needs both and builds them the same way.
  */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { resolveCatalogUri } from "@/infrastructure/solid/catalog";
+import { resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import { useCatalog } from "@/features/file-explorer/hooks/useCatalog";
 import { useCatalogRootEntry } from "@/features/file-explorer/hooks/useCatalogRootEntry";
 import { useFolderBreadcrumbs } from "@/features/file-explorer/hooks/useFolderBreadcrumbs";
@@ -31,6 +32,12 @@ interface UseCatalogBreadcrumbsReturn {
   /** True once the profile links directly to a catalog, so a caller knows whether to link one after its own writes. */
   profileHasCatalog: boolean;
   catalogEntries: CatalogEntry[];
+  /**
+   * The containers that hold a file of the app: the own container of each
+   * file row that the rule for catalog rows accepts (see
+   * `catalogRowTarget`). A listing shows these as files, everything else
+   * as folders.
+   */
   catalogContainerUris: Set<string>;
   /** Every folder's catalog title, keyed by container URI. */
   folderTitles: Map<string, string>;
@@ -65,7 +72,19 @@ export function useCatalogBreadcrumbs({
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
   const profileHasCatalog = !!profile?.catalog;
 
-  const { entries, containerUris, folderTitles, folderIndex, loading } = useCatalog(catalogUri);
+  const { entries, folderTitles, folderIndex, loading } = useCatalog(catalogUri);
+
+  // A row that another app wrote for `private/diary.txt` would otherwise
+  // make `private/` look like the container of one file.
+  const webId = profile?.webId;
+  const catalogContainerUris = useMemo(() => {
+    const containers = new Set<string>();
+    for (const entry of entries) {
+      const result = resolveCatalogRowTarget(entry.uri, { storageRootUri, webId, catalogUri });
+      if (result.ok && result.target.kind === "file") containers.add(result.target.containerUri);
+    }
+    return containers;
+  }, [entries, storageRootUri, webId, catalogUri]);
 
   const rootAlreadyPresent = !loading && !!storageRootUri && folderIndex.has(storageRootUri);
   const rootEntryStatus = useCatalogRootEntry(catalogUri, storageRootUri, rootAlreadyPresent);
@@ -90,7 +109,7 @@ export function useCatalogBreadcrumbs({
     catalogUri,
     profileHasCatalog,
     catalogEntries: entries,
-    catalogContainerUris: containerUris,
+    catalogContainerUris,
     folderTitles,
     breadcrumbs,
   };

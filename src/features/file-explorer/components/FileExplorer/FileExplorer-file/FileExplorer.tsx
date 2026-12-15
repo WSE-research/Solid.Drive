@@ -296,6 +296,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
           query={debouncedQuery}
           results={searchResults}
           catalogUri={catalogUri ?? ""}
+          rowContext={{ storageRootUri, webId: session.webId, catalogUri }}
         />
       ) : (
         <>

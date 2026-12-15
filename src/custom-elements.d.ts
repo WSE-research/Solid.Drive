@@ -126,6 +126,7 @@ declare module "react" {
       "search-input-clear": El;
       // SearchResults
       "search-results": El;
+      "search-result-refused": El;
       // DropZone
       "drop-zone": El;
       "drop-zone-icon": El;

@@ -7,13 +7,10 @@ vi.mock('react-i18next', () => ({
     (key: string, opts?: Record<string, unknown>) => {
       if (opts?.query !== undefined) return `${key}:${opts.query as string}`;
       if (opts?.count !== undefined) return `${key}:${opts.count as number}`;
+      if (opts?.reason !== undefined) return `${key}:${opts.reason as string}`;
       return key;
     },
   ],
-}));
-
-vi.mock('@/infrastructure/solid/sharedCatalog', () => ({
-  toContainerUri: (uri: string) => uri.replace(/index\.ttl$/, ''),
 }));
 
 vi.mock('@/features/file-explorer/components/FileCard', () => ({
@@ -30,12 +27,13 @@ const makeEntry = (uri: string, title = 'Untitled'): CatalogEntry => ({
 });
 
 const CATALOG_URI = 'https://pod.example/catalog.ttl';
+const ROW_CONTEXT = { storageRootUri: 'https://pod.example/', webId: 'https://pod.example/profile/card#me', catalogUri: CATALOG_URI };
 const REPORT_ENTRY_URI = 'https://pod.example/report/index.ttl';
 const INVOICE_ENTRY_URI = 'https://pod.example/invoice/index.ttl';
 
 describe('SearchResults', () => {
   it('renders the empty state with the query interpolated when results is empty', () => {
-    render(<SearchResults query="report" results={[]} catalogUri={CATALOG_URI} />);
+    render(<SearchResults query="report" results={[]} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
     expect(screen.getByText('fileExplorer.searchNoResults:report')).toBeInTheDocument();
     expect(screen.queryAllByTestId('file-card')).toHaveLength(0);
   });
@@ -45,7 +43,7 @@ describe('SearchResults', () => {
       makeEntry(REPORT_ENTRY_URI, 'Report'),
       makeEntry(INVOICE_ENTRY_URI, 'Invoice'),
     ];
-    render(<SearchResults query="report" results={matchingEntries} catalogUri={CATALOG_URI} />);
+    render(<SearchResults query="report" results={matchingEntries} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
     const renderedCards = screen.getAllByTestId('file-card');
     expect(renderedCards).toHaveLength(2);
     expect(renderedCards[0]).toHaveAttribute('data-container', 'https://pod.example/report/');
@@ -58,7 +56,23 @@ describe('SearchResults', () => {
       makeEntry(REPORT_ENTRY_URI, 'Report'),
       makeEntry(INVOICE_ENTRY_URI, 'Invoice'),
     ];
-    render(<SearchResults query="report" results={matchingEntries} catalogUri={CATALOG_URI} />);
+    render(<SearchResults query="report" results={matchingEntries} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
     expect(screen.getByText('fileExplorer.searchMatchCount:2')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a plain file in a folder', 'https://pod.example/private/diary.txt', 'catalogRowTarget.notInLayout'],
+    ['the profile', 'https://pod.example/profile/card', 'catalogRowTarget.profile'],
+    ['a folder, which search does not list as a file', 'https://pod.example/docs/', 'catalogRowTarget.notInLayout'],
+  ])('offers no card, and so no action, for a row of another app for %s, and says why', (_label, rowUri, reason) => {
+    render(<SearchResults query="x" results={[makeEntry(REPORT_ENTRY_URI, 'Report'), makeEntry(rowUri, 'Foreign')]} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
+    expect(screen.getAllByTestId('file-card')).toHaveLength(1);
+    expect(screen.getByRole('note')).toHaveTextContent('Foreign');
+    expect(screen.getByRole('note')).toHaveTextContent(`catalogRowTarget.detailsNotice:${reason}`);
+  });
+
+  it('names a refused row without a title by its URI', () => {
+    render(<SearchResults query="x" results={[makeEntry('https://pod.example/private/diary.txt', '')]} catalogUri={CATALOG_URI} rowContext={ROW_CONTEXT} />);
+    expect(screen.getByRole('note')).toHaveTextContent('https://pod.example/private/diary.txt');
   });
 });
