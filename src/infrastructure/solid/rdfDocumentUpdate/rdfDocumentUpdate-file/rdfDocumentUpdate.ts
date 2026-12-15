@@ -18,19 +18,23 @@
  *   statements is deleted and re-inserted as a guard, so if another client
  *   removed that subject (or the whole document) the patch fails instead
  *   of leaving orphaned statements. A 409 (a statement to delete is gone)
- *   or 404 (the document is gone) re-reads and retries.
+ *   or 404 or 410 (the document is gone) re-reads and retries.
  * - Otherwise (no N3 Patch, such as the PHP Solid Server; a 405, 415, 422,
  *   or 501 answer to the patch; or a change involving blank nodes, which
  *   N3 Patch forbids), the whole document is PUT, and only with a
  *   precondition: `If-None-Match: *` when it did not exist yet,
  *   `If-Match: <ETag>` with a strong entity tag, and otherwise
  *   `If-Unmodified-Since: <Last-Modified>` after a `HEAD` right before the
- *   `PUT` found the document unchanged (entity tag by weak comparison,
- *   `Last-Modified`, `Content-Length`). On 412, or when that check finds
+ *   `PUT`, with the same `Accept` as the read, found the document
+ *   unchanged (entity tag by weak comparison, `Last-Modified`,
+ *   `Content-Length`). On 412, or when that check finds
  *   the document changed, it is read again, the mutation is applied again,
  *   and the write is retried, up to a bounded number of attempts with
- *   exponential back-off. A document with neither a strong entity tag nor
+ *   exponential back-off ({@link RdfDocumentKeptChangingError} when every
+ *   attempt failed so). A document with neither a strong entity tag nor
  *   `Last-Modified` is not written at all: {@link NoWritePreconditionError}.
+ *
+ * A read answered with 404 or 410 means the document does not exist yet.
  *
  * Residual risk on a server without N3 Patch and without strong entity
  * tags: a write by another client that lands between the `HEAD` and the
@@ -71,7 +75,7 @@ export const RDF_DOCUMENT_ACCEPT = `${CONTENT_TYPES.TURTLE}, ${CONTENT_TYPES.JSO
 
 /**
  * Thrown when the document could not be read: the server answered with an
- * error other than 404.
+ * error other than 404 or 410.
  *
  * @public
  */
@@ -105,6 +109,24 @@ export class NoWritePreconditionError extends Error {
     );
     this.name = "NoWritePreconditionError";
     this.documentUri = documentUri;
+  }
+}
+
+/**
+ * Thrown when the document changed between the read and the write in
+ * every one of the allowed attempts, so the change was not written.
+ *
+ * @public
+ */
+export class RdfDocumentKeptChangingError extends Error {
+  readonly documentUri: string;
+  readonly attempts: number;
+
+  constructor(documentUri: string, attempts: number) {
+    super(`${documentUri} kept changing during ${attempts} attempts to update it, so the change was not written`);
+    this.name = "RdfDocumentKeptChangingError";
+    this.documentUri = documentUri;
+    this.attempts = attempts;
   }
 }
 
@@ -188,6 +210,11 @@ function difference(from: N3Store, without: N3Store): Quad[] {
     .filter((q) => without.countQuads(q.subject, q.predicate, q.object, q.graph) === 0);
 }
 
+/** 404 and 410 both say that there is no document at the address. */
+function isGone(status: number): boolean {
+  return status === 404 || status === 410;
+}
+
 /** N3 Patch forbids blank nodes in inserts and deletes (Solid Protocol, 5.3.1). */
 function hasBlankNode(q: Quad): boolean {
   return q.subject.termType === "BlankNode" || q.object.termType === "BlankNode" || q.graph.termType === "BlankNode";
@@ -250,7 +277,7 @@ async function putPreconditions(
   // same second as the version read would pass it. Compare the validators
   // right before the PUT as well, which catches every such change made
   // before this check.
-  if ((await versionStateSince(documentUri, versionOf(getResponse), fetch)) !== "unchanged") return "conflict";
+  if ((await versionStateSince(documentUri, versionOf(getResponse), fetch, RDF_DOCUMENT_ACCEPT)) !== "unchanged") return "conflict";
   return { "If-Unmodified-Since": lastModified };
 }
 
@@ -261,10 +288,10 @@ async function attemptUpdate(
   options: UpdateRdfDocumentOptions,
 ): Promise<AttemptOutcome> {
   const getResponse = await fetch(documentUri, { cache: "no-store", headers: { Accept: RDF_DOCUMENT_ACCEPT } });
-  if (!getResponse.ok && getResponse.status !== 404) {
+  const exists = !isGone(getResponse.status);
+  if (!getResponse.ok && exists) {
     throw new RdfDocumentReadError(documentUri, getResponse.status, getResponse.statusText);
   }
-  const exists = getResponse.status !== 404;
   const parsed = exists
     ? await options.parse(await getResponse.text(), documentUri, header(getResponse, "Content-Type"))
     : { quads: [] };
@@ -286,7 +313,7 @@ async function attemptUpdate(
         body: buildInsertDeletePatch([...inserts, ...guards], [...deletes, ...guards]),
       });
       if (patchResponse.ok) return "done";
-      if (patchResponse.status === 409 || patchResponse.status === 404) return "conflict";
+      if (patchResponse.status === 409 || isGone(patchResponse.status)) return "conflict";
       if (!isPatchUnsupported(patchResponse.status) && patchResponse.status !== 422) {
         throw new Error(`Failed to patch ${documentUri}: ${patchResponse.status} ${patchResponse.statusText}`);
       }
@@ -312,8 +339,9 @@ async function attemptUpdate(
  *
  * @throws {@link RdfDocumentReadError} if the read fails,
  * {@link NoWritePreconditionError} if a whole-document write could not be
- * made conditional, whatever `parse` throws, and Error if the write fails
- * or the document kept changing for every one of the allowed attempts.
+ * made conditional, {@link RdfDocumentKeptChangingError} if the document
+ * changed in every one of the allowed attempts, whatever `parse` throws,
+ * and Error if the write fails.
  *
  * @public
  */
@@ -328,5 +356,5 @@ export async function updateRdfDocument(
     if (attempt > 1) await backoff(attempt);
     if ((await attemptUpdate(documentUri, fetch, mutate, options)) === "done") return;
   }
-  throw new Error(`${documentUri} kept changing during ${maxAttempts} attempts to update it, so the change was not written`);
+  throw new RdfDocumentKeptChangingError(documentUri, maxAttempts);
 }

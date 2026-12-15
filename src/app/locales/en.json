@@ -147,7 +147,8 @@
       "unreadable": "The catalog of your files could not be loaded, so nothing was saved. Try again later.",
       "damaged": "Part of the catalog of your files cannot be read, so nothing was saved: writing to the catalog now could lose the entries after the damaged part.",
       "not-a-catalog": "The document at the address of your catalog is not a catalog, so nothing was saved.",
-      "unsafe-write": "Your Pod's server offers no way to change the catalog without risking changes that other apps make at the same time, so nothing was saved."
+      "unsafe-write": "Your Pod's server offers no way to change the catalog without risking changes that other apps make at the same time, so nothing was saved.",
+      "kept-changing": "The catalog of your files changed again and again while Solid.Drive tried to save, perhaps because another app is writing to it, so nothing was saved. Try again in a moment."
     },
     "newFolderErrorReason": "Failed to create folder: {{reason}}",
     "deleteCatalogEntryLeft": "It was removed, but its catalog entry could not be removed, so it is still listed. Delete it again to remove the entry.",

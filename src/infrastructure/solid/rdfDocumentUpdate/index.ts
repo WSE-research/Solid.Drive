@@ -5,5 +5,6 @@ export {
   RDF_DOCUMENT_ACCEPT,
   RdfDocumentReadError,
   NoWritePreconditionError,
+  RdfDocumentKeptChangingError,
 } from './rdfDocumentUpdate-file/rdfDocumentUpdate';
 export type { RdfDocumentMutation, UpdateRdfDocumentOptions, ParsedRdfDocument } from './rdfDocumentUpdate-file/rdfDocumentUpdate';

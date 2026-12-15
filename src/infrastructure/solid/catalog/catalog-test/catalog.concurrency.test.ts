@@ -427,3 +427,60 @@ describe('a server without strong entity tags', () => {
     expect(pod.requests.filter((request) => request.method === 'PUT')).toEqual([]);
   });
 });
+
+describe('a catalog that another writer changes before every write', () => {
+  it('reports a catalog that kept changing with its own error', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const pod = new FakePod('put-only');
+    const [writer, busy] = [await loadClient(), await loadClient()];
+    await appendFile(busy, pod, catalogUri, 'existing');
+    let busyWriting = false;
+    pod.beforeResponding = async (method, url) => {
+      if (busyWriting || method !== 'GET' || url !== catalogUri) return;
+      busyWriting = true;
+      await appendFile(busy, pod, catalogUri, `busy-${crypto.randomUUID()}`);
+      busyWriting = false;
+    };
+
+    await expect(appendFile(writer, pod, catalogUri, 'blocked')).rejects.toMatchObject({ name: 'RdfDocumentKeptChangingError', documentUri: catalogUri });
+    vi.restoreAllMocks();
+  });
+});
+
+describe('a server that negotiates the representation and sends weak entity tags', () => {
+  it('re-checks the version it read with the same Accept header, and so writes', async () => {
+    const catalogUri = `${STORAGE}catalog.ttl`;
+    const turtle = `<${catalogUri}> <http://www.w3.org/ns/dcat#dataset> <${instance('existing')}> .\n`;
+    let stored = turtle;
+    const requests: { method: string; accept: string | undefined }[] = [];
+    const fetch: FetchFn = async (_input, init) => {
+      const method = init?.method ?? 'GET';
+      const accept = (init?.headers as Record<string, string> | undefined)?.Accept;
+      requests.push({ method, accept });
+      const asTurtle = (accept ?? '').startsWith('text/turtle');
+      // Without an Accept header this server prefers JSON-LD, a representation of another length.
+      const body = asTurtle ? stored : JSON.stringify({ '@id': catalogUri, other: 'representation' });
+      const headers = {
+        'Content-Type': asTurtle ? 'text/turtle' : 'application/ld+json',
+        'Content-Length': String(new TextEncoder().encode(body).length),
+        ETag: 'W/"1700000000000"',
+        'Last-Modified': SAME_SECOND,
+      };
+      if (method === 'HEAD') return new Response(null, { status: 200, headers });
+      if (method === 'GET') return new Response(body, { status: 200, headers });
+      if (method === 'PUT') {
+        stored = String(init?.body ?? '');
+        return new Response(null, { status: 205 });
+      }
+      return new Response(null, { status: 405 });
+    };
+    const [client] = [await loadClient()];
+    const appended = appendFile(client, { fetch } as unknown as FakePod, catalogUri, 'new');
+
+    await expect(appended).resolves.toEqual({ suppressed: false });
+    expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(1);
+    expect(requests.filter((request) => request.method === 'HEAD').every((request) => request.accept?.startsWith('text/turtle'))).toBe(true);
+    expect(parseCatalog(stored, catalogUri).map((row) => row.uri).sort()).toEqual([instance('existing'), instance('new')].sort());
+  });
+});

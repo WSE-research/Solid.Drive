@@ -74,13 +74,18 @@ export type VersionState = "unchanged" | "changed" | "gone";
  * `Last-Modified`, and `Content-Length`. A validator that either side
  * lacks is not compared.
  *
+ * @param accept - The `Accept` header of the request that `version` came
+ * from, if it had one. A server that negotiates the representation
+ * answers the `HEAD` for the same one only when asked the same way;
+ * another representation has another length and tag.
+ *
  * @throws Error when the `HEAD` fails with anything but 404 or 410: the
  * state is unknown.
  *
  * @public
  */
-export async function versionStateSince(uri: string, version: ResourceVersion, fetch: FetchFn): Promise<VersionState> {
-  const response = await fetch(uri, { method: "HEAD", cache: "no-store" });
+export async function versionStateSince(uri: string, version: ResourceVersion, fetch: FetchFn, accept?: string): Promise<VersionState> {
+  const response = await fetch(uri, { method: "HEAD", cache: "no-store", ...(accept && { headers: { Accept: accept } }) });
   if (response.status === 404 || response.status === 410) return "gone";
   if (!response.ok) throw new Error(`${uri}: ${response.status} ${response.statusText}`);
   const current = versionOf(response);

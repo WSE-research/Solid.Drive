@@ -263,6 +263,19 @@ describe('A catalog that cannot be loaded is reported', () => {
 
     expect(await readCatalog(catalogUri, pod.fetch)).toEqual({ exists: false, entries: [], failure: null, error: null });
   });
+
+  it('treats a catalog the server reports as gone (410) as not there, when reading and when writing', async () => {
+    const pod = new FakePod(root);
+    pod.intercept = ({ method, url }) =>
+      method === 'GET' && url === catalogUri && pod.body(catalogUri) === undefined ? new Response(null, { status: 410, statusText: 'Gone' }) : undefined;
+
+    expect(await readCatalog(catalogUri, pod.fetch)).toMatchObject({ exists: false, failure: null });
+    await upload(pod, 'first.png');
+
+    const put = pod.requests.find(({ method, url }) => method === 'PUT' && url === catalogUri);
+    expect(put?.headers['if-none-match']).toBe('*');
+    expect((await readCatalog(catalogUri, pod.fetch)).entries.map((entry) => entry.uri)).toEqual([instanceOf('first.png')]);
+  });
 });
 
 describe('An upload into an unusable catalog says what is wrong', () => {
