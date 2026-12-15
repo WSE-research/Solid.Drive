@@ -1,10 +1,15 @@
 import { describe, it, expect } from 'vitest';
+import type { TFunction } from 'i18next';
 import { CatalogReadError } from '@/infrastructure/solid/catalogSnapshot';
+import { NoWritePreconditionError } from '@/infrastructure/solid/rdfDocumentUpdate';
 import {
   CATALOG_NOT_READ_REASONS,
   catalogNotReadReason,
   catalogReadFailureOfReason,
+  catalogWriteRefusal,
+  catalogWriteRefusalMessage,
 } from '../catalogReadFailure-file/catalogReadFailure';
+import { englishTranslate } from './englishTranslate';
 
 const catalogUri = 'https://pod.example/catalog.ttl';
 
@@ -30,5 +35,49 @@ describe('catalogReadFailure', () => {
   it('does not take another failure reason for a catalog failure', () => {
     expect(catalogReadFailureOfReason('This folder cannot be deleted.')).toBeNull();
     expect(catalogReadFailureOfReason('')).toBeNull();
+  });
+});
+
+describe('catalogWriteRefusal', () => {
+  const translate = englishTranslate as unknown as TFunction;
+  /** How the upload and new-folder hooks pass a catalog error on. */
+  const wrapped = (cause: unknown) => new Error(`Catalog could not be updated. ${String(cause)}`, { cause });
+
+  it.each(['unreadable', 'damaged', 'not-a-catalog'] as const)('finds a catalog that is %s, also behind the error of an upload', (failure) => {
+    const error = new CatalogReadError(failure, catalogUri, 'detail');
+
+    expect(catalogWriteRefusal(error)).toBe(failure);
+    expect(catalogWriteRefusal(wrapped(error))).toBe(failure);
+  });
+
+  it('finds a write refused because the server offers no safe way to make it', () => {
+    expect(catalogWriteRefusal(wrapped(new NoWritePreconditionError(catalogUri)))).toBe('unsafe-write');
+  });
+
+  it('finds nothing in any other error, and stops at an error that is its own cause', () => {
+    const loop = new Error('loop');
+    (loop as { cause?: unknown }).cause = loop;
+
+    expect(catalogWriteRefusal(new Error('403 Forbidden'))).toBeNull();
+    expect(catalogWriteRefusal('boom')).toBeNull();
+    expect(catalogWriteRefusal(loop)).toBeNull();
+  });
+
+  it('says that the document at the catalog address is not a catalog', () => {
+    expect(catalogWriteRefusalMessage(wrapped(new CatalogReadError('not-a-catalog', catalogUri, 'detail')), translate)).toBe(
+      'The document at the address of your catalog is not a catalog, so nothing was saved.',
+    );
+  });
+
+  it('has a message for every refusal, in English and German', async () => {
+    const de = (await import('@/app/locales/de.json')).default as { fileExplorer: { catalogWriteRefused: Record<string, string> } };
+    for (const refusal of ['unreadable', 'damaged', 'not-a-catalog', 'unsafe-write']) {
+      expect(englishTranslate(`fileExplorer.catalogWriteRefused.${refusal}`)).not.toBe(`fileExplorer.catalogWriteRefused.${refusal}`);
+      expect(de.fileExplorer.catalogWriteRefused[refusal]).toBeTruthy();
+    }
+  });
+
+  it('gives no message for an error that is not a refusal, so the caller keeps its own', () => {
+    expect(catalogWriteRefusalMessage(new Error('403 Forbidden'), translate)).toBeUndefined();
   });
 });

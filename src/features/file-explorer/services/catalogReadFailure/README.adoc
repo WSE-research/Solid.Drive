@@ -1,6 +1,6 @@
 = catalogReadFailure
 
-The failure reasons that the Recycle bin services return when they stopped because the catalog could not be read completely, and the lookup that lets the UI show them in the user's language.
+The failure reasons that the Recycle bin services return when they stopped because the catalog could not be read completely, the lookup that lets the UI show them in the user's language, and the same for an upload or a new folder that the catalog stopped.
 
 A folder goes to the Recycle bin together with the catalog rows of everything inside it (titles, descriptions, sizes), saved in the entry's `catalog-snapshot.ttl`. If that copy were taken from a catalog that could not be read, or from the part of a catalog that parses, the rows would be missing from the snapshot, then removed from the catalog, and the restored files would come back without them. So link:../softDeleteFolder/[softDeleteFolder] reads the catalog with `readWholeCatalog` from link:../../../../infrastructure/solid/catalogSnapshot/[catalogSnapshot] and moves nothing when that fails. A Pod without a catalog (404 or 410) is not a failure: the folder is moved with an empty snapshot.
 
@@ -9,5 +9,8 @@ A folder goes to the Recycle bin together with the catalog rows of everything in
 `CATALOG_NOT_READ_REASONS`:: The failure reason per kind of failure: `unreadable` when the request failed or the server answered with an error, `damaged` when part of the catalog is not valid RDF, `not-a-catalog` when the document at the catalog's address holds no RDF statement.
 `catalogNotReadReason(error)`:: The reason for an error thrown by `readWholeCatalog`. Any other error counts as `unreadable`.
 `catalogReadFailureOfReason(reason)`:: Maps a reason back to its kind, or `null` for any other reason, so that link:../../hooks/useGuardedSoftDelete/[useGuardedSoftDelete] can show the translated text (`fileExplorer.deleteCatalogNotRead.*` in the locale files).
+
+`catalogWriteRefusal(error)`:: Why the catalog stopped a write, found on the error or on one of its causes (the upload and new-folder hooks wrap the catalog's error in their own): a `CatalogReadFailure`, `unsafe-write` when the server offers no way to make the write conditional (`NoWritePreconditionError` from link:../../../../infrastructure/solid/rdfDocumentUpdate/[rdfDocumentUpdate]), or `null` for any other failure. The errors are recognized by their `name`, so the answer does not depend on which copy of the catalog module threw them.
+`catalogWriteRefusalMessage(error, translate)`:: The translated text for such a refusal (`fileExplorer.catalogWriteRefused.*`), or `undefined`, so that link:../../components/FileUpload/[FileUpload], link:../../hooks/useUploadQueue/[useUploadQueue], link:../../components/NewFolderInput/[NewFolderInput], and `NewFolderDialog` say what is wrong with the catalog instead of passing on a technical message or only "Failed to create folder".
 
 The reasons live in a module of their own, not in `softDeleteFolder`, because the UI tests mock that service and its module would then lack these exports.

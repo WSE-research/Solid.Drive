@@ -1,10 +1,12 @@
 /**
  * @packageDocumentation
  * The failure reasons a Recycle Bin service gives when it stopped because
- * the catalog could not be read completely, and the lookup that lets a
- * view show them in the user's language.
+ * the catalog could not be read completely, the lookup that lets a view
+ * show them in the user's language, and the same for an upload or a new
+ * folder that the catalog stopped.
  */
 
+import type { TFunction } from "i18next";
 import { CatalogReadError, type CatalogReadFailure } from "@/infrastructure/solid/catalogSnapshot";
 
 /**
@@ -41,4 +43,48 @@ export function catalogNotReadReason(error: unknown): string {
 export function catalogReadFailureOfReason(reason: string): CatalogReadFailure | null {
   const failures = Object.keys(CATALOG_NOT_READ_REASONS) as CatalogReadFailure[];
   return failures.find((failure) => CATALOG_NOT_READ_REASONS[failure] === reason) ?? null;
+}
+
+/**
+ * Why the catalog stopped a write: one of the {@link CatalogReadFailure}s,
+ * or `unsafe-write` when the server offers no way to make the write
+ * conditional, so it could overwrite another app's change.
+ *
+ * @public
+ */
+export type CatalogWriteRefusal = CatalogReadFailure | "unsafe-write";
+
+/**
+ * The reason the catalog stopped a write, found on `error` or on one of
+ * its causes (an upload wraps the catalog's error in its own), or `null`
+ * when the write failed for another reason.
+ *
+ * @remarks
+ * The errors are recognized by their `name` (`CatalogReadError`,
+ * `NoWritePreconditionError`), not by `instanceof`, so that the message
+ * does not depend on which copy of the catalog module threw them.
+ *
+ * @public
+ */
+export function catalogWriteRefusal(error: unknown): CatalogWriteRefusal | null {
+  const seen = new Set<unknown>();
+  for (let current = error; current instanceof Error && !seen.has(current); current = current.cause) {
+    seen.add(current);
+    if (current.name === "CatalogReadError" && "failure" in current) return (current as CatalogReadError).failure;
+    if (current.name === "NoWritePreconditionError") return "unsafe-write";
+  }
+  return null;
+}
+
+/**
+ * The translated text for an upload or a new folder that the catalog
+ * stopped (`fileExplorer.catalogWriteRefused.*`), saying what is wrong
+ * with the catalog, or `undefined` when `error` is not such a refusal, so
+ * the caller can show its own message.
+ *
+ * @public
+ */
+export function catalogWriteRefusalMessage(error: unknown, translate: TFunction): string | undefined {
+  const refusal = catalogWriteRefusal(error);
+  return refusal ? translate(`fileExplorer.catalogWriteRefused.${refusal}`) : undefined;
 }

@@ -143,6 +143,13 @@
       "damaged": "Ein Teil des Katalogs Ihrer Dateien ({{catalog}}) kann nicht gelesen werden, deshalb fehlen manche Dateien eventuell auf der Startseite und in der Suche oder werden ohne Titel und Beschreibung angezeigt. Solid.Drive schreibt nicht in den Katalog, bis der beschädigte Teil repariert ist, damit kein Eintrag verloren geht.",
       "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ({{catalog}}) ist kein Katalog. Solid.Drive ändert es nicht und speichert keine Uploads und keine neuen Ordner, bis unter dieser Adresse ein Katalog liegt."
     },
+    "catalogWriteRefused": {
+      "unreadable": "Der Katalog Ihrer Dateien konnte nicht geladen werden, deshalb wurde nichts gespeichert. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts gespeichert: Ein Schreiben in den Katalog könnte jetzt die Einträge nach dem beschädigten Teil löschen.",
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Katalog, deshalb wurde nichts gespeichert.",
+      "unsafe-write": "Der Server Ihres Pods bietet keinen Weg, den Katalog zu ändern, ohne gleichzeitige Änderungen anderer Apps zu gefährden, deshalb wurde nichts gespeichert."
+    },
+    "newFolderErrorReason": "Ordner konnte nicht erstellt werden: {{reason}}",
     "deleteCatalogEntryLeft": "Es wurde entfernt, aber sein Katalogeintrag ließ sich nicht löschen und wird deshalb weiter angezeigt. Löschen Sie es erneut, um den Eintrag zu entfernen.",
     "deleteChangedByOthers": {
       "file": "Jemand anderes hat die Datei geändert, während sie in den Papierkorb verschoben wurde. Sie wurde deshalb behalten. Prüfen Sie die aktuelle Fassung.",
