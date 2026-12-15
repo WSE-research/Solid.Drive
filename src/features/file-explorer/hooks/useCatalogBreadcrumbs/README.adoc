@@ -23,7 +23,8 @@ Resolves a user's catalog, registers the pod's root entry in it, and builds the 
 | `catalogUri`            | `string \| undefined`   | The resolved catalog address
 | `profileHasCatalog`     | `boolean`                | True once the profile links directly to a catalog
 | `catalogEntries`        | `CatalogEntry[]`         | The files in the catalog
-| `catalogContainerUris`  | `Set<string>`            | Each file's own folder address
+| `catalogContainerUris`  | `Set<string>`            | Each file's own folder address, for the file rows that link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget] accepts. A row of another app for `private/diary.txt` does not make `private/` look like a file
+| `catalogFileRows`       | `Map<string, CatalogEntry>` | The file row behind each of `catalogContainerUris`, keyed by that address, so that a file's card can hand its row to the delete and the share
 | `folderTitles`          | `Map<string, string>`    | Each folder's address mapped to its catalog title
 | `breadcrumbs`           | `Breadcrumb[]`           | The current folder's fully-labeled breadcrumb trail, root-first
 |===
@@ -36,3 +37,4 @@ link:../[file-explorer/hooks]
 .Uses
 * link:../useCatalog/[useCatalog], link:../useCatalogRootEntry/[useCatalogRootEntry], link:../useFolderBreadcrumbs/[useFolderBreadcrumbs]
 * link:../../../../infrastructure/solid/catalog/[infrastructure/solid/catalog] for `resolveCatalogUri`
+* link:../../../../infrastructure/solid/catalogRowTarget/[infrastructure/solid/catalogRowTarget] for `resolveCatalogRowTarget`

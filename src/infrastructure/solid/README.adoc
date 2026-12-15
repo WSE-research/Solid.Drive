@@ -5,6 +5,7 @@ Core Solid protocol utilities. All exports are pure async functions and type gua
 == Contents
 
 link:catalog/[catalog/]:: DCAT catalog CRUD: append, remove, parse, resolve URI, link to profile
+link:catalogRowTarget/[catalogRowTarget/]:: Decide which file or folder of the owner a catalog row stands for, and refuse every other row before an action touches its target
 link:displayName/[displayName/]:: Resolve a display name from a Solid profile document
 link:fileMetadata/[fileMetadata/]:: Read a file's metadata from its own `index.ttl`, and a container's modified date from its own listing, only
 link:ownStatements/[ownStatements/]:: Read what a resource's own document says about it, from that document's graph only; the base of the profile and file metadata readers

@@ -65,6 +65,12 @@ type FileCardProps = {
   containerUri: string;
   catalogUri: string;
   readOnly?: boolean;
+  /**
+   * The catalog row the card is shown for, if any. With a row, Move to
+   * bin and Share act only when the container holds that one file;
+   * without one, the card stands for the container as it is listed.
+   */
+  catalogRow?: { uri: string; accessURL?: string };
 };
 
 /**
@@ -75,10 +81,11 @@ type FileCardProps = {
  * @param props.containerUri - URI of the file container
  * @param props.catalogUri - URI of the DCAT catalog
  * @param props.readOnly - Whether to hide edit controls
+ * @param props.catalogRow - The catalog row the card is shown for, if any
  *
  * @public
  */
-export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catalogUri, readOnly = false }) => {
+export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catalogUri, readOnly = false, catalogRow }) => {
   const [translate] = useTranslation();
   const metadataUri = `${containerUri}index.ttl`;
 
@@ -153,6 +160,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
               storageRootUri: ownerStorageRoot,
               catalogUri,
               entry: buildCatalogRow(metadataUri, binaryUri, classUri, fileMeta),
+              catalogRow,
               ownerWebId: session.webId,
               fetch: solidFetch,
             })
@@ -169,6 +177,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
     metadataUri,
     binaryUri,
     classUri,
+    catalogRow,
     solidFetch,
     protectionContext,
   ]);
@@ -307,6 +316,8 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
           appContainerUri={appContainerUri}
           contacts={contacts}
           sharedEntry={sharedEntry}
+          storageRootUri={ownerStorageRoot}
+          catalogRow={catalogRow}
         />
       )}
 

@@ -12,6 +12,7 @@ import { FolderEntry } from "@/features/file-explorer/components/FolderEntry";
 import { isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { INDEX_FILE } from "@/config";
 import type { SolidContainer, SolidLeaf } from "@ldo/connected-solid";
+import type { CatalogEntry } from "@/types";
 
 /**
  * Props for the DriveFileList component.
@@ -22,6 +23,8 @@ type DriveFileListProps = {
   isInAppFolder: boolean;
   catalogUri: string;
   catalogContainerUris: Set<string>;
+  /** The file row behind each of `catalogContainerUris`, keyed by container. */
+  catalogFileRows?: Map<string, CatalogEntry>;
   /** Folder container URI -> catalog title, for bare folder rows. */
   folderTitles?: Map<string, string>;
   // Passed to bare folder rows so delete moves them to the Recycle bin.
@@ -37,6 +40,7 @@ type FolderEntryRouterProps = {
   entry: SolidContainer;
   catalogUri: string;
   catalogContainerUris: Set<string>;
+  catalogFileRows?: Map<string, CatalogEntry>;
   folderTitles: Map<string, string>;
   storageRootUri?: string;
   ownerWebId?: string;
@@ -47,11 +51,16 @@ type FolderEntryRouterProps = {
 
 /**
  * Shows a folder as FileCard if it is really a file; otherwise FolderEntry.
+ * A card shown for a catalog row gets that row, so that its delete and
+ * share act only when the container holds that one file. A card shown
+ * because the listing has an `index.ttl` has no row and acts on the
+ * container as it is.
  */
 const FolderEntryRouter: FunctionComponent<FolderEntryRouterProps> = ({
   entry,
   catalogUri,
   catalogContainerUris,
+  catalogFileRows,
   folderTitles,
   storageRootUri,
   ownerWebId,
@@ -62,7 +71,7 @@ const FolderEntryRouter: FunctionComponent<FolderEntryRouterProps> = ({
   const resource = useResource(entry.uri);
 
   if (catalogContainerUris.has(entry.uri)) {
-    return <FileCard containerUri={entry.uri} catalogUri={catalogUri} />;
+    return <FileCard containerUri={entry.uri} catalogUri={catalogUri} catalogRow={catalogFileRows?.get(entry.uri)} />;
   }
 
   if (resource && isSolidContainer(resource)) {
@@ -121,6 +130,7 @@ export const DriveFileList: FunctionComponent<DriveFileListProps> = ({
   isInAppFolder,
   catalogUri,
   catalogContainerUris,
+  catalogFileRows,
   folderTitles = new Map(),
   storageRootUri,
   ownerWebId,
@@ -153,6 +163,7 @@ export const DriveFileList: FunctionComponent<DriveFileListProps> = ({
           entry={entry}
           catalogUri={catalogUri}
           catalogContainerUris={catalogContainerUris}
+          catalogFileRows={catalogFileRows}
           folderTitles={folderTitles}
           storageRootUri={storageRootUri}
           ownerWebId={ownerWebId}

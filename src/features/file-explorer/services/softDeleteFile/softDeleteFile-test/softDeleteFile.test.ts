@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { softDeleteFile } from '../softDeleteFile-file/softDeleteFile';
 import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 import { parseTombstone } from '@/infrastructure/solid/tombstone';
+import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 import type { FetchFn } from '@/types/solid';
 import type { SharedEntry } from '@/types/sharing';
 
@@ -570,6 +571,69 @@ describe('softDeleteFile', () => {
 
     expect(result).toEqual({ ok: false, reason: "Could not locate the file's binary payload" });
     expect(mockDeleteResource).not.toHaveBeenCalled();
+  });
+
+  describe('a catalog row that does not stand for this file', () => {
+    it.each([
+      ['a row for a plain file in the folder', 'https://pod.example/private/', 'https://pod.example/private/diary.txt', ROW_TARGET_REASONS.notInLayout],
+      ['the index.ttl of another container', containerUri, 'https://pod.example/my-solid-app/other-2024/index.ttl', ROW_TARGET_REASONS.notInLayout],
+      ['a folder row', 'https://pod.example/private/', 'https://pod.example/private/', ROW_TARGET_REASONS.notInLayout],
+      ['a row in the inbox', 'https://pod.example/inbox/note/', 'https://pod.example/inbox/note/index.ttl', ROW_TARGET_REASONS.inbox],
+      ['a row for an access rule', 'https://pod.example/docs/', 'https://pod.example/docs/.acl', ROW_TARGET_REASONS.accessRule],
+    ])('moves nothing for %s, without a request', async (_label, rowContainerUri, rowUri, reason) => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFile(softDeleteArgs({ containerUri: rowContainerUri, entry: { ...baseEntry, metadataUri: rowUri }, catalogRow: { uri: rowUri }, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason });
+      expect(fetchFn).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    });
+
+    const fileRow = { uri: `${containerUri}index.ttl`, accessURL: sourceBinaryUri };
+    const listing = (children: string[]) =>
+      makeFetch({ [`GET ${containerUri}`]: okResponse(turtleWithChildren(containerUri, children), 'text/turtle') });
+
+    it.each([
+      ['no index.ttl of its own', [sourceBinaryUri, `${containerUri}notes.txt`]],
+      ['a subfolder', [`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`]],
+      ['a second file', [sourceBinaryUri, `${containerUri}index.ttl`, `${containerUri}notes.txt`]],
+      ['another file where the row\'s binary should be', [`${containerUri}index.ttl`, `${containerUri}photo`]],
+      ['the data files of another app', [`${containerUri}index.ttl`, `${containerUri}people.ttl`, `${containerUri}groups.ttl`]],
+    ])('moves nothing for a file row whose container lists %s, and only reads its listing', async (_label, children) => {
+      const fetchFn = listing(children);
+
+      const result = await softDeleteFile(softDeleteArgs({ catalogRow: fileRow, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: false, reason: ROW_TARGET_REASONS.notOneFile });
+      expect(fetchFn.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url)}`)).toEqual([`GET ${containerUri}`]);
+      expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+      expect(mockAppendToCatalog).not.toHaveBeenCalled();
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the binary the row names', fileRow],
+      ['one binary, when the row names none', { uri: fileRow.uri }],
+    ])('moves a file row whose container holds its index.ttl and %s', async (_label, catalogRow) => {
+      const fetchFn = makeFetch();
+
+      const result = await softDeleteFile(softDeleteArgs({ catalogRow, fetch: fetchFn }));
+
+      expect(result).toEqual({ ok: true, trashItemContainerUri });
+      expect(deletesOf(fetchFn)).toContain(sourceBinaryUri);
+      expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+    });
+  });
+
+  it('moves a container picked from the listing without a catalog row as the folder it is, also when it lists no index.ttl', async () => {
+    const fetchFn = makeFetch({ [`GET ${containerUri}`]: okResponse(turtleWithChildren(containerUri, [sourceBinaryUri, `${containerUri}notes.txt`]), 'text/turtle') });
+
+    const result = await softDeleteFile(softDeleteArgs({ fetch: fetchFn }));
+
+    expect(result).toEqual({ ok: true, trashItemContainerUri });
+    expect(mockSoftDeleteFolder).toHaveBeenCalledWith(expect.objectContaining({ containerUri }));
   });
 
   describe('resources the Pod or the app needs', () => {

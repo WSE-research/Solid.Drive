@@ -12,7 +12,7 @@ RequestsPanel (classic).
 == Exposes
 
 `requests`:: Current list of pending requests (deduped, mirrors `useAccessRequests`).
-`loading` / `error` / `busyMessageUri`:: Pass-through state from the underlying hook.
+`loading` / `error` / `busyMessageUri`:: Pass-through state from the underlying hook. An approval that `useAccessRequests` refused for what a catalog row stands for (a reason of `ROW_TARGET_REASONS`, such as a row `private/index.ttl` for a folder that holds more than one file) is shown translated, as `catalogRowTarget.approveRefused` with the reason.
 `loadRequests`:: Manual refetch, also fired automatically on every `selectRequest`.
 `approve` / `deny`:: Action handlers that sweep every duplicate inbox message for the same request tuple.
 `unseenCount`:: Count of requests not yet marked seen.

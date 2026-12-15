@@ -532,5 +532,29 @@
       "invalidConfiguration": "{{issuer}} hat keine gültige Anmeldekonfiguration geliefert. Die Anmeldung wurde abgebrochen. Bitte die Adresse prüfen oder einen anderen Anbieter wählen.",
       "unsafeEndpoint": "{{issuer}} nennt eine Anmeldeadresse, die keine sichere Webadresse ist ({{detail}}). Die Anmeldung wurde zur Sicherheit abgebrochen."
     }
+  },
+  "catalogRowTarget": {
+    "storageUnknown": "Der Speicher Ihres Pods ist noch nicht bekannt.",
+    "outsideStorage": "Der Eintrag zeigt auf etwas außerhalb Ihres Pod-Speichers.",
+    "storageRoot": "Der Eintrag zeigt auf das Wurzelverzeichnis Ihres Pod-Speichers.",
+    "notInLayout": "Der Eintrag steht für keine Datei und keinen Ordner, die Solid.drive speichert.",
+    "accessRule": "Der Eintrag zeigt auf eine Zugriffsregel oder ein Beschreibungsdokument.",
+    "profile": "Der Eintrag zeigt auf Ihr Profil.",
+    "catalog": "Der Eintrag zeigt auf die Liste Ihrer Dateien.",
+    "trash": "Der Eintrag zeigt in den Papierkorb.",
+    "inbox": "Der Eintrag zeigt auf Ihren Posteingang.",
+    "settings": "Der Eintrag zeigt auf Ihre Einstellungen.",
+    "appData": "Der Eintrag zeigt auf den Ordner, in dem Solid.drive seine eigenen Daten speichert.",
+    "notOneFile": "Der Eintrag steht für einen Ordner, der mehr als eine Datei enthält.",
+    "binaryUnknown": "Der Eintrag nennt den Inhalt der Datei nicht.",
+    "deleteRefused": "Nichts wurde verschoben oder gelöscht. {{reason}}",
+    "shareRefused": "Dieses Element kann nicht geteilt werden, und wer darauf zugreifen darf, bleibt unverändert. {{reason}}",
+    "shareLimited": "Dieses Element kann mit niemandem weiter geteilt werden; bereits gewährten Zugriff können Sie weiterhin entziehen. {{reason}}",
+    "downloadRefused": "Dieses Element kann nicht heruntergeladen werden. {{reason}}",
+    "approveRefused": "Der Zugriff wurde nicht gewährt. {{reason}}",
+    "openRefused": "Dieses Element kann nicht geöffnet werden. {{reason}}",
+    "removeRowConfirm": "{{reason}} Nur den Eintrag „{{name}}“ aus Ihrer Dateiliste entfernen? Worauf er zeigt, bleibt unverändert.",
+    "removeRowSuccess": "Der Eintrag „{{name}}“ wurde aus Ihrer Dateiliste entfernt",
+    "detailsNotice": "Solid.drive ändert nicht, worauf dieser Eintrag zeigt. {{reason}}"
   }
 }
