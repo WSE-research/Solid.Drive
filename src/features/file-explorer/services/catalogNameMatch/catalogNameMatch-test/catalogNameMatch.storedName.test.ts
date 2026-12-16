@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { entryHasFileName, findFileInFolder } from '../catalogNameMatch-file/catalogNameMatch';
-import { childContainerUri, childResourceUri, resourceNameProblem } from '@/infrastructure/solid/resourceName';
+import { childContainerUri, childResourceUri, whyNameCannotBeStored } from '@/infrastructure/solid/resourceName';
 import type { CatalogEntry } from '@/types';
 
 const root = 'https://pod.example/';
@@ -48,7 +48,7 @@ const awkwardNames = [
 
 const storableName = fc
   .string({ unit: 'grapheme', minLength: 1 })
-  .filter((name) => resourceNameProblem(name) === null);
+  .filter((name) => whyNameCannotBeStored(name) === null);
 
 describe('entryHasFileName', () => {
   it.each(awkwardNames)('matches a row whose binary is stored as %j', (name) => {
@@ -82,11 +82,11 @@ describe('entryHasFileName', () => {
     expect(entryHasFileName(storedRow(docs, 'notes.txt', name), name)).toBe(false);
   });
 
-  it('falls back to the title for a row without an accessURL', () => {
+  it('uses the title when a row names no file', () => {
     expect(entryHasFileName(rowWith(`${docs}budget/index.ttl`, '', 'Budget'), 'Budget')).toBe(true);
   });
 
-  it('falls back to the title for a row whose accessURL names a container rather than a file', () => {
+  it('uses the title when a row points at a folder instead of a file', () => {
     expect(entryHasFileName(rowWith(`${docs}budget/index.ttl`, `${docs}budget/`, 'Budget'), 'Budget')).toBe(true);
   });
 });

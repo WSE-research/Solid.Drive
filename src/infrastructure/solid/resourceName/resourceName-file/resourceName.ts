@@ -13,12 +13,17 @@ export type ResourceNameProblem =
   | "path-separator"
   | "control-character"
   | "reserved"
-  | "malformed";
+  | "malformed"
+  | "windows-reserved-character";
 
 const DOTS_AND_SPACES = /^[. ]+$/;
 const PATH_SEPARATOR = /[/\\]/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f]/;
+// CSS's file backend keeps Windows-restricted characters
+// escaped on disk and encodes them again when listing resources.
+// This causes a mismatch between the written and listed resource URLs.
+const WINDOWS_RESERVED_CHARACTER = /[:*?"<>|]/;
 // Community Solid Server treats a URL ending in one of these as the access
 // rule or the description of another resource.
 const AUXILIARY_SUFFIXES = [".acl", ".meta"];
@@ -51,7 +56,7 @@ export class InvalidResourceNameError extends Error {
  *
  * @public
  */
-export function resourceNameProblem(name: string): ResourceNameProblem | null {
+export function whyNameCannotBeStored(name: string): ResourceNameProblem | null {
   if (name === "") return "empty";
   if (DOTS_AND_SPACES.test(name)) return "dot-segment";
   if (PATH_SEPARATOR.test(name)) return "path-separator";
@@ -59,6 +64,28 @@ export function resourceNameProblem(name: string): ResourceNameProblem | null {
   if (isReservedName(name)) return "reserved";
   if (!isEncodable(name)) return "malformed";
   return null;
+}
+
+/**
+ * Returns the reason why `name` is invalid for a new file, or `null`
+ * if it is valid.
+ *
+ * @remarks
+ * Extends {@link whyNameCannotBeStored} by rejecting `: * ? " < > |`.
+ * Disk-backed servers may expose resources containing these characters
+ * under different URLs, causing files to appear as folders and preventing
+ * them from being moved to the Recycle Bin.
+ *
+ * These restrictions apply only to new names. Existing resources,
+ * including files in the Recycle Bin, can still be addressed using
+ * {@link childResourceUri}.
+ *
+ * @public
+ */
+export function whyNameCannotBeUploaded(name: string): ResourceNameProblem | null {
+  const problem = whyNameCannotBeStored(name);
+  if (problem) return problem;
+  return WINDOWS_RESERVED_CHARACTER.test(name) ? "windows-reserved-character" : null;
 }
 
 function isReservedName(name: string): boolean {
@@ -87,7 +114,7 @@ function isEncodable(name: string): boolean {
  * @public
  */
 export function childResourceUri(containerUri: string, name: string): string {
-  const problem = resourceNameProblem(name);
+  const problem = whyNameCannotBeStored(name);
   if (problem) throw new InvalidResourceNameError(name, problem);
   const parent = containerUri.endsWith("/") ? containerUri : `${containerUri}/`;
   return `${parent}${encodeURIComponent(name)}`;

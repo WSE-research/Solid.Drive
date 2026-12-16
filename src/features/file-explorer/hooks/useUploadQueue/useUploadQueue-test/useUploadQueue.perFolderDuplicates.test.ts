@@ -62,7 +62,7 @@ beforeEach(() => {
 });
 
 describe('dropping a file whose name another folder holds', () => {
-  it.each(['notes.txt', 'Track #1.mp3', 'Why?.txt', '日本語.txt', 'Отчёт.pdf'])(
+  it.each(['notes.txt', 'Track #1.mp3', '100%.txt', '日本語.txt', 'Отчёт.pdf'])(
     'uploads %j when only another folder holds that name',
     async (name) => {
       const elsewhere = row(`${BACKUP}${encodeURIComponent(name)}/`, encodeURIComponent(name), name);

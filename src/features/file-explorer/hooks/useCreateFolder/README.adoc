@@ -67,5 +67,5 @@ link:../[file-explorer/hooks]
 .Uses
 * link:../../../../infrastructure/solid/catalog/[catalog]: `appendFolderToCatalog`, `linkCatalogToProfile`
 * link:../../../../infrastructure/solid/conditionalWrite/[conditionalWrite]: `createContainer`, `ResourceExistsError`
-* link:../../../../infrastructure/solid/resourceName/[resourceName]: `childContainerUri`, `resourceNameProblem`
+* link:../../../../infrastructure/solid/resourceName/[resourceName]: `childContainerUri`, `whyNameCannotBeStored`
 * link:../../../../shared/hooks/useCatalogVersion/[useCatalogVersion]: `notifyCatalogChanged`

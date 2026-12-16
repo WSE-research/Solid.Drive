@@ -4,12 +4,12 @@ import {
   childContainerUri,
   childResourceUri,
   InvalidResourceNameError,
-  resourceNameProblem,
+  whyNameCannotBeStored,
 } from '../resourceName-file/resourceName';
 
 const folder = 'https://pod.example/docs/';
 
-describe('resourceNameProblem', () => {
+describe('whyNameCannotBeStored', () => {
   it.each([
     'My Report.txt',
     'two  spaces.txt',
@@ -30,7 +30,7 @@ describe('resourceNameProblem', () => {
     'index.ttl.bak',
     'notes.acl.txt',
   ])('accepts the name %s', (name) => {
-    expect(resourceNameProblem(name)).toBeNull();
+    expect(whyNameCannotBeStored(name)).toBeNull();
   });
 
   it.each([
@@ -51,7 +51,7 @@ describe('resourceNameProblem', () => {
     ['photo.meta', 'reserved'],
     ['half\uD800.txt', 'malformed'],
   ])('refuses the name %j and gives the reason %s', (name, problem) => {
-    expect(resourceNameProblem(name)).toBe(problem);
+    expect(whyNameCannotBeStored(name)).toBe(problem);
   });
 });
 
@@ -91,7 +91,7 @@ describe('childResourceUri', () => {
   it('for any accepted name, builds a last segment with no slash, hash, or question mark that decodes back to the name', () => {
     fc.assert(
       fc.property(fc.string({ unit: 'grapheme', minLength: 1 }), (name) => {
-        fc.pre(resourceNameProblem(name) === null);
+        fc.pre(whyNameCannotBeStored(name) === null);
         const uri = childResourceUri(folder, name);
         const segment = uri.slice(folder.length);
         expect(segment).not.toMatch(/[/#?]/);

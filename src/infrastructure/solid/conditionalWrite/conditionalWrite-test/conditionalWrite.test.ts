@@ -98,8 +98,8 @@ describe('createContainer', () => {
   });
 });
 
-describe('the error for a resource that is already there', () => {
-  it('is the class the Recycle Bin services check for, so an upload refusal and a restore refusal read the same way', async () => {
+describe('the error for a file that is already there', () => {
+  it('is the same error the Recycle Bin code recognises', async () => {
     const error = await createResource(uri, text, serverAnswering(412).fetch).catch((thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(PreconditionsResourceExistsError);

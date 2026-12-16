@@ -122,11 +122,11 @@ describe('restoring a file with special characters in its name', () => {
     expect(pod.urlsWithBody('the trashed copy')).toEqual([`${target}${segment}`]);
   });
 
-  // Only the file is back at the place, without its description: the
-  // restore must find it at the encoded URL, or it reads the place as
-  // unknown and fails instead of asking which copy to keep.
+  // The restore has to look for the file under its encoded name. With the
+  // raw name it cannot tell whether the place is free, and fails instead of
+  // asking which copy to keep.
   it.each(['My Report.txt', 'hash#tag.txt', 'a+b.txt', '日本語.txt'])(
-    'reports the place of %s as taken when only the file itself is back there',
+    'asks which copy to keep when %s is back without its description',
     async (name) => {
       const pod = await seedTrashedFile(name, 'the trashed copy');
       pod.write(locationOf(name).binary, 'a newer copy');

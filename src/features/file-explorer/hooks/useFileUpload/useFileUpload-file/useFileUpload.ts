@@ -15,7 +15,7 @@ import { CONTENT_TYPES, INDEX_FILE } from "@/config";
 import { appendToCatalog, linkCatalogToProfile } from "@/infrastructure/solid/catalog";
 import { createContainer, createResource } from "@/infrastructure/solid/conditionalWrite";
 import { isSolidLeaf } from "@/infrastructure/solid/resourceGuards";
-import { childContainerUri, childResourceUri } from "@/infrastructure/solid/resourceName";
+import { childContainerUri, childResourceUri, InvalidResourceNameError, whyNameCannotBeUploaded } from "@/infrastructure/solid/resourceName";
 import { resolveClass } from "@/infrastructure/validation/fileTypeRegistry";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import type { FetchFn } from "@/types/solid";
@@ -153,8 +153,13 @@ interface FileLocation {
   indexUri: string;
 }
 
-/** Throws an `InvalidResourceNameError` for a name the pod cannot hold. */
+/**
+ * Throws an `InvalidResourceNameError` for a name the pod cannot hold, or
+ * that a new file must not get.
+ */
 function fileLocationIn(parentUri: string, fileName: string): FileLocation {
+  const problem = whyNameCannotBeUploaded(fileName);
+  if (problem) throw new InvalidResourceNameError(fileName, problem);
   const containerUri = childContainerUri(parentUri, fileName);
   return {
     containerUri,

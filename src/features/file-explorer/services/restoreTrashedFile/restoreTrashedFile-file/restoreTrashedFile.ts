@@ -33,7 +33,7 @@ import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { ResourceExistsError, deleteIfUnchanged, type ResourceVersion } from "@/infrastructure/solid/preconditions";
 import { copyResource, createContainerIfAbsent, ownCopyState } from "@/infrastructure/solid/resourceCopy";
-import { childResourceUri, resourceNameProblem } from "@/infrastructure/solid/resourceName";
+import { childResourceUri, whyNameCannotBeStored } from "@/infrastructure/solid/resourceName";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
@@ -246,7 +246,7 @@ const BINARY_NAME_REFUSALS = {
  * @internal
  */
 function binaryNameRefusal(name: string): string | null {
-  const problem = resourceNameProblem(name);
+  const problem = whyNameCannotBeStored(name);
   if (!problem) return null;
   const leavesFolder = problem === "path-separator" || problem === "dot-segment";
   return leavesFolder ? BINARY_NAME_REFUSALS.leavesItsFolder(name) : BINARY_NAME_REFUSALS.cannotBeStored(name);

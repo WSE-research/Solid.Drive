@@ -121,7 +121,8 @@
       "path-separator": "The name cannot contain / or \\.",
       "control-character": "The name contains a control character, such as a tab or a line break.",
       "reserved": "This name is reserved for internal use by the Pod. Please choose another name.",
-      "malformed": "The name contains an invalid character."
+      "malformed": "The name contains an invalid character.",
+      "windows-reserved-character": "The name cannot contain any of these characters: : * ? \" < > |"
     },
     "searchPlaceholder": "Search your pod",
     "searchClearLabel": "Clear search",

@@ -13,7 +13,7 @@ import { useSolidAuth } from "@ldo/solid-react";
 import type { SolidContainer } from "@ldo/connected-solid";
 import { appendFolderToCatalog, linkCatalogToProfile } from "@/infrastructure/solid/catalog";
 import { createContainer, ResourceExistsError } from "@/infrastructure/solid/conditionalWrite";
-import { childContainerUri, resourceNameProblem } from "@/infrastructure/solid/resourceName";
+import { childContainerUri, whyNameCannotBeStored } from "@/infrastructure/solid/resourceName";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { findFolderInFolder } from "@/features/file-explorer/services/catalogNameMatch";
 
@@ -36,7 +36,7 @@ export function validateFolderName(folderName: string): string | null {
   if (INVALID_CHARS_REGEX.test(trimmedFolderName)) {
     return "fileExplorer.newFolderInvalidChars";
   }
-  const nameProblem = resourceNameProblem(trimmedFolderName);
+  const nameProblem = whyNameCannotBeStored(trimmedFolderName);
   if (nameProblem) {
     return `fileExplorer.nameProblem.${nameProblem}`;
   }

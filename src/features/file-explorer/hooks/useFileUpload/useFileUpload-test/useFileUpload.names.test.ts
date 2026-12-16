@@ -63,16 +63,12 @@ beforeEach(() => {
 describe('uploading a file with special characters in its name', () => {
   it.each([
     'Track #1.mp3',
-    'Why?.txt',
     'report%20final.txt',
     'My Report.txt',
-    'quote".txt',
     'a+b.txt',
     'semi;colon.txt',
     '100%.txt',
-    'angle <brackets>.txt',
     'amp&ersand.txt',
-    'colon:name.txt',
     'naïve résumé.pdf',
     '日本語 and Latin.txt',
   ])('stores %s where its catalog entry points, and can move it to the Recycle Bin', async (name) => {
@@ -124,4 +120,17 @@ describe('a name the pod reserves or cannot store', () => {
 
     expect(pod.writes()).toEqual([]);
   });
+
+  // A server that keeps files on disk lists these under a different URL, so
+  // the file would show as a folder and could not go to the Recycle Bin.
+  it.each(['Why?.txt', 'quote".txt', 'angle <brackets>.txt', 'colon:name.txt', 'a*b.txt', 'pipe|name.txt'])(
+    'refuses %s, says why, and writes nothing to the Pod',
+    async (name) => {
+      await expect(upload(name)).rejects.toThrow(
+        expect.objectContaining({ name: 'InvalidResourceNameError', problem: 'windows-reserved-character' }),
+      );
+
+      expect(pod.writes()).toEqual([]);
+    },
+  );
 });

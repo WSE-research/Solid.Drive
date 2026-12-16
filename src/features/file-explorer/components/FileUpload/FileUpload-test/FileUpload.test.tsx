@@ -248,6 +248,10 @@ describe('FileUpload', () => {
   it.each([
     ['a name that is already taken', new ResourceExistsError('https://pod.example/my-solid-app/f.txt/'), 'fileExplorer.uploadDuplicate'],
     ['a name the Pod cannot hold', new InvalidResourceNameError('f.txt', 'reserved'), 'fileExplorer.nameProblem.reserved'],
+    ['a name with a character that Windows file names cannot hold',
+      new InvalidResourceNameError('Why?.txt', 'windows-reserved-character'),
+      'fileExplorer.nameProblem.windows-reserved-character',
+    ],
   ])('explains %s in the same words as the upload tray', async (_label, error, key) => {
     mockUpload.mockRejectedValue(error);
     render(<FileUpload {...baseProps} />);
