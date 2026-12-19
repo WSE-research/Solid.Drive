@@ -13,11 +13,10 @@ updates:
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
-      # 1.0.0-alpha.53 sends LDO requests without the session in development
-      # and in the end-to-end tests (#201). Stay on alpha.51 until LDO ships
-      # a fixed release; Dependabot proposes the next version on its own.
+      # Since alpha.53, LDO requests lose the session in dev and E2E tests (#201).
+      # Pin to alpha.51 until LDO ships a fix, then test and update the version.
       - dependency-name: "@ldo/*"
-        versions: ["1.0.0-alpha.53"]
+        versions: [">=1.0.0-alpha.53"]
 
   - package-ecosystem: docker
     directory: "/"
