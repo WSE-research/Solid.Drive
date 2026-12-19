@@ -1,0 +1,34 @@
+# A catalog with the marker of section 5.5: the storage-root row, a folder, and a file with its distribution.
+# role: catalog
+# document: https://pod.example/alice/catalog.ttl
+@prefix dcat: <http://www.w3.org/ns/dcat#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix schema: <http://schema.org/> .
+@prefix sd: <https://purl.org/solid-drive/catalog#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://pod.example/alice/catalog.ttl> a dcat:Catalog ;
+  dcterms:conformsTo <https://purl.org/solid-drive/spec> ;
+  dcat:dataset <https://pod.example/alice/>, <https://pod.example/alice/projects/>, <https://pod.example/alice/projects/notes.txt/index.ttl> .
+<https://pod.example/alice/> a dcat:Dataset, sd:Folder ;
+  dcterms:conformsTo sd:Folder ;
+  dcterms:publisher <https://pod.example/alice/profile/card#me> .
+<https://pod.example/alice/projects/> a dcat:Dataset, sd:Folder ;
+  dcterms:conformsTo sd:Folder ;
+  dcterms:publisher <https://pod.example/alice/profile/card#me> ;
+  dcterms:title "Projects" ;
+  dcterms:modified "2026-12-15T09:00:00.000Z"^^xsd:dateTime ;
+  sd:hasParent <https://pod.example/alice/> ;
+  sd:tag "00000000-0000-4000-8000-000000000001" .
+<https://pod.example/alice/projects/notes.txt/index.ttl> a dcat:Dataset, sd:File ;
+  dcterms:conformsTo schema:TextDigitalDocument ;
+  dcterms:publisher <https://pod.example/alice/profile/card#me> ;
+  dcterms:title "notes.txt" ;
+  dcterms:modified "2026-12-15T09:01:00.000Z"^^xsd:dateTime ;
+  sd:hasParent <https://pod.example/alice/projects/> ;
+  sd:tag "00000000-0000-4000-8000-000000000002" ;
+  dcat:distribution <https://pod.example/alice/projects/notes.txt/index.ttl#dist> .
+<https://pod.example/alice/projects/notes.txt/index.ttl#dist> a dcat:Distribution ;
+  dcat:accessURL <https://pod.example/alice/projects/notes.txt/notes.txt> ;
+  dcat:mediaType "text/plain" ;
+  dcat:byteSize 5 .
