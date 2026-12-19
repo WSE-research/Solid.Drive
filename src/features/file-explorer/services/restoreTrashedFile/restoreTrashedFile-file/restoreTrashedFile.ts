@@ -33,6 +33,7 @@ import { findCatalogEntry } from "@/infrastructure/solid/catalogLookup";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { ResourceExistsError, deleteIfUnchanged, type ResourceVersion } from "@/infrastructure/solid/preconditions";
 import { copyResource, createContainerIfAbsent, ownCopyState } from "@/infrastructure/solid/resourceCopy";
+import { childResourceUri, whyNameCannotBeStored } from "@/infrastructure/solid/resourceName";
 import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { discoverAclUri, readAclDocument, writeAclDocument } from "@/infrastructure/wac/aclManager";
@@ -227,6 +228,31 @@ async function resourceExists(uri: string, fetch: FetchFn): Promise<boolean> {
 }
 
 /**
+ * The failure details for a file name from a tombstone that cannot be restored.
+ *
+ * @internal
+ */
+const BINARY_NAME_REFUSALS = {
+  leavesItsFolder: (name: string) =>
+    `The Recycle Bin entry names a file ("${name}") that does not lie directly in its folder, so nothing is restored.`,
+  cannotBeStored: (name: string) =>
+    `The Recycle Bin entry names a file ("${name}") that cannot be stored under that name, so nothing is restored.`,
+} as const;
+
+/**
+ * Returns why the file name a tombstone holds cannot be restored, or null
+ * if it can. A name with a path or dot segments would leave its folder.
+ *
+ * @internal
+ */
+function binaryNameRefusal(name: string): string | null {
+  const problem = whyNameCannotBeStored(name);
+  if (!problem) return null;
+  const leavesFolder = problem === "path-separator" || problem === "dot-segment";
+  return leavesFolder ? BINARY_NAME_REFUSALS.leavesItsFolder(name) : BINARY_NAME_REFUSALS.cannotBeStored(name);
+}
+
+/**
  * What a restore finds at a location it wants to write to.
  *
  * @internal
@@ -257,7 +283,7 @@ interface LocationState {
 async function inspectLocation(containerUri: string, binaryName: string, fetch: FetchFn): Promise<LocationState> {
   const [indexExists, binaryExists, containerExists] = await Promise.all([
     resourceExists(`${containerUri}${INDEX_FILE}`, fetch),
-    resourceExists(`${containerUri}${binaryName}`, fetch),
+    resourceExists(childResourceUri(containerUri, binaryName), fetch),
     resourceExists(containerUri, fetch),
   ]);
   if (indexExists || binaryExists) return { occupied: true, containerExists };
@@ -389,8 +415,13 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
   if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
-  if (!isDirectChildOf(`${tombstone.originalContainerUri}${tombstone.originalBinaryName}`, tombstone.originalContainerUri)) {
-    return refused(`The Recycle Bin entry names a file ("${tombstone.originalBinaryName}") that does not lie directly in its folder, so nothing is restored.`);
+  // The tombstone keeps the readable name; every URL below encodes it the same way.
+  const binaryName = tombstone.originalBinaryName;
+  const nameRefusal = binaryNameRefusal(binaryName);
+  if (nameRefusal) return refused(nameRefusal);
+  const originalBinaryUri = childResourceUri(tombstone.originalContainerUri, binaryName);
+  if (!isDirectChildOf(originalBinaryUri, tombstone.originalContainerUri)) {
+    return refused(BINARY_NAME_REFUSALS.leavesItsFolder(binaryName));
   }
 
   let targetContainerUri = tombstone.originalContainerUri;
@@ -398,7 +429,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   let occupantMovedToTrash = false;
 
   try {
-    const original = await inspectLocation(tombstone.originalContainerUri, tombstone.originalBinaryName, fetch);
+    const original = await inspectLocation(tombstone.originalContainerUri, binaryName, fetch);
 
     if (original.occupied && resolution === "keepBoth") {
       targetContainerUri = await resolveKeepBothLocation(
@@ -407,7 +438,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
           // A copy next to the original can itself lie outside the storage; no request goes there.
           const candidateProblem = findRestoreTargetProblem(candidate, targetContext);
           if (candidateProblem) throw new Error(RESTORE_TARGET_PROBLEMS[candidateProblem]);
-          const state = await inspectLocation(candidate, tombstone.originalBinaryName, fetch);
+          const state = await inspectLocation(candidate, binaryName, fetch);
           return state.occupied;
         },
       );
@@ -418,7 +449,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
       ? await describeOccupant(
           catalogUri,
           tombstone.originalInstanceUri,
-          `${tombstone.originalContainerUri}${tombstone.originalBinaryName}`,
+          originalBinaryUri,
           fetch,
         )
       : null;
@@ -442,7 +473,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
         tombstone,
         catalogUri,
         `${tombstone.originalContainerUri}${INDEX_FILE}`,
-        `${tombstone.originalContainerUri}${tombstone.originalBinaryName}`,
+        originalBinaryUri,
         occupant.occupantEntry,
         storageRootUri,
         ownerWebId,
@@ -461,7 +492,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   }
 
   const targetIndexUri = `${targetContainerUri}${INDEX_FILE}`;
-  const targetBinaryUri = `${targetContainerUri}${tombstone.originalBinaryName}`;
+  const targetBinaryUri = childResourceUri(targetContainerUri, binaryName);
   const writes: RestoreWrites = { createdContainerUri: null, resources: [], aclOfContainerUri: null, priorRule: null };
   // Creates a copy only where nothing is, so it never writes over what
   // another client wrote since the check. Recorded before the write, since

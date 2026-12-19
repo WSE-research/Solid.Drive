@@ -10,7 +10,11 @@ import { useTranslation } from "react-i18next";
 import type { SolidContainer } from "@ldo/connected-solid";
 import { useFileValidation } from "@/features/file-explorer/hooks/useFileValidation";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
+import { findFileInFolder } from "@/features/file-explorer/services/catalogNameMatch";
 import { catalogWriteRefusalMessage } from "@/features/file-explorer/services/catalogReadFailure";
+import { knownUploadErrorMessage } from "@/features/file-explorer/services/uploadErrorMessage";
+import { resourceFileName } from "@/infrastructure/solid/catalog";
+import type { CatalogEntry } from "@/types";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { useSolidAuth } from "@ldo/solid-react";
 
@@ -21,6 +25,8 @@ type FileUploadProps = {
   mainContainer: SolidContainer;
   catalogUri: string;
   profileHasCatalog: boolean;
+  /** Catalog entries used to detect duplicate file names within the target folder. */
+  catalogEntries: readonly CatalogEntry[];
   onUploadSuccess?: () => void;
   prefilledFile?: File;
 };
@@ -33,7 +39,14 @@ type FileUploadProps = {
  *
  * @public
  */
-export const FileUpload: FunctionComponent<FileUploadProps> = ({ mainContainer, catalogUri, profileHasCatalog, onUploadSuccess, prefilledFile }) => {
+export const FileUpload: FunctionComponent<FileUploadProps> = ({
+  mainContainer,
+  catalogUri,
+  profileHasCatalog,
+  catalogEntries,
+  onUploadSuccess,
+  prefilledFile,
+}) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
   const { showError, showSuccess } = useNotifications();
@@ -110,6 +123,13 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({ mainContainer, 
     event.preventDefault();
     if (!session.webId || !pendingFile) return;
     if (validation && !validation.valid) return;
+    const target = { fileName: pendingFile.name, folderLabel: resourceFileName(mainContainer.uri.replace(/\/$/, "")) };
+    // The Pod rejects existing containers, but legacy files may use different
+    // container names. Check the catalog as well to detect duplicates.
+    if (findFileInFolder(catalogEntries, mainContainer.uri, pendingFile.name)) {
+      showError(translate("fileExplorer.uploadDuplicate", { name: target.fileName, folder: target.folderLabel }));
+      return;
+    }
 
     try {
       await upload({
@@ -123,8 +143,10 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({ mainContainer, 
       resetForm();
       showSuccess(translate("fileUpload.uploadSuccess"));
     } catch (err) {
-      const message = catalogWriteRefusalMessage(err, translate) ?? (err instanceof Error ? err.message : String(err));
-      showError(translate("fileUpload.uploadError", { message }));
+      const refusal = catalogWriteRefusalMessage(err, translate);
+      const known = refusal ? undefined : knownUploadErrorMessage(err, target, translate);
+      const message = refusal ?? (err instanceof Error ? err.message : String(err));
+      showError(known ?? translate("fileUpload.uploadError", { message }));
     }
   }, [
     session.webId,
@@ -136,6 +158,7 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({ mainContainer, 
     mainContainer,
     catalogUri,
     profileHasCatalog,
+    catalogEntries,
     onUploadSuccess,
     resetForm,
     showError,

@@ -172,7 +172,7 @@ export type SeedFileArgs = {
   authedFetch: typeof fetch;
   /** Pod the file is uploaded into. */
   pod: PodIdentity;
-  /** File name; used both for the container slug and for the binary resource name. */
+  /** File name; names both the file's container and the file in it, encoded as Solid.Drive stores them. */
   fileName: string;
   /** schema.org dataset class IRI; recorded in `dcterms:conformsTo`. */
   classUri: string;
@@ -203,9 +203,9 @@ export type SeededFile = {
  */
 export async function seedFile(args: SeedFileArgs): Promise<SeededFile> {
   const { authedFetch, pod, fileName, classUri, mediaType, title, asset } = args;
-  const slug = encodeURIComponent(fileName);
-  const containerUri = `${pod.appContainer}${slug}/`;
-  const binaryUri = `${containerUri}${slug}`;
+  const segment = encodeURIComponent(fileName);
+  const containerUri = `${pod.appContainer}${segment}/`;
+  const binaryUri = `${containerUri}${segment}`;
   const instanceUri = `${containerUri}index.ttl`;
 
   const body = readFileSync(join(HELPERS_DIR, "..", "fixtures", "assets", asset));

@@ -114,6 +114,16 @@
     "newFolderEmpty": "Ordnername darf nicht leer sein",
     "newFolderInvalidChars": "Name darf nicht enthalten: / \\ : * ? \" < > |",
     "newFolderError": "Ordner konnte nicht erstellt werden",
+    "newFolderExists": "Ein Ordner mit diesem Namen ist bereits vorhanden",
+    "nameProblem": {
+      "empty": "Bitte gib einen Namen ein.",
+      "dot-segment": "Der Name darf nicht nur aus Punkten und Leerzeichen bestehen.",
+      "path-separator": "Der Name darf weder / noch \\ enthalten.",
+      "control-character": "Der Name darf keine Steuerzeichen wie Tabulatoren oder Zeilenumbrüche enthalten.",
+      "reserved": "Der Name ist für die interne Verwaltung des Pods reserviert. Bitte verwende einen anderen Namen.",
+      "malformed": "Der Name enthält ein ungültiges Zeichen.",
+      "windows-reserved-character": "Der Name darf keines dieser Zeichen enthalten: : * ? \" < > |"
+    },
     "searchPlaceholder": "In deinem Pod suchen",
     "searchClearLabel": "Suche löschen",
     "searchNoResults": "Keine Dateien passen zu \"{{query}}\"",

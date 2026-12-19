@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { SolidContainer } from '@ldo/connected-solid';
+import type { CatalogEntry } from '@/types';
 import { FileUpload } from '../FileUpload-file/FileUpload';
+import { ResourceExistsError } from '@/infrastructure/solid/conditionalWrite';
+import { InvalidResourceNameError } from '@/infrastructure/solid/resourceName';
 
 const mockShowError = vi.fn();
 const mockShowSuccess = vi.fn();
@@ -36,7 +39,32 @@ const baseProps = {
   mainContainer: mockContainer,
   catalogUri: 'https://pod.example/catalog.ttl',
   profileHasCatalog: true,
+  catalogEntries: [] as CatalogEntry[],
 };
+
+/** A catalog entry for `My Report.txt` using the legacy lowercase container name. */
+function oldLayoutRow(folderUri: string): CatalogEntry {
+  return {
+    uri: `${folderUri}my-report.txt/index.ttl`,
+    conformsTo: '',
+    title: 'Quarterly report',
+    description: '',
+    modified: '',
+    publisher: '',
+    mediaType: 'text/plain',
+    byteSize: 1,
+    accessURL: `${folderUri}my-report.txt/My%20Report.txt`,
+  };
+}
+
+async function submitFile(props: typeof baseProps, fileName: string) {
+  render(<FileUpload {...props} />);
+  fireEvent.change(screen.getByLabelText('fileUpload.chooseFile'), { target: { files: [new File(['x'], fileName, { type: 'text/plain' })] } });
+  fireEvent.change(screen.getByPlaceholderText('fileUpload.titlePlaceholder'), { target: { value: 'Test' } });
+  await act(async () => {
+    fireEvent.submit(screen.getByText('fileUpload.upload').closest('form')!);
+  });
+}
 
 describe('FileUpload', () => {
   beforeEach(() => {
@@ -215,6 +243,49 @@ describe('FileUpload', () => {
     });
 
     expect(mockShowError).toHaveBeenCalledWith('fileUpload.uploadError');
+  });
+
+  it.each([
+    ['a name that is already taken', new ResourceExistsError('https://pod.example/my-solid-app/f.txt/'), 'fileExplorer.uploadDuplicate'],
+    ['a name the Pod cannot hold', new InvalidResourceNameError('f.txt', 'reserved'), 'fileExplorer.nameProblem.reserved'],
+    ['a name with a character that Windows file names cannot hold',
+      new InvalidResourceNameError('Why?.txt', 'windows-reserved-character'),
+      'fileExplorer.nameProblem.windows-reserved-character',
+    ],
+  ])('explains %s in the same words as the upload tray', async (_label, error, key) => {
+    mockUpload.mockRejectedValue(error);
+    render(<FileUpload {...baseProps} />);
+    fireEvent.change(screen.getByLabelText('fileUpload.chooseFile'), { target: { files: [new File(['x'], 'f.txt', { type: 'text/plain' })] } });
+    fireEvent.change(screen.getByPlaceholderText('fileUpload.titlePlaceholder'), { target: { value: 'Test' } });
+
+    await act(async () => {
+      fireEvent.submit(screen.getByText('fileUpload.upload').closest('form')!);
+    });
+
+    expect(mockShowError).toHaveBeenCalledWith(key);
+  });
+
+  it('shows the general error with the text of a failure that is not an Error object', async () => {
+    mockUpload.mockRejectedValue('offline');
+
+    await submitFile(baseProps, 'f.txt');
+
+    expect(mockShowError).toHaveBeenCalledWith('fileUpload.uploadError');
+  });
+
+  it('refuses a file whose name is already in the folder, also when it was stored the old way', async () => {
+    await submitFile({ ...baseProps, catalogEntries: [oldLayoutRow('https://pod.example/my-solid-app/')] }, 'My Report.txt');
+
+    expect(mockUpload).not.toHaveBeenCalled();
+    expect(mockShowError).toHaveBeenCalledWith('fileExplorer.uploadDuplicate');
+  });
+
+  it('uploads a file whose name exists only in another folder', async () => {
+    mockUpload.mockResolvedValue(undefined);
+
+    await submitFile({ ...baseProps, catalogEntries: [oldLayoutRow('https://pod.example/elsewhere/')] }, 'My Report.txt');
+
+    expect(mockUpload).toHaveBeenCalledOnce();
   });
 
   it('does not call upload when form is submitted without selecting a file', async () => {

@@ -6,7 +6,7 @@ Reverses a soft delete: reads the tombstone, copies the payload, `index.ttl`, an
 
 Refuses anything that is not a trash entry (a container directly below `trash/`), then reads the tombstone. If it's missing, nothing is written and the result is `{ ok: false, reason: 'missing-tombstone' }`.
 
-The tombstone is data on the Pod that another client can write, so what it names is checked before it is used (link:../resourceBoundaries/[resourceBoundaries]). An original location outside the storage root or inside the Recycle bin, and a binary name that does not lie directly in the file's container (for example `../../profile/card`), end the restore before any request goes there. A container the Pod or the app needs (link:../deleteProtection/[deleteProtection]) is refused as the place to write to; "keep both" may still restore next to it.
+The tombstone is data on the Pod that another client can write, so what it names is checked before it is used (link:../resourceBoundaries/[resourceBoundaries]). An original location outside the storage root or inside the Recycle bin, and a binary name that does not lie directly in the file's container (for example `../../profile/card`), end the restore before any request goes there. So does a name the Pod cannot store (a reserved or malformed name, or one with control characters, see link:../../../../infrastructure/solid/resourceName/[resourceName]). The tombstone keeps the readable name, and every URL the restore builds from it encodes it once with `childResourceUri`. A container the Pod or the app needs (link:../deleteProtection/[deleteProtection]) is refused as the place to write to; "keep both" may still restore next to it.
 
 Then checks the original location isn't already occupied, via a `HEAD` on `index.ttl`, on the binary, and on the container. An empty container is still free, because pods keep empty containers around after a delete. A container that holds anything else is occupied: it is someone's folder, and restoring into it would mix the file with that content and could put the saved access rule onto the folder. Only "not found" (404 or 410) means free. Any other failed answer (401, 403, 5xx) leaves the state unknown, and the restore fails before it writes anything, because it would otherwise write over a file that is there and its rollback would delete it. The same holds for every candidate location of "keep both".
 
@@ -36,6 +36,7 @@ link:../[file-explorer/services]
 * link:../../../../infrastructure/solid/catalogLookup/[catalogLookup]
 * link:../../../../infrastructure/solid/preconditions/[preconditions]
 * link:../../../../infrastructure/solid/resourceCopy/[resourceCopy]
+* link:../../../../infrastructure/solid/resourceName/[resourceName]
 * link:../../../../infrastructure/solid/trashPaths/[trashPaths]
 * link:../../../../infrastructure/solid/tombstone/[tombstone]
 * link:../../../../infrastructure/wac/aclSnapshot/[aclSnapshot]

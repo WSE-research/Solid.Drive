@@ -34,6 +34,7 @@ const props = {
   mainContainer: { uri: 'https://pod.example/my-solid-app/' } as unknown as SolidContainer,
   catalogUri,
   profileHasCatalog: true,
+  catalogEntries: [],
 };
 
 async function submit() {
