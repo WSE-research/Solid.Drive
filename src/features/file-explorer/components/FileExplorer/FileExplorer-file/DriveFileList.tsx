@@ -53,7 +53,8 @@ type FolderEntryRouterProps = {
  * Shows a folder as FileCard if it is really a file; otherwise FolderEntry.
  * A card shown for a catalog row gets that row, so that its delete and
  * share act only when the container holds that one file. A card shown
- * because the listing has an `index.ttl` has no row and acts on the
+ * because the listing has an `index.ttl` has no row: it cannot be shared
+ * (the folder may belong to another app), and delete acts on the
  * container as it is.
  */
 const FolderEntryRouter: FunctionComponent<FolderEntryRouterProps> = ({

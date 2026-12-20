@@ -97,6 +97,8 @@ type SharePanelProps = {
    * container is shared only when it holds that one file.
    */
   catalogRow?: { uri: string; accessURL?: string };
+  /** True when the item is presented as a folder; without a row it may then be shared as a whole. */
+  isFolder?: boolean;
 };
 
 /**
@@ -118,6 +120,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   sharedEntry,
   storageRootUri,
   catalogRow,
+  isFolder,
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
@@ -131,6 +134,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
     sharedEntry,
     storageRootUri,
     catalogRow,
+    isFolder,
   );
 
   useEffect(() => {
