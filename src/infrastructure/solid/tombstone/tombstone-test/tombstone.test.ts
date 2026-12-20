@@ -239,3 +239,47 @@ describe('readTombstone', () => {
     expect(await readTombstone(tombstoneUri, fetchFn)).toEqual(sampleTombstone);
   });
 });
+
+describe('parseTombstone with the two trash namespaces', () => {
+  const LEGACY = 'https://w3id.org/trash#';
+  const CURRENT = 'https://purl.org/solid-drive/trash#';
+  const legacyTurtle = (tombstone: Tombstone) => buildTombstoneTurtle(tombstoneUri, tombstone);
+  /** The written tombstone with the named trash terms moved to the new namespace. */
+  const moved = (tombstone: Tombstone, terms: string[]) =>
+    terms.reduce((turtle, term) => turtle.replaceAll(`<${LEGACY}${term}>`, `<${CURRENT}${term}>`), legacyTurtle(tombstone));
+  const ALL = ['kind', 'originalParent', 'originalCatalog', 'originalInstance'];
+
+  it('still writes the legacy namespace only', () => {
+    const turtle = legacyTurtle(sampleTombstone);
+    expect(turtle).toContain(LEGACY);
+    expect(turtle).not.toContain(CURRENT);
+  });
+
+  it.each([
+    ['a file', sampleTombstone],
+    ['a folder', sampleFolderTombstone],
+  ])('reads all four terms of %s from the new namespace as it reads the legacy ones', (_label, tombstone) => {
+    const turtle = legacyTurtle(tombstone).replaceAll(LEGACY, CURRENT);
+    expect(turtle).not.toContain(LEGACY);
+    expect(parseTombstone(turtle, tombstoneUri)).toEqual(tombstone);
+  });
+
+  it('reads a tombstone without originalParent in the new namespace', () => {
+    const tombstone = { ...sampleTombstone, originalParentUri: '' };
+    expect(parseTombstone(moved(tombstone, ALL), tombstoneUri)).toEqual(tombstone);
+  });
+
+  it.each([
+    ['a required term moved', ['originalCatalog']],
+    ['the optional parent moved', ['originalParent']],
+    ['the kind moved', ['kind']],
+    ['all but one term moved', ['kind', 'originalParent', 'originalCatalog']],
+  ])('rejects a tombstone that mixes the namespaces (%s)', (_label, terms) => {
+    expect(parseTombstone(moved(sampleTombstone, terms), tombstoneUri)).toBeNull();
+  });
+
+  it('rejects a tombstone that states one term in both namespaces', () => {
+    const both = `${legacyTurtle(sampleTombstone)}\n<${tombstoneUri}> <${CURRENT}originalCatalog> <${sampleTombstone.originalCatalogUri}> .\n`;
+    expect(parseTombstone(both, tombstoneUri)).toBeNull();
+  });
+});

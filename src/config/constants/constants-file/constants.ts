@@ -319,6 +319,12 @@ export const RDF_NAMESPACES = {
    * Vocabulary for the trash bookkeeping.
    */
   TRASH: "https://w3id.org/trash#",
+  /**
+   * The namespace the soft-delete specification (Section 9) moves the trash
+   * terms to. Readers accept it next to {@link RDF_NAMESPACES.TRASH}; writers
+   * keep writing the legacy namespace until Solid.Sync reads both.
+   */
+  TRASH_SOLID_DRIVE: "https://purl.org/solid-drive/trash#",
 } as const;
 
 /**
@@ -413,6 +419,22 @@ export const TRASH_TERMS = {
   /** Distinguishes a single trashed file from a whole trashed folder. */
   kind: `${RDF_NAMESPACES.TRASH}kind`,
 } as const;
+
+/**
+ * Local names of the four trash terms that the soft-delete specification
+ * (Section 9) lets a tombstone state in either trash namespace.
+ *
+ * @public
+ */
+export const TRASH_TERM_NAMES = ["kind", "originalParent", "originalCatalog", "originalInstance"] as const;
+
+/**
+ * The trash namespaces a reader accepts with the same meaning (M1). The first
+ * is the one writers use ({@link TRASH_TERMS}).
+ *
+ * @public
+ */
+export const TRASH_READ_NAMESPACES = [RDF_NAMESPACES.TRASH, RDF_NAMESPACES.TRASH_SOLID_DRIVE] as const;
 
 // ============================================================================
 // CATALOG TOMBSTONES (DELETE TRACKING)
