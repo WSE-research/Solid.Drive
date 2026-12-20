@@ -25,6 +25,8 @@ interface ShareDialogProps {
   storageRootUri: string | null | undefined;
   /** The catalog row the item is listed with, if any (see SharePanel). */
   catalogRow?: { uri: string; accessURL?: string };
+  /** True when the selection is a folder (see SharePanel). */
+  isFolder?: boolean;
 }
 
 /**
@@ -40,6 +42,7 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
   sharedEntry,
   storageRootUri,
   catalogRow,
+  isFolder,
 }) => {
   const [translate] = useTranslation();
   return (
@@ -69,6 +72,7 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
             sharedEntry={sharedEntry}
             storageRootUri={storageRootUri}
             catalogRow={catalogRow}
+            isFolder={isFolder}
           />
         </Dialog.Content>
       </Dialog.Portal>

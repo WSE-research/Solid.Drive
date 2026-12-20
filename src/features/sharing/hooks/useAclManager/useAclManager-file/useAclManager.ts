@@ -96,6 +96,7 @@ interface UseAclManagerReturn {
  * @param sharedEntry - Metadata for the shared file
  * @param storageRootUri - The owner's storage root
  * @param catalogRow - The catalog row the item is listed with, if any
+ * @param isFolder - True when the item is presented as a folder, so that sharing the whole container is what the owner asks for
  *
  * @remarks
  * Only a file or folder of the owner's storage in the app's layout is
@@ -115,7 +116,7 @@ interface UseAclManagerReturn {
  * before another app added files to its container must not stay open
  * because of them.
  *
- * An item with no catalog row is not shared as a file either: the row is
+ * An item presented as a file with no catalog row is not shared either: the row is
  * what says that its container is one Solid.drive wrote, and a folder of
  * another app with an `index.ttl` and other documents looks the same.
  * `shareRefusal` is then `notInLayout`, with the same effect as
@@ -135,6 +136,7 @@ export function useAclManager(
   sharedEntry: SharedEntry,
   storageRootUri: string | null | undefined,
   catalogRow?: { uri: string; accessURL?: string },
+  isFolder = false,
 ): UseAclManagerReturn {
   const { fetch: solidFetch } = useSolidAuth();
   const rowUri = catalogRow?.uri;
@@ -151,8 +153,8 @@ export function useAclManager(
     // file, or that the container is a file's at all: a folder of another
     // app can hold an index.ttl and any documents. Such an item is not
     // shared as a file (see `shareRefusal`).
-    return { refusal: isTargetContainer(result, containerUri) ? null : "notInLayout", fileTarget: null, isUnlistedFile: result.target.kind === "file" };
-  }, [rowUri, sharedEntry.metadataUri, storageRootUri, ownerWebId, catalogUri, containerUri]);
+    return { refusal: isTargetContainer(result, containerUri) ? null : "notInLayout", fileTarget: null, isUnlistedFile: !isFolder && result.target.kind === "file" };
+  }, [rowUri, isFolder, sharedEntry.metadataUri, storageRootUri, ownerWebId, catalogUri, containerUri]);
   const { fileTarget, isUnlistedFile } = rowCheck;
   const [contentRefusal, setContentRefusal] = useState<RowTargetProblem | null>(null);
   const refusal = rowCheck.refusal;

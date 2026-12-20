@@ -450,6 +450,20 @@ describe('useAclManager', () => {
       expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [], expect.anything(), mockFetch);
     });
 
+    it('shares a rowless selection that is a folder as a whole', async () => {
+      mockFetch.mockImplementation(async () => containerListing([index, `${containerUri}taxes.pdf`, `${containerUri}letters/`]));
+      const { result } = renderHook(() =>
+        useAclManager(containerUri, catalogUri, appContainerUri, ownerWebId, sharedEntry, storageRootUri, undefined, true),
+      );
+
+      await doLoadAcl(result);
+      await act(async () => { await result.current.grant(bob); });
+
+      expect(result.current.refusal).toBeNull();
+      expect(result.current.shareRefusal).toBeNull();
+      expect(mockWriteReadGrants).toHaveBeenCalledWith(expect.any(String), containerUri, ownerWebId, [bob], expect.anything(), mockFetch);
+    });
+
     it('shares the same container once it is listed with its catalog row', async () => {
       const { result } = renderAclManager();
 
