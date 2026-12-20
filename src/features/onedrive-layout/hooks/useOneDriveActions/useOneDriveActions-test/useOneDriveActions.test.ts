@@ -58,8 +58,10 @@ vi.mock('@/infrastructure/solid/catalog', () => ({
 }));
 
 const mockRemoveCatalogRow = vi.fn();
+const mockContainerHoldsOnlyTheFile = vi.fn();
 vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/infrastructure/solid/catalogRowTarget')>()),
+  containerHoldsOnlyTheFile: (...args: unknown[]) => mockContainerHoldsOnlyTheFile(...args),
   removeCatalogRow: (...args: unknown[]) => mockRemoveCatalogRow(...args),
 }));
 
@@ -127,6 +129,7 @@ describe('useOneDriveActions', () => {
     mockSoftDeleteFile.mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod.example/app/trash/doc/' });
     mockSoftDeleteFolder.mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod.example/app/trash/folder/' });
     mockConfirm.mockResolvedValue(true);
+    mockContainerHoldsOnlyTheFile.mockResolvedValue(true);
   });
 
   describe('handleCopyLink', () => {
@@ -318,6 +321,61 @@ describe('useOneDriveActions', () => {
       expect(mockDeleteResource).not.toHaveBeenCalled();
       expect(mockShowSuccess).toHaveBeenCalled();
       expect(onAfterDelete).toHaveBeenCalledTimes(1);
+    });
+
+    describe('a row <folder>/index.ttl of a folder that holds more than one file', () => {
+      const folderFile = { kind: 'file' as const, uri: 'https://pod.example/private/', name: 'Private' };
+      const folderRow: CatalogEntry = { ...sampleCatalogEntry, uri: 'https://pod.example/private/index.ttl', accessURL: 'https://pod.example/private/taxes.pdf' };
+      const folderArgs = (overrides: Partial<Parameters<typeof useOneDriveActions>[0]> = {}) => ({
+        ...softDeleteArgs(),
+        selected: folderFile,
+        catalogByContainer: new Map([[folderFile.uri, folderRow]]),
+        entry: { ...sampleSharedEntry, metadataUri: folderRow.uri },
+        ...overrides,
+      });
+
+      beforeEach(() => {
+        mockContainerHoldsOnlyTheFile.mockResolvedValue(false);
+        mockRemoveCatalogRow.mockResolvedValue(undefined);
+      });
+
+      it('offers to remove only the row, and moves and deletes nothing', async () => {
+        const onAfterDelete = vi.fn();
+        const solidFetch = vi.fn() as unknown as typeof fetch;
+        const { result } = renderHook(() => useOneDriveActions(folderArgs({ onAfterDelete, solidFetch })));
+        await act(async () => {
+          await result.current.handleDelete();
+        });
+        expect(mockContainerHoldsOnlyTheFile).toHaveBeenCalledWith(expect.objectContaining({ kind: 'file', containerUri: folderFile.uri }), solidFetch);
+        expect(mockConfirm).toHaveBeenCalledExactlyOnceWith('catalogRowTarget.removeRowConfirm');
+        expect(mockTranslate).toHaveBeenCalledWith('catalogRowTarget.removeRowConfirm', { reason: 'catalogRowTarget.notOneFile', name: 'Private' });
+        expect(mockRemoveCatalogRow).toHaveBeenCalledWith('https://pod.example/app/catalog.ttl', folderRow.uri, solidFetch);
+        expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+        expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+        expect(mockDeleteResource).not.toHaveBeenCalled();
+        expect(mockShowSuccess).toHaveBeenCalledWith('catalogRowTarget.removeRowSuccess');
+        expect(onAfterDelete).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the row when the owner cancels', async () => {
+        mockConfirm.mockResolvedValueOnce(false);
+        const { result } = renderHook(() => useOneDriveActions(folderArgs()));
+        await act(async () => {
+          await result.current.handleDelete();
+        });
+        expect(mockRemoveCatalogRow).not.toHaveBeenCalled();
+        expect(mockSoftDeleteFile).not.toHaveBeenCalled();
+      });
+
+      it('leaves the decision to the move when the container cannot be listed', async () => {
+        mockContainerHoldsOnlyTheFile.mockRejectedValue(new Error('503'));
+        const { result } = renderHook(() => useOneDriveActions(folderArgs()));
+        await act(async () => {
+          await result.current.handleDelete();
+        });
+        expect(mockRemoveCatalogRow).not.toHaveBeenCalled();
+        expect(mockSoftDeleteFile).toHaveBeenCalledOnce();
+      });
     });
 
     it('moves a folder picked from search, where every hit is shown as a file, as the folder its row stands for', async () => {

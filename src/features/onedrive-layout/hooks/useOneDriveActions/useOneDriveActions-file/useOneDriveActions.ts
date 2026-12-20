@@ -12,7 +12,9 @@
  * the delete offers to remove only the row from the catalog instead,
  * where that cannot hide a file of the owner (see `isRemovableRow`). A
  * file row's container is moved only when it holds that one file (see
- * `softDeleteFile`); a row that stands for a folder moves the folder,
+ * `softDeleteFile`); for a row `<folder>/index.ttl` of a folder that holds
+ * more, the delete lists the container first and offers to remove only the
+ * row, since nothing else can be done with it; a row that stands for a folder moves the folder,
  * even when the selection came from search, where every hit is shown as
  * a file. A selection without a row is acted on as it is listed.
  */
@@ -27,7 +29,7 @@ import { softDeleteFile } from '@/features/file-explorer/services/softDeleteFile
 import { softDeleteFolder } from '@/features/file-explorer/services/softDeleteFolder';
 import { downloadResource } from '@/features/file-explorer/services/downloadResource';
 import { catalogWriteRefusalMessage } from '@/features/file-explorer/services/catalogReadFailure';
-import { checkItemRow, isRemovableRow, removeCatalogRow } from '@/infrastructure/solid/catalogRowTarget';
+import { checkItemRow, containerHoldsOnlyTheFile, isRemovableRow, removeCatalogRow } from '@/infrastructure/solid/catalogRowTarget';
 import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 import type { RowTargetContext, RowTargetProblem } from '@/infrastructure/solid/catalogRowTarget';
 import { decodeUriTail } from '@/features/onedrive-layout/formatting';
@@ -139,21 +141,14 @@ export function useOneDriveActions({
     }
   }, [selected, row, rowCheck, refusalReason, entry, solidFetch, showError, translate]);
 
-  const handleDelete = useCallback(() => {
-    if (!selected) return Promise.resolve();
-
-    // A row that stands for nothing of the owner's: nothing it points to is
-    // touched, and at most the row is removed from the catalog.
-    if (refusalReason !== null) {
-      if (!removesRowOnly) {
-        showError(translate('catalogRowTarget.deleteRefused', { reason: refusalReason }));
-        return Promise.resolve();
-      }
-      return runGuardedDelete({
-        resourceUri: selected.uri,
-        confirmMessage: translate('catalogRowTarget.removeRowConfirm', { reason: refusalReason, name: selected.name }),
+  // Confirms, then removes only the selection's row from the catalog.
+  const removeRowOnly = useCallback(
+    (reason: string) =>
+      runGuardedDelete({
+        resourceUri: selected!.uri,
+        confirmMessage: translate('catalogRowTarget.removeRowConfirm', { reason, name: selected!.name }),
         failedMessage: translate('oneDriveLayout.toast.deleteFail', 'Delete failed'),
-        successMessage: translate('catalogRowTarget.removeRowSuccess', { name: selected.name }),
+        successMessage: translate('catalogRowTarget.removeRowSuccess', { name: selected!.name }),
         onSuccess: onAfterDelete,
         run: async () => {
           // Only the row goes: no tombstone, nothing in the Recycle Bin.
@@ -168,7 +163,21 @@ export function useOneDriveActions({
           notifyCatalogChanged(catalogUri!);
           return { ok: true };
         },
-      });
+      }),
+    [runGuardedDelete, selected, row, catalogUri, solidFetch, translate, onAfterDelete],
+  );
+
+  const handleDelete = useCallback(async () => {
+    if (!selected) return;
+
+    // A row that stands for nothing of the owner's: nothing it points to is
+    // touched, and at most the row is removed from the catalog.
+    if (refusalReason !== null) {
+      if (!removesRowOnly) {
+        showError(translate('catalogRowTarget.deleteRefused', { reason: refusalReason }));
+        return;
+      }
+      return removeRowOnly(refusalReason);
     }
 
     // Soft-deletes when the owner and catalog data are available, otherwise
@@ -183,6 +192,18 @@ export function useOneDriveActions({
     const canSoftDeleteFile = !isFolder && isFileContainer && !!storageRootUri && !!entry && !!catalogUri && !!ownerWebId;
     const canSoftDeleteFolder = isFolder && !!storageRootUri && !!catalogUri && !!ownerWebId;
     const canSoftDelete = canSoftDeleteFile || canSoftDeleteFolder;
+
+    // A file row `<folder>/index.ttl` names the folder, whatever it holds.
+    // For a folder with more than one file the move would be refused, and
+    // the row could neither be removed nor acted on: it is offered for
+    // removal on its own, and what the folder holds stays as it is. A
+    // container that cannot be listed is left to the delete, which
+    // checks it again.
+    const fileTarget = rowCheck?.target?.kind === 'file' ? rowCheck.target : null;
+    if (canSoftDeleteFile && fileTarget && row) {
+      const holdsOneFile = await containerHoldsOnlyTheFile(fileTarget, solidFetch).catch(() => true);
+      if (!holdsOneFile) return removeRowOnly(translate('catalogRowTarget.notOneFile'));
+    }
 
     return runGuardedDelete({
       resourceUri: selected.uri,
@@ -245,6 +266,7 @@ export function useOneDriveActions({
     rowCheck,
     refusalReason,
     removesRowOnly,
+    removeRowOnly,
     showError,
     catalogUri,
     storageRootUri,

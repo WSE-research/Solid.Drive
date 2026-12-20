@@ -229,10 +229,10 @@ describe("A row <folder>/index.ttl does not make a whole folder one file", () =>
     pod.mkdir(INBOX);
   };
 
-  const expectFolderUntouched = () => {
+  const expectFolderUntouched = ({ rowKept = true } = {}) => {
     for (const url of CONTENT) expect(pod.has(url), url).toBe(true);
     expect(pod.descendants(`${ROOT}trash/`).filter((url) => !url.endsWith("/"))).toEqual(expect.not.arrayContaining([expect.stringContaining("diary")]));
-    expect(rowsOf().map((row) => row.uri)).toContain(FOLDER_ROW);
+    expect(rowsOf().map((row) => row.uri).includes(FOLDER_ROW)).toBe(rowKept);
   };
   const expectFolderClosed = () => {
     for (const url of CONTENT) expect(pod.accessModes(CONTACT, url), url).toEqual([]);
@@ -245,14 +245,25 @@ describe("A row <folder>/index.ttl does not make a whole folder one file", () =>
   ])("when the folder %s", (_label, withIndex) => {
     beforeEach(() => setUp(withIndex));
 
-    it("moves nothing to the Recycle Bin, and says why", async () => {
+    it("moves nothing to the Recycle Bin and offers to remove only the row, which leaves the folder as it is", async () => {
+      const { result } = renderActions(fromFolderList(PRIVATE, "Written by another app"));
+
+      await act(async () => { await result.current.handleDelete(); });
+
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining("catalogRowTarget.removeRowConfirm [catalogRowTarget.notOneFile]"));
+      expectFolderUntouched({ rowKept: false });
+      expect(pod.descendants(`${ROOT}trash/`)).toEqual([]);
+      expect(showError).not.toHaveBeenCalled();
+    });
+
+    it("keeps the row when the owner declines to remove it", async () => {
+      confirm.mockResolvedValueOnce(false);
       const { result } = renderActions(fromFolderList(PRIVATE, "Written by another app"));
 
       await act(async () => { await result.current.handleDelete(); });
 
       expectFolderUntouched();
       expect(pod.descendants(`${ROOT}trash/`)).toEqual([]);
-      expect(showError).toHaveBeenCalledWith(expect.stringContaining("catalogRowTarget.notOneFile"));
     });
 
     it("shares nothing in the folder, and says why", async () => {
