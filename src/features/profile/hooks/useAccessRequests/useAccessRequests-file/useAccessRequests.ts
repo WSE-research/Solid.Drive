@@ -127,7 +127,7 @@ async function grantFileRows(
       const result = resolveCatalogRowTarget(entry.uri, context);
       if (!result.ok) throw new Error(ROW_TARGET_REASONS[result.problem]);
       if (result.target.kind !== "file") throw new Error(ROW_TARGET_REASONS.notInLayout);
-      if (!(await containerHoldsOnlyTheFile(result.target, entry.accessURL, fetch))) {
+      if (!(await containerHoldsOnlyTheFile(result.target, fetch))) {
         throw new Error(ROW_TARGET_REASONS.notOneFile);
       }
       await grantContainerReadAccess(

@@ -599,7 +599,6 @@ describe('softDeleteFile', () => {
       ['no index.ttl of its own', [sourceBinaryUri, `${containerUri}notes.txt`]],
       ['a subfolder', [`${containerUri}sub/`, sourceBinaryUri, `${containerUri}index.ttl`]],
       ['a second file', [sourceBinaryUri, `${containerUri}index.ttl`, `${containerUri}notes.txt`]],
-      ['another file where the row\'s binary should be', [`${containerUri}index.ttl`, `${containerUri}photo`]],
       ['the data files of another app', [`${containerUri}index.ttl`, `${containerUri}people.ttl`, `${containerUri}groups.ttl`]],
     ])('moves nothing for a file row whose container lists %s, and only reads its listing', async (_label, children) => {
       const fetchFn = listing(children);

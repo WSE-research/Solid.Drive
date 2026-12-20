@@ -131,7 +131,6 @@ export function useAclManager(
 ): UseAclManagerReturn {
   const { fetch: solidFetch } = useSolidAuth();
   const rowUri = catalogRow?.uri;
-  const rowAccessUrl = catalogRow?.accessURL;
   const rowCheck = useMemo((): { refusal: RowTargetProblem | null; fileTarget: RowTarget | null } => {
     const context = { storageRootUri, webId: ownerWebId, catalogUri };
     if (rowUri !== undefined) {
@@ -173,10 +172,10 @@ export function useAclManager(
       setContentRefusal(null);
       return true;
     }
-    const holds = await containerHoldsOnlyTheFile(fileTarget, rowAccessUrl, solidFetch);
+    const holds = await containerHoldsOnlyTheFile(fileTarget, solidFetch);
     setContentRefusal(holds ? null : "notOneFile");
     return holds;
-  }, [fileTarget, rowAccessUrl, solidFetch]);
+  }, [fileTarget, solidFetch]);
 
   const loadAcl = useCallback(async () => {
     if (refusal) {
