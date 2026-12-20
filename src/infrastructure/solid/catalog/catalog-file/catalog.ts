@@ -114,13 +114,24 @@ const SD_HAS_PARENT = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}hasParent`
 const SD_TAG = namedNode(`${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}tag`);
 const SOLID_DRIVE_SPECIFICATION = namedNode(SOLID_DRIVE_SPECIFICATION_URI);
 const RDFS_LABEL = namedNode("http://www.w3.org/2000/01/rdf-schema#label");
+const RDFS_COMMENT = namedNode("http://www.w3.org/2000/01/rdf-schema#comment");
+const DCTERMS_CREATED = namedNode(`${RDF_NAMESPACES.DCTERMS}created`);
+const DCTERMS_ISSUED = namedNode(`${RDF_NAMESPACES.DCTERMS}issued`);
+const DCTERMS_CREATOR = namedNode(`${RDF_NAMESPACES.DCTERMS}creator`);
 
 /**
  * What a catalog of an earlier version may state about itself besides its
- * type and its rows: a name, a description, a modification time, as
- * SolidOS or a hand edit adds them.
+ * type and its rows: a name, a description, a comment, a creation, issue,
+ * or modification time, a creator, as SolidOS or a hand edit adds them.
  */
-const DESCRIPTIVE_CATALOG_PREDICATES = [DCTERMS_TITLE, DCTERMS_DESCRIPTION, RDFS_LABEL, DCTERMS_MODIFIED];
+const DESCRIPTIVE_CATALOG_PREDICATES = [DCTERMS_TITLE, DCTERMS_DESCRIPTION, RDFS_LABEL, RDFS_COMMENT, DCTERMS_MODIFIED, DCTERMS_CREATED, DCTERMS_ISSUED, DCTERMS_CREATOR];
+
+/**
+ * What Solid.Drive (and Solid.Sync) state about a row, besides the link to
+ * its distribution: the description predicates and the folder and file
+ * classes.
+ */
+const ROW_PREDICATES = [DCTERMS_CONFORMS_TO, DCTERMS_TITLE, DCTERMS_DESCRIPTION, DCTERMS_MODIFIED, DCTERMS_PUBLISHER, SD_HAS_PARENT, SD_TAG];
 
 /** What Solid.Drive states about a distribution, and the link to it. */
 const DISTRIBUTION_PREDICATES = [DCAT_DISTRIBUTION, DCAT_ACCESS_URL, DCAT_MEDIA_TYPE, DCAT_BYTE_SIZE];
@@ -243,9 +254,20 @@ export function isFolderEntry(entry: CatalogEntry): boolean {
  * merged view of every loaded document) and the storage root. A link
  * that points outside the storage root is ignored.
  *
+ * The address comes back in normal form (scheme and host in lower case, no
+ * default port, dot segments resolved, as `URL` writes it), whatever way
+ * the profile spells it. Solid.Sync does the same: `resolveCatalogUrl` in
+ * `lib/services/solid/solid_drive/solid_drive_catalog.dart` returns
+ * `Uri.parse(profileDocUrl).resolve(linked).toString()`, and its row
+ * removal (`removeFromCatalog`, same file) deletes with
+ * `DELETE WHERE { <catalog> dcat:dataset <row> ... }` under that spelling.
+ * Every write moves the catalog's statements to the address returned here
+ * ({@link gatherCatalogStatements}), so a spelling that differed would put
+ * the rows where Solid.Sync's removal finds nothing.
+ *
  * @param profile - Facts from the user's own profile document
  * @param storageRoot - The user's pod storage root URI
- * @returns The resolved catalog URI, or undefined if no storage root
+ * @returns The resolved catalog URI in normal form, or undefined if no storage root
  *
  * @public
  */
@@ -255,8 +277,8 @@ export function resolveCatalogUri(
 ): string | undefined {
   if (!storageRoot) return undefined;
   const fromProfile = profile?.catalog;
-  if (fromProfile && isInsideStorage(fromProfile, storageRoot)) return fromProfile;
-  return `${storageRoot}${DEFAULT_CATALOG_FILENAME}`;
+  if (fromProfile && isInsideStorage(fromProfile, storageRoot)) return normalisedIri(fromProfile);
+  return normalisedIri(`${storageRoot}${DEFAULT_CATALOG_FILENAME}`);
 }
 
 /**
@@ -993,20 +1015,37 @@ function mediaTypeOf(contentType: string | null): string {
  * Parses JSON-LD, keeping every statement read before an error. The
  * parser is loaded only when a catalog actually comes as JSON-LD.
  *
+ * @remarks
+ * Two settings keep the read from changing what the owner stored. The
+ * parser never loads a context from a URL: the catalog's content must not
+ * make the app request an address it names, and a context that cannot be
+ * loaded would leave the catalog read without the terms it defines. A
+ * document that needs one is reported in `remoteContext`, with the
+ * address, and nothing else of it is read. And values that are not valid
+ * are errors (`strictValues`), not silently left out, so that a later
+ * whole-document write cannot store the catalog without them.
+ *
  * @internal
  */
-async function parseJsonLdRecovering(text: string, baseUri: string): Promise<{ quads: Quad[]; error: Error | null }> {
+async function parseJsonLdRecovering(text: string, baseUri: string): Promise<{ quads: Quad[]; error: Error | null; remoteContext: string | null }> {
   const { JsonLdParser } = await import("jsonld-streaming-parser");
   const quads: Quad[] = [];
+  let remoteContext: string | null = null;
+  const documentLoader = {
+    load: async (url: string): Promise<never> => {
+      remoteContext ??= url;
+      throw new Error(`The JSON-LD context ${url} is not loaded.`);
+    },
+  };
   const error = await new Promise<Error | null>((resolve) => {
-    const parser = new JsonLdParser({ baseIRI: baseUri });
+    const parser = new JsonLdParser({ baseIRI: baseUri, documentLoader, strictValues: true });
     parser.on("data", (parsed: Quad) => quads.push(DataFactory.fromQuad(parsed) as Quad));
     parser.on("error", (cause: unknown) => resolve(catalogParseError(baseUri, cause)));
     parser.on("end", () => resolve(null));
     parser.write(text);
     parser.end();
   });
-  return { quads, error };
+  return { quads: remoteContext ? [] : quads, error, remoteContext };
 }
 
 /**
@@ -1018,7 +1057,7 @@ export interface ParsedCatalogDocument {
   /** Every statement that could be read: all of them, or those before the part that is not valid RDF. */
   quads: Quad[];
   /** Why the document cannot be used as it is, or null when it was read completely. */
-  failure: Exclude<CatalogReadFailure, "unreadable"> | null;
+  failure: CatalogReadFailure | null;
   /** A {@link CatalogReadError} with `failure`, or null. */
   error: CatalogReadError | null;
   /** Whether the catalog carries the Solid.Drive marker. */
@@ -1113,7 +1152,12 @@ function catalogStanding(quads: Quad[], catalogUri: string): "marked" | "earlier
   if (quads.length === 0) return "earlier-version";
   const typed = store.has(quad(catalog, RDF_TYPE, DCAT_CATALOG_CLASS));
   const hasRows = store.countQuads(catalog, DCAT_DATASET, null, null) > 0;
-  if (!typed && !hasRows) return store.getQuads(null, null, null, null).every(isDistributionStatement) ? "earlier-version" : "foreign";
+  if (!typed && !hasRows) {
+    // Only what Solid.Drive wrote, and something of the DCAT kind among it: descriptions alone are anyone's.
+    const statements = store.getQuads(null, null, null, null);
+    const isOwn = statements.every(isRowOrDistributionStatement) && statements.some((statement) => isDistributionStatement(statement) || statement.predicate.equals(RDF_TYPE));
+    return isOwn ? "earlier-version" : "foreign";
+  }
   const onlyOwnStatements = store.getQuads(catalog, null, null, null).every(
     (statement) =>
       statement.predicate.equals(DCAT_DATASET) ||
@@ -1137,12 +1181,45 @@ function isDistributionStatement(statement: Quad): boolean {
 }
 
 /**
+ * True for a statement of the kind Solid.Drive makes about a row that is
+ * no longer linked from the catalog (its `dcat:dataset` link was removed,
+ * its own statements were not): its class (`dcat:Dataset` and the folder
+ * and file classes) and its description ({@link ROW_PREDICATES}), besides
+ * what {@link isDistributionStatement} accepts.
+ *
+ * @internal
+ */
+function isRowOrDistributionStatement(statement: Quad): boolean {
+  if (isDistributionStatement(statement)) return true;
+  if (statement.predicate.equals(RDF_TYPE)) {
+    return statement.object.equals(DCAT_DATASET_CLASS) || statement.object.value.startsWith(RDF_NAMESPACES.SOLID_DRIVE_CATALOG);
+  }
+  return ROW_PREDICATES.some((predicate) => statement.predicate.equals(predicate));
+}
+
+/**
+ * The prefixes a catalog is written with. A rest of a document that lost
+ * its own declaration of one (a broken `@prefix` line) is read with these
+ * ({@link hasCatalogStatementsAfterDamage}).
+ */
+const RECOVERY_PREFIXES = `@prefix dcat: <${RDF_NAMESPACES.DCAT}> .
+@prefix dcterms: <${RDF_NAMESPACES.DCTERMS}> .
+@prefix xsd: <${RDF_NAMESPACES.XSD}> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sd: <${RDF_NAMESPACES.SOLID_DRIVE_CATALOG}> .
+`;
+
+/**
  * True when Turtle of which nothing before the first error parses still
  * holds statements about the catalog after it, under any spelling of its
  * address that {@link catalogSubjects} accepts: the catalog is damaged at
- * its start (a broken first statement, a stray line before the rest), not
- * a document of another kind. Skips one line after another from the line
- * the error names, keeping the lines before it for their prefixes, up to
+ * its start (a broken first statement, a stray line before the rest, a
+ * broken `@prefix` or `@base` line), not a document of another kind.
+ * Skips one line after another from the line the error names, and again
+ * from the line before it (an unfinished declaration is reported at the
+ * next line), keeping the lines before for their prefixes and declaring
+ * the usual prefixes in case the skipped line was a declaration, up to
  * {@link MAX_RECOVERY_ATTEMPTS} lines.
  *
  * @internal
@@ -1157,17 +1234,33 @@ function hasCatalogStatementsAfterDamage(text: string, catalogUri: string): bool
   if (errorLine === null) return false;
   const lines = text.split("\n");
   const catalog = normalisedIri(catalogUri);
-  const lastSkip = Math.min(lines.length, errorLine + MAX_RECOVERY_ATTEMPTS);
-  for (let resumeAt = errorLine; resumeAt < lastSkip; resumeAt++) {
-    const rest = [...lines.slice(0, errorLine - 1), ...lines.slice(resumeAt)].join("\n");
-    const { quads } = parseQuadsRecovering(rest, catalogUri);
-    const aboutCatalog = (q: Quad) =>
-      q.subject.termType === "NamedNode" &&
-      normalisedIri(q.subject.value) === catalog &&
-      (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
-    if (quads.some(aboutCatalog)) return true;
+  const aboutCatalog = (q: Quad) =>
+    q.subject.termType === "NamedNode" &&
+    normalisedIri(q.subject.value) === catalog &&
+    (q.predicate.equals(DCAT_DATASET) || (q.predicate.equals(RDF_TYPE) && q.object.equals(DCAT_CATALOG_CLASS)));
+  // The first line to skip: the one the error names, or the one before it.
+  for (const firstSkipped of [errorLine, errorLine - 1]) {
+    if (firstSkipped < 1) continue;
+    const lastSkipped = Math.min(lines.length, firstSkipped + MAX_RECOVERY_ATTEMPTS);
+    for (let skippedUpTo = firstSkipped; skippedUpTo <= lastSkipped; skippedUpTo++) {
+      const rest = `${RECOVERY_PREFIXES}${[...lines.slice(0, firstSkipped - 1), ...lines.slice(skippedUpTo)].join("\n")}`;
+      const { quads } = parseQuadsRecovering(rest, catalogUri);
+      if (quads.some(aboutCatalog)) return true;
+    }
   }
   return false;
+}
+
+/**
+ * True when JSON-LD that yields no statement at all still names a DCAT
+ * catalog or its rows (`dcat:Catalog`, `dcat:dataset`, or their full
+ * IRIs), so that it is a catalog cut short or broken, not a document of
+ * another kind. The text is searched, not parsed: it cannot be read.
+ *
+ * @internal
+ */
+function mentionsCatalogTerms(text: string): boolean {
+  return /(?:dcat:|www\.w3\.org\/ns\/dcat#)(?:Catalog|dataset)\b/.test(text);
 }
 
 /**
@@ -1196,10 +1289,15 @@ function hasCatalogStatementsAfterDamage(text: string, catalogUri: string): bool
  */
 export async function parseCatalogDocument(text: string, contentType: string | null, catalogUri: string): Promise<ParsedCatalogDocument> {
   const isJsonLd = mediaTypeOf(contentType) === CONTENT_TYPES.JSON_LD;
-  const { quads, error: parseError } = isJsonLd
+  const { quads, error: parseError, remoteContext } = isJsonLd
     ? await parseJsonLdRecovering(text, catalogUri)
-    : parseQuadsRecovering(text, catalogUri);
-  const damagedFromStart = quads.length === 0 && parseError !== null && !isJsonLd && hasCatalogStatementsAfterDamage(text, catalogUri);
+    : { ...parseQuadsRecovering(text, catalogUri), remoteContext: null };
+  if (remoteContext) {
+    const detail = `${catalogUri} uses the JSON-LD context ${remoteContext}, which Solid.Drive does not load. Store the catalog as Turtle, or with the context inside the document.`;
+    return { quads: [], failure: "unreadable", error: new CatalogReadError("unreadable", catalogUri, `Could not read ${catalogUri}: ${detail}`), marked: false, hasComments: false };
+  }
+  const damagedFromStart =
+    quads.length === 0 && parseError !== null && (isJsonLd ? mentionsCatalogTerms(text) : hasCatalogStatementsAfterDamage(text, catalogUri));
   if (quads.length === 0 && !damagedFromStart && !isEmptyDocument(text, isJsonLd, parseError)) {
     const detail = parseError ? parseError.message : `${catalogUri} holds text but no RDF statement.`;
     return {
