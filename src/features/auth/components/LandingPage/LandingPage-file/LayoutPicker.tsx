@@ -98,7 +98,7 @@ const AppearancePicker: FunctionComponent<{ readonly headingId: string }> = ({ h
         })}
       </landing-layout-grid>
       {showHint && (
-        <p id={APPEARANCE_HINT_ID} className="landing__card-lead">
+        <p id={APPEARANCE_HINT_ID} className="landing__appearance-hint">
           {translate('landing.layoutPicker.appearance.darkUnavailable')}
         </p>
       )}

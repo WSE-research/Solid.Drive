@@ -500,6 +500,13 @@ landing-hero-form .landing__appearance-heading {
   color: var(--text-secondary);
 }
 
+/* Not .landing__card-lead: the hero form hides that class, and this note must stay visible. */
+.landing__appearance-hint {
+  margin: 6px 0 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
 .landing landing-layout-grid.landing__appearance-grid {
   grid-template-columns: repeat(3, 1fr);
 }
