@@ -134,6 +134,27 @@ describe('softDeleteFile on a catalogued file', () => {
     expect(deleted.map(({ url }) => url)).toEqual([binary, index, container]);
   });
 
+  it('moves a file whose stored name differs from the download link of its catalog row', async () => {
+    // LDO stores `a#b.txt` at `<container>/a`, while the row's accessURL says `a%23b.txt`.
+    const pod = new FakePod(root);
+    const shortContainer = `${root}docs/ab/`;
+    const shortIndex = `${shortContainer}index.ttl`;
+    const shortBinary = `${shortContainer}a`;
+    pod.write(shortBinary, REPORT);
+    pod.write(shortIndex, `<> a <${DOCUMENT}> .`, 'text/turtle');
+    const link = `${shortContainer}a%23b.txt`;
+    const shortEntry: SharedEntry = { ...entry, metadataUri: shortIndex, binaryUri: link };
+
+    const result = await softDeleteFile({
+      containerUri: shortContainer, storageRootUri: root, catalogUri, entry: shortEntry, ownerWebId: owner, fetch: pod.fetch,
+      uniqueSuffix: 'i', catalogRow: { uri: shortIndex, accessURL: link },
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    expect(pod.body(`${trashItem}payload`)).toBe(REPORT);
+    expect(pod.has(shortContainer)).toBe(false);
+  });
+
   it('keeps an extra resource of the container: the whole container goes to the Recycle Bin and comes back with its catalog row', async () => {
     const pod = await seed();
     const extra = `${container}notes-of-another-app.ttl`;

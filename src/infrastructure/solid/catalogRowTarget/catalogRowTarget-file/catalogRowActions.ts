@@ -12,7 +12,7 @@ import { RDF_NAMESPACES } from "@/config";
 import { changeCatalog } from "@/infrastructure/solid/catalog";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import type { FetchFn } from "@/types/solid";
-import { holdsOnlyTheFile, rowBinaryUri } from "./catalogRowTarget";
+import { holdsOnlyTheFile } from "./catalogRowTarget";
 import type { RowTarget } from "./catalogRowTarget";
 
 const { namedNode } = DataFactory;
@@ -29,17 +29,16 @@ const DCAT_DISTRIBUTION = namedNode(`${RDF_NAMESPACES.DCAT}distribution`);
  * file, so the answer is false for it too.
  *
  * @param target - A file target from `resolveCatalogRowTarget`
- * @param accessUrl - The row's `dcat:accessURL`
  * @param fetch - Authenticated fetch
  * @returns True when the container holds only the file
  * @throws Error if the container cannot be listed
  *
  * @public
  */
-export async function containerHoldsOnlyTheFile(target: RowTarget, accessUrl: string | null | undefined, fetch: FetchFn): Promise<boolean> {
+export async function containerHoldsOnlyTheFile(target: RowTarget, fetch: FetchFn): Promise<boolean> {
   if (target.kind !== "file") return false;
   const children = await listContainerChildren(target.containerUri, fetch, { missingAsEmpty: true });
-  return holdsOnlyTheFile(target, rowBinaryUri(target, accessUrl), children);
+  return holdsOnlyTheFile(target, children);
 }
 
 /**

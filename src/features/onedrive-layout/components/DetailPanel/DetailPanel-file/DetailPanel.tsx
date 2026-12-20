@@ -266,6 +266,7 @@ const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
           {details.metadataUri && (
             <EditableDescription
               metadataUri={details.metadataUri}
+              containerUri={details.uri}
               catalogUri={catalogUri}
               catalogEntryUri={details.catalogEntryUri}
               initial={details.description}

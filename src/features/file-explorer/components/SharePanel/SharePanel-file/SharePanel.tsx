@@ -123,7 +123,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   const { session } = useSolidAuth();
   const ownerWebId = session.webId ?? "";
 
-  const { refusal, shareRefusal, grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
+  const { refusal, shareRefusal, grantees, hasOtherRules, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
     containerUri,
     catalogUri,
     appContainerUri,
@@ -182,7 +182,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
         <>
           {hasNoGrantees ? (
             <p className="share-panel__placeholder">
-              {translate("sharePanel.notShared")}
+              {translate(hasOtherRules ? "sharePanel.notSharedByApp" : "sharePanel.notShared")}
             </p>
           ) : (
             validGrantees.map((webId) => (
@@ -193,6 +193,12 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
                 disabled={isSaving}
               />
             ))
+          )}
+
+          {hasOtherRules && (
+            <p className="share-panel__placeholder" role="note">
+              {translate("sharePanel.otherAccessRules")}
+            </p>
           )}
 
           {shareRefusal && (

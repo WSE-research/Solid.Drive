@@ -211,23 +211,24 @@ test("A row of another app that names a whole folder through its index.ttl moves
   await page.locator(".odl-dialog-content").getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".odl-dialog-content")).toHaveCount(0);
 
-  // Moving it to the Recycle bin moves nothing, and says why.
+  // Moving it to the Recycle bin moves nothing: it offers to remove only the row from the list.
   await page.locator("selection-actions").getByRole("button", { name: "Move to bin", exact: true }).click();
   const dialog = page.locator("confirm-dialog");
   await expect(dialog).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await expect(dialog).toContainText("holds more than one file");
+  await expect(dialog).toContainText("Remove only the entry");
+  await shot(page, "only the row of a folder can be removed");
   await dialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(page.locator(".toast").last()).toContainText("Nothing was moved or deleted", { timeout: UI_TIMEOUTS.medium });
-  await expect(page.locator(".toast").last()).toContainText("holds more than one file");
-  await shot(page, "move refused for a folder");
+  await expect.poll(async () => await catalogIris(peach.authedFetch, peach.pod), { timeout: UI_TIMEOUTS.medium }).not.toContain(`${folder}index.ttl`);
 
-  // Everything is where it was, nothing went to the Recycle bin, and nobody else can read any of it.
+  // Every file is where it was, only the row is gone, nothing went to the Recycle bin, and nobody else can read any of it.
   for (const file of [`${folder}index.ttl`, ...files]) {
     expect((await peach.authedFetch(file)).status, file).toBe(200);
     expect((await parni.authedFetch(file)).ok, file).toBe(false);
   }
   expect((await peach.authedFetch(`${peach.pod.storageRoot}trash/catalog.ttl`)).status).toBe(404);
   expect((await peach.authedFetch(`${folder}.acl`)).status).toBe(404);
-  expect(await catalogIris(peach.authedFetch, peach.pod)).toContain(`${folder}index.ttl`);
+  expect(await catalogIris(peach.authedFetch, peach.pod)).not.toContain(`${folder}index.ttl`);
 
   await close();
 });

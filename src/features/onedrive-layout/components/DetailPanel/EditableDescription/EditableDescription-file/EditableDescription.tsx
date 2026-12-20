@@ -2,8 +2,10 @@
  * Inline-editable description input for the DetailPanel. On blur or
  * Enter it saves the description into the file's catalog row
  * (`dcterms:description`), where the panel reads it, and then into the
- * file's own `index.ttl` (`schema:description`). Surfaces failures via
- * the notification context.
+ * file's own `index.ttl` (`schema:description`), but only when the file's
+ * container holds that one file: a folder of another app that has an
+ * `index.ttl` keeps that document as it is. Surfaces failures via the
+ * notification context.
  *
  * @packageDocumentation
  */
@@ -13,6 +15,7 @@ import type { ChangeEvent, FunctionComponent, KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLdo, useSolidAuth } from '@ldo/solid-react';
 import { setCatalogEntryDescription } from '@/infrastructure/solid/catalog';
+import { containerHoldsOnlyTheFile } from '@/infrastructure/solid/catalogRowTarget';
 import { setFileDescription } from '@/infrastructure/solid/fileMetadata';
 import { isSolidLeaf } from '@/infrastructure/solid/resourceGuards';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
@@ -21,6 +24,8 @@ import { notifyCatalogChanged } from '@/shared/hooks/useCatalogVersion';
 interface EditableDescriptionProps {
   /** The file's `index.ttl` */
   metadataUri: string;
+  /** The file's own container, which `metadataUri` lies in */
+  containerUri: string;
   /** The catalog the panel reads the file's row from; undefined while it is not known */
   catalogUri: string | undefined;
   /** IRI of the file's row in that catalog; undefined when the file has none */
@@ -46,6 +51,7 @@ export const EditableDescription: FunctionComponent<EditableDescriptionProps> = 
 
 const DescriptionEditor: FunctionComponent<EditableDescriptionProps> = ({
   metadataUri,
+  containerUri,
   catalogUri,
   catalogEntryUri,
   initial,
@@ -116,8 +122,20 @@ const DescriptionEditor: FunctionComponent<EditableDescriptionProps> = ({
         return;
       }
 
-      // Then the file's own description, so the two agree.
+      // Then the file's own description, so the two agree. A row
+      // `private/index.ttl` names the whole folder `private/`, whose
+      // `index.ttl` belongs to another app: it is written only when the
+      // listing shows one file, and left as it is when it shows more or
+      // cannot be read.
       try {
+        const isOneFile = await containerHoldsOnlyTheFile(
+          { kind: 'file', rowUri: metadataUri, containerUri, metadataUri },
+          solidFetch,
+        );
+        if (!isOneFile) {
+          onSaved?.();
+          return;
+        }
         await setFileDescription({ metadataUri, description, fetch: solidFetch });
         // The classic layout's file card reads index.ttl through LDO;
         // reload LDO's copy if it holds one, so it does not show the old text.
@@ -135,6 +153,7 @@ const DescriptionEditor: FunctionComponent<EditableDescriptionProps> = ({
     value,
     initialValue,
     metadataUri,
+    containerUri,
     catalogUri,
     catalogEntryUri,
     solidFetch,
