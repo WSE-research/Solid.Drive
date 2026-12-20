@@ -55,6 +55,23 @@ interface UseCatalogBreadcrumbsReturn {
 }
 
 /**
+ * True when `link` names `address` once both are written in normal form
+ * (host in lower case, no default port), as {@link resolveCatalogUri}
+ * returns the catalog address. A link that is not a URL matches only as
+ * written.
+ *
+ * @internal
+ */
+function isSameAddress(link: string, address: string | undefined): boolean {
+  if (!address) return false;
+  try {
+    return new URL(link).href === new URL(address).href;
+  } catch {
+    return link === address;
+  }
+}
+
+/**
  * Resolves the catalog for `profile`/`storageRootUri`, registers the
  * storage root's own catalog entry, and builds `currentUri`'s breadcrumb
  * trail from the result.
@@ -93,8 +110,9 @@ export function useCatalogBreadcrumbs({
   // A link on the WebID counts wherever it points: writing one more would
   // give the WebID two. The old link on the profile document counts only
   // when it names the catalog in use; one outside the storage, which is
-  // not used, must not keep the WebID link from being written.
-  const profileHasCatalog = !!profile?.catalog && (profile.catalogOnWebId || profile.catalog === catalogUri);
+  // not used, must not keep the WebID link from being written. The link is
+  // compared in normal form, as resolveCatalogUri returns the address.
+  const profileHasCatalog = !!profile?.catalog && (profile.catalogOnWebId || isSameAddress(profile.catalog, catalogUri));
 
   const { entries, folderTitles, folderIndex, loading, problem, marked, hasComments } = useCatalog(catalogUri);
 
