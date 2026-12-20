@@ -7,6 +7,8 @@ Only a file or folder of the owner's storage in the app's layout is shared (see 
 
 For an item listed with a file row, the container is listed when the access list is read and again before each grant, and shared with anyone more only when it holds that one file (`containerHoldsOnlyTheFile`): a row `private/index.ttl` names the whole folder `private/`, and sharing it would open everything in it. When it holds more, `shareRefusal` is `notOneFile` and `grant` writes nothing, but the access list is still read and `revoke` still works, so a file shared before another app added files to its container can be closed again. The grantees' shared catalogs and discovery access are then left as they are.
 
+An item listed without a catalog row is not shared as a file either: the row is what says that its container is one Solid.drive wrote, and a folder of another app with an `index.ttl` and other documents looks the same. `shareRefusal` is then `notInLayout`, with the same effect as `notOneFile`: the access list is read, `revoke` works, `grant` writes nothing.
+
 A grant or revoke changes only the read grants that Solid.drive writes (see link:../../../../infrastructure/wac/aclManager/[aclManager]) and keeps every other rule of the access rule, such as public read, a co-editor's write access, or another app's Read and Append. `grantees` lists only the agents of those read grants (`readReadGrantAgents`).
 
 == Actions
@@ -27,7 +29,7 @@ A grant or revoke changes only the read grants that Solid.drive writes (see link
 | Value | Description
 
 | `refusal` | Why the item is no file or folder of the owner (a `RowTargetProblem`), or `null`; while it is set, nothing is read or written
-| `shareRefusal` | Why the item may not be shared with anyone more: `refusal`, or `notOneFile` for a file row's container that holds more than the file; `null` when it may be shared. Only `grant` is refused for `notOneFile`
+| `shareRefusal` | Why the item may not be shared with anyone more: `refusal`, `notOneFile` for a file row's container that holds more than the file, or `notInLayout` for a file item without a catalog row; `null` when it may be shared. Only `grant` is refused for `notOneFile` and for a file item without a row
 | `aclUri` | Discovered ACL URI for the container (`null` until `loadAcl` completes)
 | `grantees` | WebIDs of contacts currently granted access
 | `loading` | `true` while `loadAcl` is in progress

@@ -70,7 +70,8 @@ interface UseAclManagerReturn {
   /**
    * Why the item may not be shared with anyone more: `refusal`, or, for an
    * item listed with a file row whose container holds more than that file,
-   * `notOneFile`. Null when it may be shared. Only `grant` is refused for
+   * `notOneFile`, or, for an item listed without a catalog row, `notInLayout`.
+   * Null when it may be shared. Only `grant` is refused for
    * `notOneFile`: the access list is still read, and access given before
    * can still be revoked.
    */
@@ -114,6 +115,12 @@ interface UseAclManagerReturn {
  * before another app added files to its container must not stay open
  * because of them.
  *
+ * An item with no catalog row is not shared as a file either: the row is
+ * what says that its container is one Solid.drive wrote, and a folder of
+ * another app with an `index.ttl` and other documents looks the same.
+ * `shareRefusal` is then `notInLayout`, with the same effect as
+ * `notOneFile`.
+ *
  * Only the read grants that Solid.drive writes are listed and rewritten
  * (see `mergeReadGrantsTurtle`); every other rule of the access rule
  * stays as it is.
@@ -132,17 +139,21 @@ export function useAclManager(
   const { fetch: solidFetch } = useSolidAuth();
   const rowUri = catalogRow?.uri;
   const rowAccessUrl = catalogRow?.accessURL;
-  const rowCheck = useMemo((): { refusal: RowTargetProblem | null; fileTarget: RowTarget | null } => {
+  const rowCheck = useMemo((): { refusal: RowTargetProblem | null; fileTarget: RowTarget | null; isUnlistedFile: boolean } => {
     const context = { storageRootUri, webId: ownerWebId, catalogUri };
     if (rowUri !== undefined) {
       const check = checkItemRow(containerUri, { uri: rowUri }, context);
-      return { refusal: check.refusal, fileTarget: check.target?.kind === "file" ? check.target : null };
+      return { refusal: check.refusal, fileTarget: check.target?.kind === "file" ? check.target : null, isUnlistedFile: false };
     }
     const result = resolveCatalogRowTarget(sharedEntry.metadataUri, context);
-    if (!result.ok) return { refusal: result.problem, fileTarget: null };
-    return { refusal: isTargetContainer(result, containerUri) ? null : "notInLayout", fileTarget: null };
+    if (!result.ok) return { refusal: result.problem, fileTarget: null, isUnlistedFile: false };
+    // Without a row, nothing says which resource of the container is the
+    // file, or that the container is a file's at all: a folder of another
+    // app can hold an index.ttl and any documents. Such an item is not
+    // shared as a file (see `shareRefusal`).
+    return { refusal: isTargetContainer(result, containerUri) ? null : "notInLayout", fileTarget: null, isUnlistedFile: result.target.kind === "file" };
   }, [rowUri, sharedEntry.metadataUri, storageRootUri, ownerWebId, catalogUri, containerUri]);
-  const { fileTarget } = rowCheck;
+  const { fileTarget, isUnlistedFile } = rowCheck;
   const [contentRefusal, setContentRefusal] = useState<RowTargetProblem | null>(null);
   const refusal = rowCheck.refusal;
   const shareRefusal = refusal ?? contentRefusal;
@@ -169,6 +180,10 @@ export function useAclManager(
    * one file. Sets the refusal when it does not.
    */
   const holdsOneFile = useCallback(async (): Promise<boolean> => {
+    if (isUnlistedFile) {
+      setContentRefusal("notInLayout");
+      return false;
+    }
     if (!fileTarget) {
       setContentRefusal(null);
       return true;
@@ -176,7 +191,7 @@ export function useAclManager(
     const holds = await containerHoldsOnlyTheFile(fileTarget, rowAccessUrl, solidFetch);
     setContentRefusal(holds ? null : "notOneFile");
     return holds;
-  }, [fileTarget, rowAccessUrl, solidFetch]);
+  }, [fileTarget, isUnlistedFile, rowAccessUrl, solidFetch]);
 
   const loadAcl = useCallback(async () => {
     if (refusal) {
