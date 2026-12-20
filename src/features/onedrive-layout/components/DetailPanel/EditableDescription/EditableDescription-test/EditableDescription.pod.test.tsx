@@ -13,8 +13,10 @@ import { useCatalogVersion } from '@/shared/hooks/useCatalogVersion';
 import { EditableDescription } from '../EditableDescription-file/EditableDescription';
 
 const CATALOG = 'https://pod.example/catalog.ttl';
-const FILE_A = 'https://pod.example/docs/a.txt/index.ttl';
-const FILE_B = 'https://pod.example/docs/b.txt/index.ttl';
+const CONTAINER_A = 'https://pod.example/docs/a.txt/';
+const CONTAINER_B = 'https://pod.example/docs/b.txt/';
+const FILE_A = `${CONTAINER_A}index.ttl`;
+const FILE_B = `${CONTAINER_B}index.ttl`;
 const SCHEMA_DESCRIPTION = 'http://schema.org/description';
 
 /**
@@ -43,6 +45,7 @@ class Pod {
     const intercepted = await this.intercept(method, url);
     if (intercepted) return intercepted;
 
+    if (method === 'GET' && url.endsWith('/')) return this.listing(url);
     const doc = this.docs.get(url);
     if (method === 'GET' || method === 'HEAD') {
       if (!doc) return new Response(null, { status: 404 });
@@ -59,6 +62,13 @@ class Pod {
     }
     return new Response(null, { status: 405 });
   };
+
+  /** The documents directly below a container, as a Solid server lists them. */
+  private listing(container: string): Response {
+    const children = [...this.docs.keys()].filter((url) => url.startsWith(container) && !url.slice(container.length).includes('/'));
+    const body = `@prefix ldp: <http://www.w3.org/ns/ldp#> .\n<${container}> a ldp:Container ${children.map((child) => `; ldp:contains <${child}>`).join(' ')} .`;
+    return new Response(body, { status: 200, headers: { 'Content-Type': 'text/turtle' } });
+  }
 
   writes(): string[] {
     return this.requests.filter((request) => request.method !== 'GET' && request.method !== 'HEAD').map((request) => request.url);
@@ -99,7 +109,7 @@ const indexDescriptions = (file: string) =>
   new Store(new Parser({ baseIRI: file }).parse(pod.text(file))).getObjects(file, SCHEMA_DESCRIPTION, null).map((term) => term.value);
 
 const editorFor = (file: string) => (
-  <EditableDescription metadataUri={file} catalogUri={CATALOG} catalogEntryUri={file} initial={shownDescription(file)} />
+  <EditableDescription metadataUri={file} containerUri={file.slice(0, -'index.ttl'.length)} catalogUri={CATALOG} catalogEntryUri={file} initial={shownDescription(file)} />
 );
 
 /** Holds the first read of the catalog until the test lets it fail or pass. */
@@ -255,5 +265,39 @@ describe('EditableDescription on a Pod: a save never reaches another file', () =
     fireEvent.blur(screen.getByRole('textbox'));
     expect(pod.writes()).toEqual([CATALOG, FILE_A]);
     expect(shownDescription(FILE_A)).toBe('A: old text edited');
+  });
+});
+
+describe('EditableDescription on a Pod: a folder of another app that has an index.ttl', () => {
+  const FOLDER = 'https://pod.example/private/';
+  const FOLDER_INDEX = `${FOLDER}index.ttl`;
+  const OTHER_APP_INDEX = indexTurtle(FOLDER_INDEX, 'Private', 'Z: its own text');
+
+  beforeEach(() => {
+    mockShowError.mockClear();
+    pod = new Pod();
+    pod.seed(CATALOG, `
+      @prefix dcat: <http://www.w3.org/ns/dcat#> .
+      @prefix dcterms: <http://purl.org/dc/terms/> .
+      <${CATALOG}> a dcat:Catalog ; dcat:dataset <${FOLDER_INDEX}> .
+      <${FOLDER_INDEX}> a dcat:Dataset ; dcterms:title "Private" ; dcterms:description "old text" .
+    `);
+    pod.seed(FOLDER_INDEX, OTHER_APP_INDEX);
+    pod.seed(`${FOLDER}taxes.pdf`, 'PDF');
+    pod.seed(`${FOLDER}diary.txt`, 'TXT');
+  });
+
+  it('keeps the new description in the catalog row and leaves the folder\'s index.ttl untouched', async () => {
+    const user = userEvent.setup();
+    render(<EditableDescription metadataUri={FOLDER_INDEX} containerUri={FOLDER} catalogUri={CATALOG} catalogEntryUri={FOLDER_INDEX} initial="old text" />);
+    const input = screen.getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'new text{Enter}');
+    await waitFor(() => expect(shownDescription(FOLDER_INDEX)).toBe('new text'));
+    await waitFor(() => expect(input).not.toBeDisabled());
+
+    expect(pod.text(FOLDER_INDEX)).toBe(OTHER_APP_INDEX);
+    expect(pod.writes()).toEqual([CATALOG]);
+    expect(mockShowError).not.toHaveBeenCalled();
   });
 });

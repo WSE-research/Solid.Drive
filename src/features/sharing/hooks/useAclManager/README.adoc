@@ -32,6 +32,7 @@ A grant or revoke changes only the read grants that Solid.drive writes (see link
 | `shareRefusal` | Why the item may not be shared with anyone more: `refusal`, `notOneFile` for a file row's container that holds more than the file, or `notInLayout` for a file item without a catalog row; `null` when it may be shared. Only `grant` is refused for `notOneFile` and for a file item without a row
 | `aclUri` | Discovered ACL URI for the container (`null` until `loadAcl` completes)
 | `grantees` | WebIDs of contacts currently granted access
+| `hasOtherRules` | True when the access rule holds rules besides Solid.drive's read grants and the owner's own (`hasOtherAccessRules`): someone may read through them without being in `grantees`, and Solid.drive neither lists nor revokes that access
 | `loading` | `true` while `loadAcl` is in progress
 | `error` | Error message string if the last operation failed, otherwise `null`
 | `isSaving` | `true` while a `grant` or `revoke` is in progress

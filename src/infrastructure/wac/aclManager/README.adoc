@@ -13,6 +13,7 @@ All ACL documents are serialized using N3 via `rdfUtils.serializeTurtle`.
 | `readAclDocument(aclUri, fetch)` | Returns an ACL document's raw Turtle text, or `null` on 404
 | `writeAclDocument(aclUri, turtle, fetch)` | PUTs raw Turtle to an ACL document
 | `readAclAgents(aclUri, fetch)` | Parses an ACL Turtle document and returns agent WebIDs with read (but not write) access
+| `hasOtherAccessRules(aclUri, resourceUri, ownerWebId, scope, fetch)` | True when the access rule holds an authorization that is neither one of those read grants nor a rule that names only the owner: an origin-limited, list-only, Read and Append, public, group, or co-editor rule, a rule with an extra statement, one that spells the resource differently, or one without an agent. Someone may read through such a rule without being listed by `readReadGrantAgents`
 | `readReadGrantAgents(aclUri, resourceUri, scope, fetch)` | Returns the agents of the read grants this module writes for the resource in that scope (see below), the ones `mergeReadGrantsTurtle` rewrites
 | `writeAcl(aclUri, containerUri, ownerWebId, agentWebIds, fetch)` | Writes a full ACL: owner with Read/Write/Control + `acl:default`; grantees with Read + `acl:default`
 | `writeListOnlyAcl(...)` | Writes an ACL where grantees can list the container but do not inherit access to child resources

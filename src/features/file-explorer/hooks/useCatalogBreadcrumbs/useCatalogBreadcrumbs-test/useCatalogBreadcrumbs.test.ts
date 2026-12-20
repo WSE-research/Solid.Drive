@@ -110,6 +110,18 @@ describe('useCatalogBreadcrumbs', () => {
     expect(outside.current.profileHasCatalog).toBe(false);
   });
 
+  it('counts the old link on the profile document when it names the catalog in use in another spelling, so that no WebID link is written for it', () => {
+    const { result: otherSpelling } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile: profileWith('HTTPS://POD.example:443/catalog.ttl', false), storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
+    expect(otherSpelling.current.profileHasCatalog).toBe(true);
+
+    const { result: notAUrl } = renderHook(() =>
+      useCatalogBreadcrumbs({ profile: profileWith('catalog.ttl', false), storageRootUri, currentUri, rootLabel: 'My Pod' }),
+    );
+    expect(notAUrl.current.profileHasCatalog).toBe(false);
+  });
+
   it('counts a link on the WebID wherever it points, so that the WebID does not get a second one', () => {
     const { result } = renderHook(() =>
       useCatalogBreadcrumbs({ profile: profileWith('https://elsewhere.example/catalog.ttl', true), storageRootUri, currentUri, rootLabel: 'My Pod' }),
