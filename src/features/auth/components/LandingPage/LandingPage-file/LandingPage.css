@@ -493,7 +493,22 @@ landing-hero-form landing-layout-grid {
   gap: 8px;
 }
 
-landing-hero-form .landing__layout-card {
+landing-hero-form .landing__appearance-heading {
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.landing landing-layout-grid.landing__appearance-grid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.landing[data-narrow] landing-layout-grid.landing__appearance-grid {
+  grid-template-columns: 1fr;
+}
+
+.landing__layout-card {
   padding: 10px 14px;
   border-radius: 14px;
   background: rgba(99, 102, 241, 0.05);

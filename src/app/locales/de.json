@@ -52,17 +52,21 @@
       "classic": {
         "label": "Solid.drive Klassisch"
       },
-      "onedriveLight": {
-        "label": "OneDrive inspiriert (Hell)"
-      },
-      "onedriveDark": {
-        "label": "OneDrive inspiriert (Dunkel)"
+      "onedrive": {
+        "label": "OneDrive inspiriert"
       },
       "dropbox": {
         "label": "Dropbox inspiriert"
       },
       "gdrive": {
         "label": "Google Drive inspiriert"
+      },
+      "appearance": {
+        "heading": "Darstellung",
+        "system": "System",
+        "light": "Hell",
+        "dark": "Dunkel",
+        "darkUnavailable": "Dieser Stil hat noch keine dunkle Variante. Er wird in der hellen Variante angezeigt, deine Auswahl bleibt erhalten."
       }
     },
     "actions": {
@@ -301,18 +305,23 @@
   },
   "oneDriveLayout": {
     "classic": "Klassisch",
-    "theme": "Design",
-    "themeOption": {
-      "light": "Hell",
-      "dark": "Dunkel",
+    "style": "Stil",
+    "styleOption": {
+      "onedrive": "OneDrive",
       "dropbox": "Dropbox",
       "gdrive": "Google Drive"
     },
+    "appearance": "Darstellung",
+    "appearanceOption": {
+      "system": "System",
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "appearanceDarkUnavailable": "Dieser Stil hat noch keine dunkle Variante. Er wird in der hellen Variante angezeigt, deine Auswahl bleibt erhalten.",
     "experience": "Ansicht",
     "experienceOption": {
       "classic": "Klassisch",
-      "light": "OneDrive (Hell)",
-      "dark": "OneDrive (Dunkel)",
+      "onedrive": "OneDrive",
       "dropbox": "Dropbox",
       "gdrive": "Google Drive"
     },

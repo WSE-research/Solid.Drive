@@ -38,8 +38,12 @@ export const STORAGE_KEYS = {
   layout: "solid-drive.layout",
   /** OneDrive nav rail state: `"true"` (expanded pane) or `"false"` (icon rail). */
   navRailExpanded: "solid-drive.navRailExpanded",
-  /** OneDrive theme preference: `"dark"` (default), `"light"`, `"dropbox"` or `"gdrive"`. */
-  theme: "solid-drive.theme",
+  /** Style preference: `"onedrive"` (default), `"dropbox"` or `"gdrive"`. */
+  style: "solid-drive.style",
+  /** Appearance preference: `"system"` (default), `"light"` or `"dark"`. */
+  appearance: "solid-drive.appearance",
+  /** Value written by versions before the style/appearance split; migrated once on load. */
+  legacyTheme: "solid-drive.theme",
 } as const;
 
 /** CustomEvent names the app dispatches, fired by helpers driving in-app navigation. */
@@ -50,6 +54,6 @@ export const APP_EVENTS = {
   viewChanged: "solid-drive:view-changed",
   /** Tells `useNavRailExpanded` to re-read `STORAGE_KEYS.navRailExpanded`. */
   navRailExpandedChanged: "solid-drive:nav-rail-expanded-changed",
-  /** Tells `useThemePreference` to re-read `STORAGE_KEYS.theme`. */
+  /** Tells the style and appearance hooks to re-read `STORAGE_KEYS.style` and `STORAGE_KEYS.appearance`. */
   themeChanged: "solid-drive:theme-changed",
 } as const;

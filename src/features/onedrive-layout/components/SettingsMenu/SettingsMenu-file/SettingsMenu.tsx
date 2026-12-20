@@ -1,7 +1,8 @@
 /**
  * Gear-icon dropdown in the OneDrive topbar.
- * Hosts the language radio group and the theme select; the theme select
- * also carries the option to drop back to the classic shell.
+ * Hosts the language radio group, the style select (which also carries the
+ * option to drop back to the classic shell), the appearance select, and the
+ * accent color select.
  *
  * @packageDocumentation
  */
@@ -11,6 +12,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useTranslation } from 'react-i18next';
 import { GearIcon, CheckmarkIcon } from '@/features/onedrive-layout/icons';
 import { ThemeToggle } from '@/features/onedrive-layout/components/ThemeToggle';
+import { AppearanceToggle } from '@/features/onedrive-layout/components/AppearanceToggle';
 import { ColorSchemeToggle } from '@/features/onedrive-layout/components/ColorSchemeToggle';
 import { SUPPORTED_LANGUAGES } from '@/config';
 
@@ -65,10 +67,19 @@ export const SettingsMenu: FunctionComponent = () => {
           <DropdownMenu.Separator className="topbar-menu__separator" />
 
           <DropdownMenu.Label className="topbar-menu__label">
-            {translate('oneDriveLayout.theme', 'Theme')}
+            {translate('oneDriveLayout.style', 'Style')}
           </DropdownMenu.Label>
           <topbar-menu-row>
             <ThemeToggle />
+          </topbar-menu-row>
+
+          <DropdownMenu.Separator className="topbar-menu__separator" />
+
+          <DropdownMenu.Label className="topbar-menu__label">
+            {translate('oneDriveLayout.appearance', 'Appearance')}
+          </DropdownMenu.Label>
+          <topbar-menu-row>
+            <AppearanceToggle />
           </topbar-menu-row>
 
           <DropdownMenu.Separator className="topbar-menu__separator" />

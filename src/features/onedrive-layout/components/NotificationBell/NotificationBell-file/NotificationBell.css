@@ -42,10 +42,10 @@
   outline-offset: 2px;
 }
 
-:root[data-theme="light"] .notification-bell[data-layout="onedrive"] {
+:root[data-theme="onedrive"][data-appearance="light"] .notification-bell[data-layout="onedrive"] {
   color: #4a4a52;
 }
-:root[data-theme="light"] .notification-bell[data-layout="onedrive"]:hover {
+:root[data-theme="onedrive"][data-appearance="light"] .notification-bell[data-layout="onedrive"]:hover {
   background: rgba(0, 0, 0, 0.06);
   color: #1f1f23;
 }
@@ -103,7 +103,7 @@
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
-:root[data-theme="light"] .notification-bell__menu[data-layout="onedrive"] {
+:root[data-theme="onedrive"][data-appearance="light"] .notification-bell__menu[data-layout="onedrive"] {
   --bell-bg:           #ffffff;
   --bell-fg:           #1f1f23;
   --bell-fg-muted:    #6e6e74;

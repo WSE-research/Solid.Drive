@@ -25,7 +25,7 @@ routes, and the language switcher.
 
 . Suggested providers: sourced from `SOLID_PROVIDERS` in `@/config`; the first entry is marked recommended.
 . Custom issuer: free-form URL input validated via link:../../utils/isValidIssuerUrl[`isValidIssuerUrl`] (HTTPS required, HTTP allowed for localhost only).
-. Layout style: Classic vs OneDrive cards bound to `useLayoutPreference`; the chosen layout applies after login.
+. Layout style: Classic, OneDrive, Dropbox and Google Drive cards bound to `useExperiencePreference`, plus a separate Appearance radio group (System, Light, Dark) bound to `useAppearancePreference`; the choices apply after login.
 . Branding, route base path, GitHub repo URL: all sourced from `@/config` constants.
 . UI copy and ARIA labels: sourced from `i18n` keys under `landing.*`.
 

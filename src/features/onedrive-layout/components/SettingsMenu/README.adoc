@@ -1,10 +1,10 @@
 = SettingsMenu
 
 Gear-icon dropdown in the OneDrive topbar.
-Hosts Radix sections separated by dividers: the language radio group, the theme select, and the color scheme select. The theme select also carries the option to drop back to the classic shell.
+Hosts Radix sections separated by dividers: the language radio group, the style select, the appearance select, and the color scheme select. The style select also carries the option to drop back to the classic shell.
 
 Stateless composition.
-The language section reads / writes through `react-i18next`; the theme section delegates to link:../ThemeToggle/[ThemeToggle].
+The language section reads / writes through `react-i18next`; the style section delegates to link:../ThemeToggle/[ThemeToggle] and the appearance section to link:../AppearanceToggle/[AppearanceToggle].
 
 == Navigation
 
@@ -13,3 +13,4 @@ link:../[onedrive-layout/components]
 
 .Uses
 * link:../ThemeToggle/[ThemeToggle]
+* link:../AppearanceToggle/[AppearanceToggle]
