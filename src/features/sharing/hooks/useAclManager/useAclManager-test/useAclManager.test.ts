@@ -4,6 +4,7 @@ import { renderHook, act } from '@testing-library/react';
 const mockFetch = vi.fn();
 const mockDiscoverAclUri = vi.fn();
 const mockReadReadGrantAgents = vi.fn();
+const mockHasOtherAccessRules = vi.fn();
 const mockWriteReadGrants = vi.fn();
 const mockWriteResourceAcl = vi.fn();
 const mockEnsureDiscoveryAccess = vi.fn();
@@ -17,6 +18,7 @@ vi.mock('@ldo/solid-react', () => ({
 vi.mock('@/infrastructure/wac/aclManager', () => ({
   discoverAclUri: (...args: unknown[]) => mockDiscoverAclUri(...args),
   readReadGrantAgents: (...args: unknown[]) => mockReadReadGrantAgents(...args),
+  hasOtherAccessRules: (...args: unknown[]) => mockHasOtherAccessRules(...args),
   CONTAINER_READ: { readersInherit: true, ownerInherits: true },
   writeReadGrants: (...args: unknown[]) => mockWriteReadGrants(...args),
   writeResourceAcl: (...args: unknown[]) => mockWriteResourceAcl(...args),
@@ -64,6 +66,7 @@ describe('useAclManager', () => {
     vi.clearAllMocks();
     mockDiscoverAclUri.mockResolvedValue('https://pod.example/my-solid-app/files/doc/.acl');
     mockReadReadGrantAgents.mockResolvedValue([]);
+    mockHasOtherAccessRules.mockResolvedValue(false);
     mockWriteReadGrants.mockResolvedValue(undefined);
     mockWriteResourceAcl.mockResolvedValue(undefined);
     mockEnsureDiscoveryAccess.mockResolvedValue(undefined);
@@ -81,6 +84,17 @@ describe('useAclManager', () => {
     expect(result.current).toHaveProperty('loadAcl');
     expect(result.current).toHaveProperty('grant');
     expect(result.current).toHaveProperty('revoke');
+  });
+
+  it('tells whether the access rule holds rules besides the read grants and the owner\'s own', async () => {
+    mockHasOtherAccessRules.mockResolvedValue(true);
+    const { result } = renderAclManager();
+    expect(result.current.hasOtherRules).toBe(false);
+    await doLoadAcl(result);
+    expect(result.current.hasOtherRules).toBe(true);
+    expect(mockHasOtherAccessRules).toHaveBeenCalledWith(
+      'https://pod.example/my-solid-app/files/doc/.acl', containerUri, ownerWebId, { readersInherit: true, ownerInherits: true }, mockFetch,
+    );
   });
 
   it('returns loading as true before loadAcl is called', () => {

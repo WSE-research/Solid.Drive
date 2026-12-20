@@ -24,6 +24,7 @@ const ACL = {
   agent: namedNode(`${RDF_NAMESPACES.ACL}agent`),
   agentClass: namedNode(`${RDF_NAMESPACES.ACL}agentClass`),
   agentGroup: namedNode(`${RDF_NAMESPACES.ACL}agentGroup`),
+  origin: namedNode(`${RDF_NAMESPACES.ACL}origin`),
   accessTo: namedNode(`${RDF_NAMESPACES.ACL}accessTo`),
   default: namedNode(`${RDF_NAMESPACES.ACL}default`),
   mode: namedNode(`${RDF_NAMESPACES.ACL}mode`),
@@ -476,6 +477,62 @@ export async function readReadGrantAgents(
   const turtle = await readAclDocument(aclUri, fetch);
   if (turtle === null) return [];
   return readGrantAgentsOf(new Parser({ baseIRI: aclUri }).parse(turtle), resourceUri, scope);
+}
+
+/**
+ * Whether a parsed ACL document holds an authorization that is neither one
+ * of the read grants of this module nor a rule that names only the owner.
+ *
+ * @remarks
+ * Such a rule can give someone access that Solid.drive neither lists nor
+ * revokes: an origin-limited rule, a list-only rule, Read and Append, a
+ * public or group rule, a co-editor, a rule with an extra statement, or
+ * one that spells the resource differently. An authorization that names no
+ * agent at all counts as other too.
+ *
+ * @internal
+ */
+function hasOtherRules(quads: readonly Quad[], resourceUri: string, ownerWebId: string, scope: ReadGrantScope): boolean {
+  const readGrants = readGrantSubjects(quads, resourceUri, scope);
+  const authorizations = new Set(
+    quads.filter((parsed) => parsed.predicate.equals(RDF_TYPE) && parsed.object.equals(ACL.Authorization)).map((parsed) => termKey(parsed.subject)),
+  );
+  return [...authorizations].some((subject) => {
+    if (readGrants.has(subject)) return false;
+    const statements = quads.filter((parsed) => termKey(parsed.subject) === subject);
+    const agents = statements.filter((parsed) => parsed.predicate.equals(ACL.agent));
+    const isClassOrLimited = statements.some((parsed) => [ACL.agentClass, ACL.agentGroup, ACL.origin].some((predicate) => parsed.predicate.equals(predicate)));
+    const namesOnlyTheOwner = agents.length > 0 && agents.every((parsed) => parsed.object.termType === "NamedNode" && parsed.object.value === ownerWebId);
+    return isClassOrLimited || !namesOnlyTheOwner;
+  });
+}
+
+/**
+ * Tells whether the ACL document of a resource holds access rules other
+ * than the read grants of this module (see {@link readReadGrantAgents})
+ * and the owner's own rule. Solid.drive lists and revokes only its own
+ * read grants, so a person can read through such a rule without showing in
+ * its share list.
+ *
+ * @param aclUri - URI of the ACL document
+ * @param resourceUri - URI of the resource the document controls
+ * @param ownerWebId - WebID of the owner
+ * @param scope - Whether the grants cover the container's content
+ * @param fetch - Authenticated fetch function
+ * @returns True when there is such a rule; false when there is none or no document
+ *
+ * @public
+ */
+export async function hasOtherAccessRules(
+  aclUri: string,
+  resourceUri: string,
+  ownerWebId: string,
+  scope: ReadGrantScope,
+  fetch: FetchFn,
+): Promise<boolean> {
+  const turtle = await readAclDocument(aclUri, fetch);
+  if (turtle === null) return false;
+  return hasOtherRules(new Parser({ baseIRI: aclUri }).parse(turtle), resourceUri, ownerWebId, scope);
 }
 
 /**

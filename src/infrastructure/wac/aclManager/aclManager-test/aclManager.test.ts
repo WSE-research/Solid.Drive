@@ -13,6 +13,7 @@ import {
   readAclAgents,
   readAclDocument,
   readReadGrantAgents,
+  hasOtherAccessRules,
   writeAcl,
   writeAclDocument,
   writeListOnlyAcl,
@@ -659,6 +660,36 @@ ${OWNER_RULE}
       const merged = mergeReadGrantsTurtle(ownerReadsOnly, ACL_URI, CONTAINER, OWNER, [], CONTAINER_SCOPE);
 
       expect(new Set(getModesForAgent(merged, OWNER, ACL_URI))).toEqual(new Set([`${ACL_NS}Read`, `${ACL_NS}Write`, `${ACL_NS}Control`]));
+    });
+  });
+
+  describe("hasOtherAccessRules", () => {
+    const OWNER_RULE = `<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.`;
+    const READ_GRANT = `<#read-0> a acl:Authorization; acl:agent <${ALICE}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`;
+    const check = (rules: string) => hasOtherAccessRules(ACL_URI, CONTAINER, OWNER, CONTAINER_SCOPE, makeFetch({ [ACL_URI]: { status: 200, body: `${PREFIXES}\n${rules}\n` } }));
+
+    it("finds none in a document of the owner's rule and the read grants the app writes", async () => {
+      expect(await check(`${OWNER_RULE}\n${READ_GRANT}`)).toBe(false);
+      expect(await check(OWNER_RULE)).toBe(false);
+    });
+
+    it("finds none when there is no document", async () => {
+      expect(await hasOtherAccessRules(ACL_URI, CONTAINER, OWNER, CONTAINER_SCOPE, makeFetch({}))).toBe(false);
+    });
+
+    it.each([
+      ["an origin-limited rule", `<#app> a acl:Authorization; acl:agent <${BOB}>; acl:origin <https://app.example>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`],
+      ["a list-only rule", `<#list-0> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.`],
+      ["a Read and Append rule", `<#poster> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Append.`],
+      ["a read rule with an extra statement", `<#read-1> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read; <http://www.w3.org/2000/01/rdf-schema#label> "Bob".`],
+      ["a read rule that spells the resource differently", `<#read-1> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <https://pod.example/photos/holiday%2Epng/>; acl:default <https://pod.example/photos/holiday%2Epng/>; acl:mode acl:Read.`],
+      ["a public rule", `<#public> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`],
+      ["a group rule", `<#team> a acl:Authorization; acl:agentGroup <https://pod.example/groups#team>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`],
+      ["a co-editor's rule", `<#editor> a acl:Authorization; acl:agent <${EDITOR}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write.`],
+      ["a rule that names the owner and another agent", `<#both> a acl:Authorization; acl:agent <${OWNER}>, <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write.`],
+      ["a rule that names no agent", `<#nobody> a acl:Authorization; acl:accessTo <./>; acl:mode acl:Read.`],
+    ])("finds %s next to the owner's rule and a read grant", async (_label, rule) => {
+      expect(await check(`${OWNER_RULE}\n${READ_GRANT}\n${rule}`)).toBe(true);
     });
   });
 

@@ -258,6 +258,8 @@
     "grant": "Gewähren",
     "loadingAccessList": "Zugriffsliste wird geladen…",
     "notShared": "Noch mit niemandem geteilt.",
+    "notSharedByApp": "Solid.drive hat dies mit niemandem geteilt.",
+    "otherAccessRules": "Für dieses Element bestehen weitere Zugriffsregeln, daher können auch hier nicht aufgeführte Personen es lesen. Sie werden außerhalb von Solid.drive verwaltet und lassen sich hier nicht widerrufen.",
     "shareWith": "Teilen mit",
     "addContacts": "Fügen Sie Kontakte in der Seitenleiste hinzu, um Dateien zu teilen.",
     "allHaveAccess": "Alle Kontakte haben bereits Zugriff.",

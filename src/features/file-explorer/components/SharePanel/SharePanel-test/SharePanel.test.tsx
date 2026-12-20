@@ -10,6 +10,7 @@ let mockAclState = {
   refusal: null as string | null,
   shareRefusal: null as string | null,
   grantees: [] as string[],
+  hasOtherRules: false,
   loading: false,
   error: null as string | null,
   isSaving: false,
@@ -90,6 +91,7 @@ describe('SharePanel', () => {
       refusal: null,
       shareRefusal: null,
       grantees: [],
+      hasOtherRules: false,
       loading: false,
       error: null,
       isSaving: false,
@@ -153,6 +155,19 @@ describe('SharePanel', () => {
   it('shows "not shared" when no grantees', () => {
     render(<SharePanel {...baseProps} />);
     expect(screen.getByText('sharePanel.notShared')).toBeInTheDocument();
+  });
+
+  it('says that other access rules exist, and does not say "not shared", when someone may read through a rule Solid.drive did not write', () => {
+    mockAclState.hasOtherRules = true;
+    render(<SharePanel {...baseProps} />);
+    expect(screen.getByRole('note')).toHaveTextContent('sharePanel.otherAccessRules');
+    expect(screen.queryByText('sharePanel.notShared')).not.toBeInTheDocument();
+    expect(screen.getByText('sharePanel.notSharedByApp')).toBeInTheDocument();
+  });
+
+  it('shows no note about other access rules when there are none', () => {
+    render(<SharePanel {...baseProps} />);
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 
   it('renders GranteeRow for each grantee with revoke button', () => {

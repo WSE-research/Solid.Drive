@@ -258,6 +258,8 @@
     "grant": "Grant",
     "loadingAccessList": "Loading access list…",
     "notShared": "Not shared with anyone yet.",
+    "notSharedByApp": "Solid.drive has not shared this with anyone.",
+    "otherAccessRules": "Other access rules exist for this item, so people who are not listed here may be able to read it. They are managed outside Solid.drive and cannot be revoked here.",
     "shareWith": "Share with",
     "addContacts": "Add contacts in the sidebar to share files.",
     "allHaveAccess": "All contacts already have access.",
