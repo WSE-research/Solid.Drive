@@ -16,23 +16,35 @@ import type { Page } from "@playwright/test";
  * re-tints the accent, so it doubles as coverage for the new feature.
  */
 
-const THEMES = ["dark", "light", "dropbox", "gdrive"] as const;
+/** The looks to capture: a style plus the appearance that is stored for it. */
+const THEMES = [
+  { name: "dark", style: "onedrive", appearance: "dark" },
+  { name: "light", style: "onedrive", appearance: "light" },
+  { name: "dropbox", style: "dropbox", appearance: "light" },
+  { name: "gdrive", style: "gdrive", appearance: "light" },
+] as const;
 const SCHEMES = ["indigo", "emerald", "amber", "rose"] as const;
 
 const SHOWCASE_DIR = resolve(process.cwd(), "e2e", "screenshots", "showcase");
 
 /** Applies a theme + scheme the way the app's hooks do, and settles. */
-const applyAppearance = async (page: Page, theme: string, scheme: string): Promise<void> => {
+const applyAppearance = async (
+  page: Page,
+  look: (typeof THEMES)[number],
+  scheme: string,
+): Promise<void> => {
   await page.evaluate(
-    ({ theme, scheme }) => {
-      localStorage.setItem("solid-drive.theme", theme);
+    ({ look, scheme }) => {
+      localStorage.setItem("solid-drive.style", look.style);
+      localStorage.setItem("solid-drive.appearance", look.appearance);
       localStorage.setItem("solid-drive.color-scheme", scheme);
-      document.documentElement.setAttribute("data-theme", theme);
+      document.documentElement.setAttribute("data-theme", look.style);
+      document.documentElement.setAttribute("data-appearance", look.appearance);
       document.documentElement.setAttribute("data-scheme", scheme);
       window.dispatchEvent(new CustomEvent("solid-drive:theme-changed"));
       window.dispatchEvent(new CustomEvent("solid-drive:color-scheme-changed"));
     },
-    { theme, scheme },
+    { look, scheme },
   );
   // Let the token transitions settle before the screenshot.
   await page.waitForTimeout(250);
@@ -81,9 +93,9 @@ test("captures My Files across every theme and color scheme", async ({ browser, 
   for (const theme of THEMES) {
     for (const scheme of SCHEMES) {
       await applyAppearance(page, theme, scheme);
-      if (theme === "dark") brandByScheme[scheme] = await readBrand(page);
+      if (theme.name === "dark") brandByScheme[scheme] = await readBrand(page);
       await page.screenshot({
-        path: resolve(SHOWCASE_DIR, `my-files-${theme}-${scheme}.png`),
+        path: resolve(SHOWCASE_DIR, `my-files-${theme.name}-${scheme}.png`),
       });
     }
   }

@@ -109,12 +109,12 @@ describe('TopBar — settings dropdown', () => {
     expect(mockChangeLanguage).toHaveBeenCalledWith('de');
   });
 
-  it('settings menu exposes the theme select, whose Classic option flips the layout preference', async () => {
+  it('settings menu exposes the style select, whose Classic option flips the layout preference', async () => {
     localStorage.setItem('solid-drive.layout', 'onedrive');
     const user = userEvent.setup();
     renderTopBar();
     await user.click(screen.getByRole('button', { name: /settings/i }));
-    await user.click(screen.getByRole('combobox', { name: /theme/i }));
+    await user.click(screen.getByRole('combobox', { name: /style/i }));
     await user.click(await screen.findByRole('option', { name: /classic/i }));
     expect(localStorage.getItem('solid-drive.layout')).toBe('classic');
   });

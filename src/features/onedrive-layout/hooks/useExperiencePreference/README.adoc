@@ -1,17 +1,17 @@
 = useExperiencePreference
 
-Presents the layout and theme preferences as one *experience* value: the classic shell, or the OneDrive shell wearing one of its themes.
+Presents the layout and style preferences as one *experience* value: the classic shell, or the OneDrive shell wearing one of its styles.
 
-The two preferences underneath are orthogonal — link:../useLayoutPreference/[useLayoutPreference] picks the shell, link:../useThemePreference/[useThemePreference] restyles the OneDrive one — but users pick a look, not a pair of axes.
-This hook owns the translation between the two views of that state, so the landing page's experience picker, the classic header's switcher, and the OneDrive shell's own Theme select cannot drift apart.
+The two preferences underneath are orthogonal — link:../useLayoutPreference/[useLayoutPreference] picks the shell, link:../useThemePreference/[useThemePreference] restyles the OneDrive one; the appearance (System, Light, Dark) is a third, separate setting in link:../useThemePreference/[useThemePreference] — but users pick a look, not a pair of axes.
+This hook owns the translation between the two views of that state, so the landing page's experience picker, the classic header's switcher, and the OneDrive shell's own Style select cannot drift apart.
 
-Picking a theme writes *both* halves (layout `onedrive` plus that theme), so a single interaction lands the user in the restyled shell.
-Picking `classic` moves only the layout axis: the theme styles the OneDrive shell alone, so the last theme choice survives a later return to it.
+Picking a style writes *both* halves (layout `onedrive` plus that style), so a single interaction lands the user in the restyled shell.
+Picking `classic` moves only the layout axis: the style restyles the OneDrive shell alone, so the last style choice survives a later return to it.
 
 == Exports
 
-`Experience`:: `'classic' | Theme`. Every theme is its own experience; the theme axis is not a hidden second step behind a single "OneDrive" entry.
-`EXPERIENCES`:: Every valid experience in picker order, derived from `THEMES` so a new theme joins every picker by construction.
+`Experience`:: `'classic' | Style`. Every style is its own experience; OneDrive is one entry, and light or dark is not part of it.
+`EXPERIENCES`:: Every valid experience in picker order, derived from `STYLES` so a new style joins every picker by construction.
 `isExperience(value)`:: Type guard for the union, for narrowing untyped DOM event values.
 `useExperiencePreference()`:: Returns `[experience, setExperience]`.
 

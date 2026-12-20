@@ -1,7 +1,7 @@
 = ColorSchemeToggle
 
 Settings-menu select for the OneDrive accent *color scheme* — Indigo
-(default), Emerald, Amber, or Rose — rendered next to the Theme row as a
+(default), Emerald, Amber, or Rose — rendered next to the Style and Appearance rows as a
 "Color [Indigo v]" control.
 
 Stateless wrapper around link:../../hooks/useColorScheme/[useColorScheme].

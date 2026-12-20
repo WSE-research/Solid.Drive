@@ -6,10 +6,10 @@ import { shot } from "../helpers/screenshots";
 
 /**
  * The landing page's experience picker. One card for the classic layout
- * plus one card per available theme of the OneDrive shell — the cards are
- * derived from the exported THEMES list, so every theme (currently light,
- * dark and dropbox) is visible and pickable before login, and a future
- * fourth theme joins the picker by construction. Picking a theme card
+ * plus one card per available style of the OneDrive shell — the cards are
+ * derived from the exported STYLES list, so every style (currently OneDrive,
+ * Dropbox and Google Drive) is visible and pickable before login, and a future
+ * style joins the picker by construction. Picking a theme card
  * writes BOTH preferences (layout `onedrive` + that theme). The point of
  * offering the themes before login is that the user lands in the restyled
  * shell without ever opening the Settings menu, which the signed-in test
@@ -18,8 +18,7 @@ import { shot } from "../helpers/screenshots";
 
 const CARD_NAMES = {
   classic: /classic|klassisch/i,
-  light: /onedrive.*(light|hell)/i,
-  dark: /onedrive.*(dark|dunkel)/i,
+  onedrive: /onedrive/i,
   dropbox: /dropbox/i,
   gdrive: /google drive/i,
 } as const;
@@ -33,9 +32,9 @@ const storedPreferences = (page: Page) =>
   page.evaluate(
     (keys) => ({
       layout: localStorage.getItem(keys.layout),
-      theme: localStorage.getItem(keys.theme),
+      style: localStorage.getItem(keys.style),
     }),
-    { layout: STORAGE_KEYS.layout, theme: STORAGE_KEYS.theme },
+    { layout: STORAGE_KEYS.layout, style: STORAGE_KEYS.style },
   );
 
 test("the landing page offers every available theme and applies a pick on click", async ({
@@ -44,11 +43,10 @@ test("the landing page offers every available theme and applies a pick on click"
   test.setTimeout(TEST_TIMEOUTS.short);
   await gotoLanding(page);
 
-  // The classic card plus one card per available theme, all visible
+  // The classic card plus one card per available style, all visible
   // before login.
   await expect(page.getByRole("radio", { name: CARD_NAMES.classic })).toBeVisible();
-  await expect(page.getByRole("radio", { name: CARD_NAMES.light })).toBeVisible();
-  await expect(page.getByRole("radio", { name: CARD_NAMES.dark })).toBeVisible();
+  await expect(page.getByRole("radio", { name: CARD_NAMES.onedrive })).toBeVisible();
   await expect(page.getByRole("radio", { name: CARD_NAMES.dropbox })).toBeVisible();
   await expect(page.getByRole("radio", { name: CARD_NAMES.gdrive })).toBeVisible();
 
@@ -63,34 +61,28 @@ test("the landing page offers every available theme and applies a pick on click"
     "aria-checked",
     "true",
   );
-  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", theme: "dropbox" });
+  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", style: "dropbox" });
   await shot(page, "dropbox experience selected");
 
   // Every other theme is equally pickable — no theme is a hidden second
   // step behind a layout card.
-  await page.getByRole("radio", { name: CARD_NAMES.light }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light", {
+  await page.getByRole("radio", { name: CARD_NAMES.onedrive }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "onedrive", {
     timeout: UI_TIMEOUTS.short,
   });
-  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", theme: "light" });
+  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", style: "onedrive" });
 
   await page.getByRole("radio", { name: CARD_NAMES.gdrive }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "gdrive", {
     timeout: UI_TIMEOUTS.short,
   });
-  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", theme: "gdrive" });
-
-  await page.getByRole("radio", { name: CARD_NAMES.dark }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", {
-    timeout: UI_TIMEOUTS.short,
-  });
-  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", theme: "dark" });
+  expect(await storedPreferences(page)).toEqual({ layout: "onedrive", style: "gdrive" });
 
   // The classic card only moves the layout axis; the last theme choice
   // survives for a later return to the OneDrive shell.
   await page.getByRole("radio", { name: CARD_NAMES.classic }).click();
-  expect(await storedPreferences(page)).toEqual({ layout: "classic", theme: "dark" });
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await storedPreferences(page)).toEqual({ layout: "classic", style: "gdrive" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "gdrive");
 });
 
 test("picking Dropbox at login lands the user in the restyled shell without touching Settings", async ({
@@ -127,4 +119,75 @@ test("picking Dropbox at login lands the user in the restyled shell without touc
   await shot(page, "dropbox shell entered from the landing pick");
 
   await context.close();
+});
+
+test("the landing page offers System, Light and Dark as a separate appearance setting", async ({
+  page,
+}) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await gotoLanding(page);
+
+  const appearance = page.getByRole("radiogroup", { name: /appearance|darstellung/i });
+  await expect(appearance.getByRole("radio")).toHaveCount(3);
+  await expect(appearance.getByRole("radio", { name: /system/i })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  // A new user follows the operating system: dark here, with no choice made.
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "onedrive");
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
+
+  // The system appearance changing while the app is open needs no reload.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
+    timeout: UI_TIMEOUTS.short,
+  });
+
+  await appearance.getByRole("radio", { name: /dark|dunkel/i }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark", {
+    timeout: UI_TIMEOUTS.short,
+  });
+  expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.appearance)).toBe(
+    "dark",
+  );
+
+  // Dropbox has no dark variant: its light variant is shown, the choice is kept,
+  // and the user is told.
+  await page.getByRole("radio", { name: CARD_NAMES.dropbox }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
+    timeout: UI_TIMEOUTS.short,
+  });
+  await expect(page.getByText(/no dark variant yet|noch keine dunkle Variante/i)).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.appearance)).toBe(
+    "dark",
+  );
+  await shot(page, "dropbox with the dark appearance chosen");
+});
+
+test("an earlier stored theme is migrated once on load", async ({ page }) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+  await page.addInitScript((key) => {
+    if (!localStorage.getItem("migration-seeded")) {
+      localStorage.setItem("migration-seeded", "1");
+      localStorage.setItem(key, "dark");
+    }
+  }, STORAGE_KEYS.legacyTheme);
+  await gotoLanding(page);
+
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "onedrive");
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
+  const stored = await page.evaluate(
+    (keys) => ({
+      style: localStorage.getItem(keys.style),
+      appearance: localStorage.getItem(keys.appearance),
+      legacy: localStorage.getItem(keys.legacy),
+    }),
+    {
+      style: STORAGE_KEYS.style,
+      appearance: STORAGE_KEYS.appearance,
+      legacy: STORAGE_KEYS.legacyTheme,
+    },
+  );
+  expect(stored).toEqual({ style: "onedrive", appearance: "dark", legacy: null });
 });

@@ -25,8 +25,10 @@ vi.mock('@/features/auth/components/LanguageSwitcher', () => ({
 
 const layoutSetter = vi.fn();
 let currentLayout: 'classic' | 'onedrive' = 'classic';
-const themeSetter = vi.fn();
-let currentTheme: 'dark' | 'light' | 'dropbox' | 'gdrive' = 'dark';
+const styleSetter = vi.fn();
+let currentStyle: 'onedrive' | 'dropbox' | 'gdrive' = 'onedrive';
+const appearanceSetter = vi.fn();
+let currentAppearance: 'system' | 'light' | 'dark' = 'system';
 
 // The two preferences are mocked at their own module paths, so the real
 // useExperiencePreference below runs its translation rule against them: the
@@ -37,10 +39,9 @@ vi.mock('@/features/onedrive-layout/hooks/useLayoutPreference', () => ({
 }));
 
 vi.mock('@/features/onedrive-layout/hooks/useThemePreference', () => ({
-  useThemePreference: () => [currentTheme, themeSetter],
-  THEMES: ['light', 'dark', 'dropbox', 'gdrive'],
-  isTheme: (value: unknown) =>
-    ['light', 'dark', 'dropbox', 'gdrive'].includes(value as string),
+  useStylePreference: () => [currentStyle, styleSetter],
+  STYLES: ['onedrive', 'dropbox', 'gdrive'],
+  isStyle: (value: unknown) => ['onedrive', 'dropbox', 'gdrive'].includes(value as string),
 }));
 
 vi.mock('@/features/onedrive-layout', async () => {
@@ -51,8 +52,11 @@ vi.mock('@/features/onedrive-layout', async () => {
     ...experience,
     useLayoutPreference: () => [currentLayout, layoutSetter],
     isLayout: (value: unknown) => value === 'classic' || value === 'onedrive',
-    useThemePreference: () => [currentTheme, themeSetter],
-    THEMES: ['light', 'dark', 'dropbox', 'gdrive'],
+    useStylePreference: () => [currentStyle, styleSetter],
+    useAppearancePreference: () => [currentAppearance, appearanceSetter],
+    APPEARANCES: ['system', 'light', 'dark'],
+    hasDarkVariant: (style: string) => style === 'onedrive',
+    STYLES: ['onedrive', 'dropbox', 'gdrive'],
     InstallAppButton: () => null,
   };
 });
@@ -121,7 +125,8 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   currentLayout = 'classic';
-  currentTheme = 'dark';
+  currentStyle = 'onedrive';
+  currentAppearance = 'system';
   observedWidth = 0;
   (useSolidAuth as ReturnType<typeof vi.fn>).mockReturnValue({
     session: { isActive: false, webId: undefined },
@@ -153,11 +158,10 @@ describe('LandingPage — structure', () => {
     expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(realProviders.length);
   });
 
-  it('renders the classic choice plus one card per available theme', () => {
+  it('renders the classic choice plus one card per available style', () => {
     renderWithRouter(<LandingPage />);
     expect(screen.getByText('landing.layoutPicker.classic.label')).toBeInTheDocument();
-    expect(screen.getByText('landing.layoutPicker.onedriveLight.label')).toBeInTheDocument();
-    expect(screen.getByText('landing.layoutPicker.onedriveDark.label')).toBeInTheDocument();
+    expect(screen.getByText('landing.layoutPicker.onedrive.label')).toBeInTheDocument();
     expect(screen.getByText('landing.layoutPicker.dropbox.label')).toBeInTheDocument();
     expect(screen.getByText('landing.layoutPicker.gdrive.label')).toBeInTheDocument();
   });
@@ -276,9 +280,7 @@ describe('LandingPage — login action', () => {
 });
 
 describe('LandingPage — experience picker', () => {
-  const getCard = (
-    key: 'classic' | 'onedriveLight' | 'onedriveDark' | 'dropbox',
-  ): HTMLElement =>
+  const getCard = (key: 'classic' | 'onedrive' | 'dropbox'): HTMLElement =>
     screen.getByRole('radio', {
       name: new RegExp(`landing\\.layoutPicker\\.${key}\\.label`, 'i'),
     });
@@ -288,49 +290,105 @@ describe('LandingPage — experience picker', () => {
     expect(getCard('classic')).toHaveAttribute('aria-checked', 'true');
   });
 
-  it('marks the card of the active theme as checked on the OneDrive layout', () => {
+  it('marks the card of the active style as checked on the OneDrive layout', () => {
     currentLayout = 'onedrive';
-    currentTheme = 'dropbox';
+    currentStyle = 'dropbox';
     renderWithRouter(<LandingPage />);
     expect(getCard('dropbox')).toHaveAttribute('aria-checked', 'true');
-    expect(getCard('onedriveLight')).toHaveAttribute('aria-checked', 'false');
-    expect(getCard('onedriveDark')).toHaveAttribute('aria-checked', 'false');
+    expect(getCard('onedrive')).toHaveAttribute('aria-checked', 'false');
     expect(getCard('classic')).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('marks the light card as checked when the OneDrive layout wears the light theme', () => {
-    currentLayout = 'onedrive';
-    currentTheme = 'light';
+  it('offers OneDrive as one card, not one per light and dark', () => {
     renderWithRouter(<LandingPage />);
-    expect(getCard('onedriveLight')).toHaveAttribute('aria-checked', 'true');
-    expect(getCard('dropbox')).toHaveAttribute('aria-checked', 'false');
+    const labels = screen
+      .getAllByRole('radio')
+      .map((radio) => radio.textContent)
+      .filter((text) => text?.startsWith('landing.layoutPicker.') && !text.includes('appearance'));
+    expect(labels).toEqual([
+      'landing.layoutPicker.classic.label',
+      'landing.layoutPicker.onedrive.label',
+      'landing.layoutPicker.dropbox.label',
+      'landing.layoutPicker.gdrive.label',
+    ]);
   });
 
-  it('selecting a theme card sets the OneDrive layout and that theme', () => {
+  it('selecting a style card sets the OneDrive layout and that style', () => {
     renderWithRouter(<LandingPage />);
     fireEvent.click(getCard('dropbox'));
     expect(layoutSetter).toHaveBeenCalledWith('onedrive');
-    expect(themeSetter).toHaveBeenCalledWith('dropbox');
-
-    fireEvent.click(getCard('onedriveLight'));
-    expect(themeSetter).toHaveBeenCalledWith('light');
+    expect(styleSetter).toHaveBeenCalledWith('dropbox');
   });
 
-  it('selecting the card of the already-active theme only moves the layout axis', () => {
-    currentTheme = 'dark';
+  it('selecting the card of the already-active style only moves the layout axis', () => {
+    currentStyle = 'onedrive';
     renderWithRouter(<LandingPage />);
-    fireEvent.click(getCard('onedriveDark'));
+    fireEvent.click(getCard('onedrive'));
     expect(layoutSetter).toHaveBeenCalledWith('onedrive');
-    expect(themeSetter).not.toHaveBeenCalled();
+    expect(styleSetter).not.toHaveBeenCalled();
   });
 
-  it('selecting Classic never touches the theme axis', () => {
+  it('selecting Classic never touches the style axis', () => {
     currentLayout = 'onedrive';
-    currentTheme = 'dropbox';
+    currentStyle = 'dropbox';
     renderWithRouter(<LandingPage />);
     fireEvent.click(getCard('classic'));
     expect(layoutSetter).toHaveBeenCalledWith('classic');
-    expect(themeSetter).not.toHaveBeenCalled();
+    expect(styleSetter).not.toHaveBeenCalled();
+  });
+});
+
+describe('LandingPage — appearance picker', () => {
+  const getAppearance = (key: 'system' | 'light' | 'dark'): HTMLElement =>
+    screen.getByRole('radio', { name: `landing.layoutPicker.appearance.${key}` });
+
+  it('is a labelled radio group with System, Light and Dark', () => {
+    renderWithRouter(<LandingPage />);
+    const group = screen.getByRole('radiogroup', {
+      name: 'landing.layoutPicker.appearance.heading',
+    });
+    expect(group.querySelectorAll('[role="radio"]')).toHaveLength(3);
+  });
+
+  it('announces the current choice and defaults to System', () => {
+    renderWithRouter(<LandingPage />);
+    expect(getAppearance('system')).toHaveAttribute('aria-checked', 'true');
+    expect(getAppearance('light')).toHaveAttribute('aria-checked', 'false');
+    expect(getAppearance('dark')).toHaveAttribute('aria-checked', 'false');
+  });
+
+  it('every option is a focusable button', () => {
+    renderWithRouter(<LandingPage />);
+    for (const key of ['system', 'light', 'dark'] as const) {
+      expect(getAppearance(key).tagName).toBe('BUTTON');
+    }
+  });
+
+  it('choosing an appearance stores it without touching layout or style', () => {
+    renderWithRouter(<LandingPage />);
+    fireEvent.click(getAppearance('dark'));
+    expect(appearanceSetter).toHaveBeenCalledWith('dark');
+    expect(layoutSetter).not.toHaveBeenCalled();
+    expect(styleSetter).not.toHaveBeenCalled();
+  });
+
+  it('tells the user when the style has no dark variant and Dark is chosen', () => {
+    currentStyle = 'dropbox';
+    currentAppearance = 'dark';
+    renderWithRouter(<LandingPage />);
+    expect(screen.getByText('landing.layoutPicker.appearance.darkUnavailable')).toBeInTheDocument();
+    expect(getAppearance('dark')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows no note for OneDrive with Dark, nor for Dropbox with System', () => {
+    currentAppearance = 'dark';
+    const { unmount } = renderWithRouter(<LandingPage />);
+    expect(screen.queryByText('landing.layoutPicker.appearance.darkUnavailable')).toBeNull();
+    unmount();
+    currentStyle = 'dropbox';
+    currentAppearance = 'system';
+    renderWithRouter(<LandingPage />);
+    expect(screen.queryByText('landing.layoutPicker.appearance.darkUnavailable')).toBeNull();
   });
 });
 

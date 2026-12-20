@@ -101,11 +101,13 @@ test("landing page renders the provider trigger, custom issuer input, layout pic
   await expect(page.getByRole("button", { name: PROVIDERS_TRIGGER_NAME })).toBeVisible();
   await expect(page.getByPlaceholder(CUSTOM_ISSUER_PLACEHOLDER)).toBeVisible();
   await expect(page.getByRole("radio", { name: /classic|klassisch/i })).toBeVisible();
-  // One card per available theme: the OneDrive shell's light and dark looks
-  // plus the Dropbox-inspired restyle.
-  await expect(page.getByRole("radio", { name: /onedrive.*(light|hell)/i })).toBeVisible();
-  await expect(page.getByRole("radio", { name: /onedrive.*(dark|dunkel)/i })).toBeVisible();
+  // One card per style: OneDrive (one card, not one per light and dark),
+  // Dropbox and Google Drive; the appearance is its own radio group.
+  await expect(page.getByRole("radio", { name: /onedrive/i })).toBeVisible();
   await expect(page.getByRole("radio", { name: /dropbox/i })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /google drive/i })).toBeVisible();
+  const appearance = page.getByRole("radiogroup", { name: /appearance|darstellung/i });
+  await expect(appearance.getByRole("radio")).toHaveCount(3);
   await expect(page.getByRole("button", { name: LOGIN_BUTTON_NAME })).toBeVisible();
   await expect(page.getByRole("link", { name: /create a pod|pod erstellen/i })).toBeVisible();
 });
@@ -186,12 +188,24 @@ test("picking a layout writes the preference to localStorage", async ({ page }) 
   test.setTimeout(TEST_TIMEOUTS.short);
   await gotoLanding(page);
 
-  await page.getByRole("radio", { name: /onedrive.*(dark|dunkel)/i }).click();
+  await page.getByRole("radio", { name: /onedrive/i }).click();
+  await page
+    .getByRole("radiogroup", { name: /appearance|darstellung/i })
+    .getByRole("radio", { name: /dark|dunkel/i })
+    .click();
   const stored = await page.evaluate(
-    (key) => window.localStorage.getItem(key),
-    STORAGE_KEYS.layout,
+    (keys) => ({
+      layout: window.localStorage.getItem(keys.layout),
+      style: window.localStorage.getItem(keys.style),
+      appearance: window.localStorage.getItem(keys.appearance),
+    }),
+    {
+      layout: STORAGE_KEYS.layout,
+      style: STORAGE_KEYS.style,
+      appearance: STORAGE_KEYS.appearance,
+    },
   );
-  expect(stored).toBe("onedrive");
+  expect(stored).toEqual({ layout: "onedrive", style: "onedrive", appearance: "dark" });
 });
 
 test("the No Pod link navigates to the onboarding sub-route and renders the four steps", async ({ page }) => {
