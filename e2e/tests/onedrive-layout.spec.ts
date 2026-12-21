@@ -24,7 +24,7 @@ test("user opts into the OneDrive layout from the Classic header", async ({ brow
   await expect(page.locator("auth-logged-in")).toBeVisible({ timeout: UI_TIMEOUTS.medium });
   await page
     .getByRole("combobox", EXPERIENCE_SWITCHER)
-    .selectOption({ label: "OneDrive (Dark)" });
+    .selectOption({ label: "OneDrive" });
 
   await expect(page.getByTestId("onedrive-layout-root")).toBeVisible({ timeout: UI_TIMEOUTS.short });
   await expect(page.locator("nav-rail")).toBeVisible();
@@ -45,7 +45,7 @@ test("user switches back to the Classic layout from the TopBar settings menu", a
   await enterOneDriveLayout(page);
 
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("combobox", { name: "Theme" }).click();
+  await page.getByRole("combobox", { name: "Style" }).click();
   await page.getByRole("option", { name: "Classic" }).click();
 
   await expect(page.locator("header.site-header")).toBeVisible({ timeout: UI_TIMEOUTS.short });
@@ -67,12 +67,12 @@ test("the Classic header switches straight into the Google-Drive-inspired theme"
   // Every theme is offered in the Classic header itself — no detour through
   // the OneDrive shell's Settings menu.
   await expect(switcher).toHaveValue("classic");
-  await expect(switcher.locator("option")).toHaveCount(5);
+  await expect(switcher.locator("option")).toHaveCount(4);
 
   await switcher.selectOption("gdrive");
 
   // One interaction moves both axes: the OneDrive shell mounts wearing the
-  // Google Drive theme.
+  // Google Drive style.
   await expect(page.getByTestId("onedrive-layout-root")).toBeVisible({
     timeout: UI_TIMEOUTS.short,
   });
@@ -83,11 +83,11 @@ test("the Classic header switches straight into the Google-Drive-inspired theme"
     await page.evaluate(
       (keys) => ({
         layout: localStorage.getItem(keys.layout),
-        theme: localStorage.getItem(keys.theme),
+        style: localStorage.getItem(keys.style),
       }),
-      { layout: STORAGE_KEYS.layout, theme: STORAGE_KEYS.theme },
+      { layout: STORAGE_KEYS.layout, style: STORAGE_KEYS.style },
     ),
-  ).toEqual({ layout: "onedrive", theme: "gdrive" });
+  ).toEqual({ layout: "onedrive", style: "gdrive" });
 
   // Not merely the attribute: the tokens GoogleDriveTheme.css installs
   // actually resolve in the shell the Classic header just opened.
@@ -97,16 +97,16 @@ test("the Classic header switches straight into the Google-Drive-inspired theme"
   expect(pageToken).toBe("#f8fafd");
   await shot(page, "gdrive shell entered from the classic header");
 
-  // Going back to Classic moves only the layout axis, so the theme is still
+  // Going back to Classic moves only the layout axis, so the style is still
   // there for the next visit.
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("combobox", { name: "Theme" }).click();
+  await page.getByRole("combobox", { name: "Style" }).click();
   await page.getByRole("option", { name: "Classic" }).click();
 
   await expect(page.locator("header.site-header")).toBeVisible({ timeout: UI_TIMEOUTS.short });
   await expect(page.getByRole("combobox", EXPERIENCE_SWITCHER)).toHaveValue("classic");
   expect(
-    await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.theme),
+    await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.style),
   ).toBe("gdrive");
 
   await close();

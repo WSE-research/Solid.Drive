@@ -3,7 +3,7 @@
 Inline editable description input for the DetailPanel. On blur or on Enter it saves the description in two places, so that what the panel shows and what the file says agree:
 
 . the file's catalog row (`dcterms:description`), with `setCatalogEntryDescription` from link:../../../../../infrastructure/solid/catalog/[catalog]. The panel reads the description from this row, and so do sharing, the Recycle Bin, and Solid.Sync. After the write the component calls `notifyCatalogChanged`, so the catalog is read again and the panel shows the saved text after a new selection or a reload.
-. the file's own `index.ttl` (`schema:description`), with `setFileDescription` from link:../../../../../infrastructure/solid/fileMetadata/[fileMetadata]. If LDO holds a copy of `index.ttl` (the classic layout's file card reads it), that copy is read again.
+. the file's own `index.ttl` (`schema:description`), with `setFileDescription` from link:../../../../../infrastructure/solid/fileMetadata/[fileMetadata], but only when the file's container holds that one file (`containerHoldsOnlyTheFile` of link:../../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget], listed uncached right before the write). A row `private/index.ttl` names the whole folder `private/`, whose `index.ttl` belongs to another app; for such a folder that document is left as it is and the description is kept in the catalog row only, without an error. If the listing cannot be read, the document is left as it is as well, and the toast about the file's own metadata is shown. If LDO holds a copy of `index.ttl` (the classic layout's file card reads it), that copy is read again.
 
 The row comes first. If it cannot be written (no catalog, no row for the file, the row was removed meanwhile, or the request fails), nothing is written, an error toast says the description could not be saved, and the field shows the stored text again. If only `index.ttl` cannot be written, the row keeps the new text, the field keeps it too, and a toast says that the file's own metadata could not be updated.
 
@@ -20,6 +20,7 @@ Enter leaves the field and the blur saves, and a save that is still running bloc
 | Prop | Description
 
 | `metadataUri` | URI of the file's `index.ttl`
+| `containerUri` | The file's own container, which `metadataUri` lies in
 | `catalogUri` | The catalog the panel reads the file's row from, or `undefined` while it is not known
 | `catalogEntryUri` | IRI of the file's row in that catalog, or `undefined` when the file has none
 | `initial` | The description the file's row holds, or `undefined`
@@ -37,6 +38,7 @@ link:../[DetailPanel]
 
 .Uses
 * link:../../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]
 * link:../../../../../infrastructure/solid/fileMetadata/[fileMetadata]
 * link:../../../../../infrastructure/solid/resourceGuards/[resourceGuards]
 * link:../../../../../shared/contexts/NotificationContext/[NotificationContext]

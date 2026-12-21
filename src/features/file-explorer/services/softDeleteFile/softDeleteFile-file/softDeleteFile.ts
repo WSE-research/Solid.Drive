@@ -69,7 +69,7 @@
 
 import { CONTENT_TYPES, DEFAULT_FILE_TYPE_URI, INDEX_FILE, SYSTEM_FILES, TRASH_RETENTION_DAYS } from "@/config";
 import { appendToCatalog, readCatalog, removeFromCatalog, resourceFileName } from "@/infrastructure/solid/catalog";
-import { checkItemRow, holdsOnlyTheFile, ROW_TARGET_REASONS, rowBinaryUri } from "@/infrastructure/solid/catalogRowTarget";
+import { checkItemRow, holdsOnlyTheFile, ROW_TARGET_REASONS } from "@/infrastructure/solid/catalogRowTarget";
 import type { RowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
@@ -180,11 +180,12 @@ function isBinaryCandidate(childUri: string): boolean {
  * Prefers the catalog entry's `binaryUri`, but only when it lies directly
  * in the file's own container: the row is data on the Pod, and a row that
  * names a resource elsewhere must not make a file delete copy and remove
- * that resource. Otherwise the first plausible child of the container.
+ * that resource. Otherwise the first plausible child of the container,
+ * also for a row whose named binary the container does not list.
  *
  * @internal
  */
-function pickSourceBinaryUri(containerUri: string, entry: SharedEntry, children: string[]): string | null {
+function pickSourceBinaryUri(containerUri: string, entry: SharedEntry, children: string[], rowBacked: boolean): string | null {
   const named = entry.binaryUri;
   const isOwnBinary =
     !!named &&
@@ -192,7 +193,11 @@ function pickSourceBinaryUri(containerUri: string, entry: SharedEntry, children:
     named !== entry.metadataUri &&
     !isSameResource(named, `${containerUri}${INDEX_FILE}`) &&
     isDirectChildOf(named, containerUri);
-  return isOwnBinary ? named : children.find(isBinaryCandidate) ?? null;
+  // A server can store the binary under another name than the row's link
+  // names (`a#b.txt` is stored at `a`). For a row, whose container was
+  // checked to hold one file, the listed document is then the binary.
+  const isListed = !rowBacked || children.length === 0 || children.some((child) => isSameResource(child, named!));
+  return isOwnBinary && isListed ? named : children.find(isBinaryCandidate) ?? null;
 }
 
 /**
@@ -478,12 +483,12 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
     // The container could not be listed, which says nothing about its content.
     return { ok: false, reason: errorMessage(error) };
   }
-  const sourceBinaryUri = pickSourceBinaryUri(containerUri, entry, children);
+  const sourceBinaryUri = pickSourceBinaryUri(containerUri, entry, children, rowTarget !== null);
   // A row stands for one file only where the container holds that one
   // file: a row `private/index.ttl` names the folder `private/`, whatever
   // it holds, and nothing in such a folder is moved for the row.
   const holdsOnlyTheRowsFile = !rowTarget || children.length === 0
-    || holdsOnlyTheFile(rowTarget, rowBinaryUri(rowTarget, catalogRow?.accessURL), children);
+    || holdsOnlyTheFile(rowTarget, children);
   if (!holdsOnlyTheRowsFile) return { ok: false, reason: ROW_TARGET_REASONS.notOneFile };
   const holdsMoreThanTheFile = children.some(
     (child) =>

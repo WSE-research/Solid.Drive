@@ -1,9 +1,9 @@
 = SharePanel
 
 Manage per file access sharing from within a `FileCard`.
-Loads the file container's WAC ACL to discover current grantees, then lets the owner grant or revoke access for contacts from their profile.
+Loads the file container's WAC ACL to discover current grantees, says that other access rules exist when the ACL holds rules that Solid.drive neither lists nor revokes (`sharePanel.otherAccessRules`; the empty list then reads "Solid.drive has not shared this with anyone" instead of "Not shared"), then lets the owner grant or revoke access for contacts from their profile.
 
-For an item that is no file or folder of the owner's storage in the app's layout (`refusal` of `useAclManager`, for example a row of another app that points at the profile), the panel only says why it cannot be shared (`catalogRowTarget.shareRefused` with the reason) and offers no contact; no access rule is read or written. For an item listed with a file row whose container holds more than that file (`shareRefusal` `notOneFile`), the panel still lists who can read it, with Revoke, says next to that list why it cannot be shared with anyone else (`catalogRowTarget.shareLimited` with the reason), and offers no contact. `storageRootUri` is the owner's storage root; `catalogRow` is the catalog row the item is listed with, if any, which `FileCard` and the OneDrive layout's `ShareDialog` pass through.
+For an item that is no file or folder of the owner's storage in the app's layout (`refusal` of `useAclManager`, for example a row of another app that points at the profile), the panel only says why it cannot be shared (`catalogRowTarget.shareRefused` with the reason) and offers no contact; no access rule is read or written. For an item listed with a file row whose container holds more than that file (`shareRefusal` `notOneFile`), the panel still lists who can read it, with Revoke, says next to that list why it cannot be shared with anyone else (`catalogRowTarget.shareLimited` with the reason), and offers no contact; an item without a catalog row is treated the same way (`notInLayout`), because only the row says that its container is a file of Solid.drive. `storageRootUri` is the owner's storage root; `catalogRow` is the catalog row the item is listed with, if any, which `FileCard` and the OneDrive layout's `ShareDialog` pass through.
 
 == Actions
 

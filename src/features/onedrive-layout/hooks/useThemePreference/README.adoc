@@ -1,27 +1,44 @@
 = useThemePreference
 
-Reads and persists the user's choice between the dark and light OneDrive themes.
+Reads and persists the user's look as two separate settings: the *style* (which drive the app imitates) and the *appearance* (System, Light or Dark).
 
-Defaults to `'dark'` so existing users see no change on first load.
-A corrupted or missing stored value falls back to the same default.
+`useStylePreference()` returns `[style, setStyle]` with `onedrive` (default), `dropbox` or `gdrive`.
+`useAppearancePreference()` returns `[appearance, setAppearance]` with `system` (default), `light` or `dark`.
 
-The selected theme is mirrored onto `document.documentElement` as `data-theme="dark"` or `data-theme="light"`, which is the hook that link:../../OneDriveLayout.light.css[OneDriveLayout.light.css] uses to override the dark tokens.
+`system` follows the operating system's `prefers-color-scheme`, including a change while the app is open: the effective appearance is recomputed without a reload.
+Only OneDrive has a dark variant. Dropbox and Google Drive are shown in their light variant under every appearance setting, and the stored appearance is kept, so switching back to OneDrive restores the user's Dark. The pickers tell the user when Dark is chosen for a style without a dark variant.
+
+The style is mirrored onto `document.documentElement` as `data-theme="onedrive"`, `"dropbox"` or `"gdrive"`, and the *effective* appearance as `data-appearance="light"` or `"dark"`.
+link:../../OneDriveLayout.light.css[OneDriveLayout.light.css] keys the OneDrive light variant off both attributes; the OneDrive dark variant is the base token set.
+
+== Storage and migration
+
+The style is stored under `solid-drive.style` and the appearance under `solid-drive.appearance`.
+Earlier versions stored one value under `solid-drive.theme`.
+On first read it is migrated once, then removed: `light` becomes OneDrive with Light, `dark` becomes OneDrive with Dark, `dropbox` and `gdrive` keep their style with System.
+Any other old value falls back to the defaults.
+If `localStorage` refuses the write, the old key stays and is read again next time, so the choice is not lost.
+A missing or corrupted new value falls back to the default of that setting.
 
 Every setter dispatches a `solid-drive:theme-changed` event that all live hook instances listen for.
-The hook also listens for the cross tab `storage` event.
-
+The hooks also listen for the cross tab `storage` event.
 When `localStorage` is unavailable, for example in private browsing or when quota is exceeded, the in memory state still updates for the current session.
 
 == Exports
 
-`isTheme(value)`:: Type guard for the `Theme` union.
-`useThemePreference()`:: Returns `[theme, setTheme]`.
-`applyStoredTheme()`:: Synchronous helper called from the app entry point before React mounts, so the correct theme is applied before paint.
+`Style`, `STYLES`, `isStyle(value)`:: The style union, its list in picker order, and the type guard.
+`Appearance`, `APPEARANCES`, `isAppearance(value)`:: The appearance union, its list in picker order, and the type guard.
+`hasDarkVariant(style)`:: Whether a style has a dark variant.
+`resolveAppearance(style, appearance, systemPrefersDark)`:: The light or dark variant that is shown.
+`migrateLegacyTheme(value)`:: Maps a value stored by an earlier version onto style and appearance, or `null`.
+`useStylePreference()`, `useAppearancePreference()`:: The hooks.
+`applyStoredTheme()`:: Synchronous helper called from the app entry point before React mounts. It migrates an old value, applies style and effective appearance before paint, and keeps `data-appearance` current when the operating system switches, whichever components are mounted.
 
 == See also
 
-* link:../../components/ThemeToggle/[ThemeToggle] is the segmented control that drives this hook.
-* link:../../OneDriveLayout.light.css[OneDriveLayout.light.css] holds the light token overrides.
+* link:../../components/ThemeToggle/[ThemeToggle] is the Settings menu's style select.
+* link:../../components/AppearanceToggle/[AppearanceToggle] is the Settings menu's appearance select.
+* link:../../OneDriveLayout.light.css[OneDriveLayout.light.css] holds the OneDrive light token overrides.
 
 == Navigation
 

@@ -1,7 +1,7 @@
 /**
- * Labeled dropdown letting the user pick a theme, or drop back to the
- * classic shell. Rendered inside the gear (Settings) menu as a
- * "Theme [Light v]" row, matching the OneDrive reference UI.
+ * Labeled dropdown letting the user pick a style (OneDrive, Dropbox, Google
+ * Drive), or drop back to the classic shell. Rendered inside the gear
+ * (Settings) menu as a "Style [OneDrive v]" row, matching the OneDrive reference UI.
  *
  * @packageDocumentation
  */
@@ -32,8 +32,8 @@ const ThemeOption: FunctionComponent<ThemeOptionProps> = ({ value, label }) => (
 );
 
 /**
- * Renders the Theme select bound to the persisted experience preference
- * (the layout and theme axes combined). Picking a theme keeps the OneDrive
+ * Renders the Style select bound to the persisted experience preference
+ * (the layout and style axes combined). Picking a style keeps the OneDrive
  * shell mounted and restyles it; picking "Classic" drops back to the
  * classic shell.
  *
@@ -47,16 +47,15 @@ export const ThemeToggle: FunctionComponent = () => {
     if (isExperience(value)) setExperience(value);
   };
 
-  const triggerLabel = translate('oneDriveLayout.theme', 'Theme');
-  // Derived from EXPERIENCES so adding a theme cannot leave the picker
+  const triggerLabel = translate('oneDriveLayout.style', 'Style');
+  // Derived from EXPERIENCES so adding a style cannot leave the picker
   // behind; the labels map is keyed by Experience, so TypeScript flags a
   // missing entry.
   const labels: Record<Experience, string> = {
     classic: translate('oneDriveLayout.classic', 'Classic'),
-    light: translate('oneDriveLayout.themeOption.light', 'Light'),
-    dark: translate('oneDriveLayout.themeOption.dark', 'Dark'),
-    dropbox: translate('oneDriveLayout.themeOption.dropbox', 'Dropbox'),
-    gdrive: translate('oneDriveLayout.themeOption.gdrive', 'Google Drive'),
+    onedrive: translate('oneDriveLayout.styleOption.onedrive', 'OneDrive'),
+    dropbox: translate('oneDriveLayout.styleOption.dropbox', 'Dropbox'),
+    gdrive: translate('oneDriveLayout.styleOption.gdrive', 'Google Drive'),
   };
   const options: ThemeOptionProps[] = EXPERIENCES.map((value) => ({
     value,

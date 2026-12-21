@@ -725,6 +725,18 @@ theme-toggle-row {
   width: 100%;
   padding: 4px 12px 8px;
 }
+appearance-toggle-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--odl-space-2);
+  width: 100%;
+  padding: 4px 12px 8px;
+}
+.appearance-toggle__hint {
+  margin: 0;
+  font-size: var(--odl-font-size-sm, 12px);
+  color: var(--odl-text-muted);
+}
 .theme-toggle__trigger {
   appearance: none;
   display: inline-flex;
@@ -1974,6 +1986,11 @@ file-preview-body .file-card__preview--doc {
   margin: 0;
   background: var(--odl-bg-elevated);
   color-scheme: dark;
+}
+
+/* The preview frame follows the effective appearance, like the shell around it. */
+:root[data-appearance="light"] file-preview-body .file-card__preview--doc {
+  color-scheme: light;
 }
 
 file-preview-body .file-card__preview--audio {

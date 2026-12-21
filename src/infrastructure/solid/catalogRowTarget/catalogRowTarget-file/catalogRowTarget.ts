@@ -370,10 +370,14 @@ export function rowBinaryUri(target: RowTarget, accessUrl: string | null | undef
 
 /**
  * True when what a file row's container lists is that one file: its
- * `index.ttl` and at most one other resource, which is the row's own
- * binary when the row names one, and no container.
+ * `index.ttl` and at most one other document, and no container.
  *
  * @remarks
+ * Documents are counted, not matched by name: a server can store the
+ * binary under another name than the row's `dcat:accessURL` (an upload
+ * of `a#b.txt` is stored at `a`, while the link says `a%23b.txt`), and
+ * that container still holds one file.
+ *
  * A row is data, and its URI alone cannot tell a file's container from a
  * folder that another app gave an `index.ttl`: a row
  * `private/index.ttl` names `private/`, whatever it holds. Every action
@@ -385,25 +389,21 @@ export function rowBinaryUri(target: RowTarget, accessUrl: string | null | undef
  * and a shared file has one.
  *
  * @param target - A file target from {@link resolveCatalogRowTarget}
- * @param binaryUri - The row's own binary ({@link rowBinaryUri}), if it names one
  * @param children - What the container lists
  *
  * @public
  */
-export function holdsOnlyTheFile(target: RowTarget, binaryUri: string | undefined, children: readonly string[]): boolean {
+export function holdsOnlyTheFile(target: RowTarget, children: readonly string[]): boolean {
   if (target.kind !== "file") return false;
   const container = toComparable(target.containerUri);
   if (container === null) return false;
   const index = `${container}${INDEX_FILE}`;
-  const binary = binaryUri ? toComparable(binaryUri) : null;
   const isAuxiliary = (child: string) =>
     AUXILIARY_SUFFIXES.some((suffix) => decodeSegment(child.slice(child.lastIndexOf("/") + 1)).endsWith(suffix));
   const listed = children.map(toComparable).filter((child) => child === null || !isAuxiliary(child));
   if (listed.some((child) => child === null || child.endsWith("/") || !child.startsWith(container))) return false;
   if (!listed.includes(index)) return false;
-  const others = listed.filter((child) => child !== index);
-  if (others.length > 1) return false;
-  return others.length === 0 || binary === null || others[0] === binary;
+  return listed.filter((child) => child !== index).length <= 1;
 }
 
 /**

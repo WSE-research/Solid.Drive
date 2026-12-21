@@ -4,57 +4,94 @@ import { STORAGE_KEYS, TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 import { shot } from "../helpers/screenshots";
 
 /**
- * The OneDrive theme toggle. Lives in the TopBar's Settings menu and is
- * backed by `useThemePreference`, which persists the choice to
- * localStorage and mirrors it onto `document.documentElement` as
- * `data-theme="dark" | "light" | "dropbox"`. The overrides in
- * `OneDriveLayout.light.css` and `DropboxTheme.css` are keyed off that
- * attribute, so the Dropbox test asserts on the attribute and then on the
+ * The style and appearance settings. Both live in the TopBar's Settings menu
+ * and are backed by `useThemePreference`, which persists the choices to
+ * localStorage and mirrors them onto `document.documentElement` as
+ * `data-theme="onedrive" | "dropbox" | "gdrive"` (the style) and
+ * `data-appearance="light" | "dark"` (the effective appearance). The overrides
+ * in `OneDriveLayout.light.css` and `DropboxTheme.css` are keyed off those
+ * attributes, so the Dropbox test asserts on the attribute and then on the
  * computed styles that attribute is supposed to produce -- an attribute
  * alone would still pass if the stylesheet were never loaded.
  */
 
 const openThemeSelect = async (page: Awaited<ReturnType<typeof freshLogin>>["page"]) => {
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("combobox", { name: "Theme" }).click();
+  await page.getByRole("combobox", { name: "Style" }).click();
 };
 
-test("defaults to the dark theme on first load", async ({ browser, parni }) => {
-  test.setTimeout(TEST_TIMEOUTS.short);
+const openAppearanceSelect = async (page: Awaited<ReturnType<typeof freshLogin>>["page"]) => {
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("combobox", { name: "Appearance" }).click();
+};
 
-  const { page, close } = await freshLogin(browser, parni);
-  await enterOneDriveLayout(page);
+const readStored = (page: Awaited<ReturnType<typeof freshLogin>>["page"], key: string) =>
+  page.evaluate((storageKey) => localStorage.getItem(storageKey), key);
 
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", {
-    timeout: UI_TIMEOUTS.short,
-  });
-
-  await close();
-});
-
-test("the settings menu switches to the light theme and persists across reload", async ({
+test("defaults to the OneDrive style following the system appearance", async ({
   browser,
   parni,
 }) => {
   test.setTimeout(TEST_TIMEOUTS.short);
 
   const { page, close } = await freshLogin(browser, parni);
+  await page.emulateMedia({ colorScheme: "dark" });
   await enterOneDriveLayout(page);
 
-  await openThemeSelect(page);
-  await page.getByRole("option", { name: "Light" }).click();
-
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light", {
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "onedrive", {
     timeout: UI_TIMEOUTS.short,
   });
-  const stored = await page.evaluate(
-    (storageKey) => localStorage.getItem(storageKey),
-    STORAGE_KEYS.theme,
-  );
-  expect(stored).toBe("light");
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark", {
+    timeout: UI_TIMEOUTS.short,
+  });
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByRole("combobox", { name: "Appearance" })).toHaveText(/System/);
+
+  await close();
+});
+
+test("System follows the operating system while the app is open", async ({ browser, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await enterOneDriveLayout(page);
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark", {
+    timeout: UI_TIMEOUTS.short,
+  });
+
+  await page.emulateMedia({ colorScheme: "light" });
+
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
+    timeout: UI_TIMEOUTS.short,
+  });
+
+  await close();
+});
+
+test("the settings menu switches to the light appearance and persists across reload", async ({
+  browser,
+  parni,
+}) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await enterOneDriveLayout(page);
+
+  await openAppearanceSelect(page);
+  await page.getByRole("option", { name: "Light" }).click();
+
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
+    timeout: UI_TIMEOUTS.short,
+  });
+  expect(await readStored(page, STORAGE_KEYS.appearance)).toBe("light");
+  // Light is a choice, not the system value: the style is untouched.
+  expect(await readStored(page, STORAGE_KEYS.style)).not.toBe("light");
+  await shot(page, "onedrive light appearance");
 
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light", {
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
     timeout: UI_TIMEOUTS.short,
   });
 
@@ -70,28 +107,58 @@ test("switching from light back to dark updates the document attribute", async (
   const { page, close } = await freshLogin(browser, parni);
   await enterOneDriveLayout(page);
 
-  await openThemeSelect(page);
+  await openAppearanceSelect(page);
   await page.getByRole("option", { name: "Light" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light", {
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
     timeout: UI_TIMEOUTS.short,
   });
   // Selecting an item inside the Settings dropdown leaves the parent
   // DropdownMenu open; dismiss it before opening Settings again.
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("combobox", { name: "Theme" })).toHaveCount(0, {
+  await expect(page.getByRole("combobox", { name: "Appearance" })).toHaveCount(0, {
     timeout: UI_TIMEOUTS.short,
   });
 
-  await openThemeSelect(page);
+  await openAppearanceSelect(page);
   await page.getByRole("option", { name: "Dark" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark", {
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark", {
     timeout: UI_TIMEOUTS.short,
   });
-  const stored = await page.evaluate(
-    (storageKey) => localStorage.getItem(storageKey),
-    STORAGE_KEYS.theme,
-  );
-  expect(stored).toBe("dark");
+  expect(await readStored(page, STORAGE_KEYS.appearance)).toBe("dark");
+  await shot(page, "onedrive dark appearance");
+
+  await close();
+});
+
+test("a style without a dark variant shows light and keeps the Dark choice", async ({
+  browser,
+  parni,
+}) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await enterOneDriveLayout(page);
+
+  await openAppearanceSelect(page);
+  await page.getByRole("option", { name: "Dark" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "Appearance" })).toHaveCount(0, {
+    timeout: UI_TIMEOUTS.short,
+  });
+  await openThemeSelect(page);
+  await page.getByRole("option", { name: "Dropbox" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("combobox", { name: "Style" })).toHaveCount(0, {
+    timeout: UI_TIMEOUTS.short,
+  });
+
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dropbox", {
+    timeout: UI_TIMEOUTS.short,
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light");
+  expect(await readStored(page, STORAGE_KEYS.appearance)).toBe("dark");
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(page.getByText(/no dark variant yet/i)).toBeVisible();
 
   await close();
 });
@@ -113,13 +180,13 @@ test("the settings menu switches to the Dropbox theme and actually restyles the 
   });
   const stored = await page.evaluate(
     (storageKey) => localStorage.getItem(storageKey),
-    STORAGE_KEYS.theme,
+    STORAGE_KEYS.style,
   );
   expect(stored).toBe("dropbox");
 
   // Dismiss the still-open Settings dropdown so the screenshot shows the shell.
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("combobox", { name: "Theme" })).toHaveCount(0, {
+  await expect(page.getByRole("combobox", { name: "Style" })).toHaveCount(0, {
     timeout: UI_TIMEOUTS.short,
   });
 
@@ -218,13 +285,13 @@ test("the settings menu switches to the Google Drive theme and actually restyles
   });
   const stored = await page.evaluate(
     (storageKey) => localStorage.getItem(storageKey),
-    STORAGE_KEYS.theme,
+    STORAGE_KEYS.style,
   );
   expect(stored).toBe("gdrive");
 
   // Dismiss the still-open Settings dropdown so the screenshot shows the shell.
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("combobox", { name: "Theme" })).toHaveCount(0, {
+  await expect(page.getByRole("combobox", { name: "Style" })).toHaveCount(0, {
     timeout: UI_TIMEOUTS.short,
   });
 

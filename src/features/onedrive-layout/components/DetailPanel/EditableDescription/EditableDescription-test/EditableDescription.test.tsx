@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { EditableDescription } from '../EditableDescription-file/EditableDescription';
 
 const CATALOG = 'https://pod/catalog.ttl';
-const METADATA = 'https://pod/app/doc/index.ttl';
+const CONTAINER = 'https://pod/app/doc/';
+const METADATA = `${CONTAINER}index.ttl`;
 
 const mockFetch = vi.fn();
 const mockRead = vi.fn();
@@ -28,6 +29,11 @@ vi.mock('@/infrastructure/solid/catalog', () => ({
 const mockSetFileDescription = vi.fn();
 vi.mock('@/infrastructure/solid/fileMetadata', () => ({
   setFileDescription: (...args: unknown[]) => mockSetFileDescription(...args),
+}));
+
+const mockContainerHoldsOnlyTheFile = vi.fn();
+vi.mock('@/infrastructure/solid/catalogRowTarget', () => ({
+  containerHoldsOnlyTheFile: (...args: unknown[]) => mockContainerHoldsOnlyTheFile(...args),
 }));
 
 const mockNotifyCatalogChanged = vi.fn();
@@ -57,6 +63,7 @@ const fileProps = (
   overrides: Partial<Parameters<typeof EditableDescription>[0]> = {},
 ): Parameters<typeof EditableDescription>[0] => ({
   metadataUri: METADATA,
+  containerUri: CONTAINER,
   catalogUri: CATALOG,
   catalogEntryUri: METADATA,
   initial: '',
@@ -68,6 +75,7 @@ describe('EditableDescription', () => {
     vi.clearAllMocks();
     mockSetRowDescription.mockResolvedValue({ updated: true });
     mockSetFileDescription.mockResolvedValue({ updated: true });
+    mockContainerHoldsOnlyTheFile.mockResolvedValue(true);
     mockIsFetched.mockReturnValue(false);
   });
 
@@ -207,6 +215,37 @@ describe('EditableDescription', () => {
     await waitFor(() => expect(mockShowError).toHaveBeenCalledExactlyOnceWith(ROW_ERROR));
     await waitFor(() => expect(input).toHaveValue('original'));
     expect(mockSetRowDescription).not.toHaveBeenCalled();
+    expect(mockSetFileDescription).not.toHaveBeenCalled();
+  });
+
+  it("keeps the catalog row only, and leaves index.ttl as it is, when the container holds more than one file", async () => {
+    const user = userEvent.setup();
+    mockContainerHoldsOnlyTheFile.mockResolvedValue(false);
+    const onSaved = vi.fn();
+    render(<EditableDescription {...fileProps({ initial: 'original', onSaved })} />);
+    const input = screen.getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'changed{Enter}');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+
+    expect(mockContainerHoldsOnlyTheFile).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'file', containerUri: CONTAINER, metadataUri: METADATA }),
+      mockFetch,
+    );
+    expect(mockSetRowDescription).toHaveBeenCalledWith(expect.objectContaining({ description: 'changed' }));
+    expect(mockSetFileDescription).not.toHaveBeenCalled();
+    expect(mockShowError).not.toHaveBeenCalled();
+  });
+
+  it("leaves index.ttl as it is, and says so, when the container cannot be listed", async () => {
+    const user = userEvent.setup();
+    mockContainerHoldsOnlyTheFile.mockRejectedValue(new Error('503'));
+    render(<EditableDescription {...fileProps({ initial: 'original' })} />);
+    const input = screen.getByRole('textbox');
+    await user.clear(input);
+    await user.type(input, 'changed{Enter}');
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledExactlyOnceWith(FILE_METADATA_ERROR));
+
     expect(mockSetFileDescription).not.toHaveBeenCalled();
   });
 

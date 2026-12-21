@@ -248,7 +248,6 @@ describe('useAccessRequests', () => {
 
       expect(mockContainerHoldsOnlyTheFile).toHaveBeenCalledWith(
         expect.objectContaining({ kind: 'file', containerUri: 'https://pod.example/private/' }),
-        privateRow.accessURL,
         mockFetch,
       );
       expect(mockGrantContainerReadAccess).not.toHaveBeenCalled();

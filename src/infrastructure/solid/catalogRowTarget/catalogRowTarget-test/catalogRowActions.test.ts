@@ -151,34 +151,35 @@ describe("containerHoldsOnlyTheFile", () => {
   it("lists the container, bypassing the cache, and holds for the file's index.ttl and binary", async () => {
     const fetch = listing([`${FILE}index.ttl`, `${FILE}notes.txt`]);
 
-    await expect(containerHoldsOnlyTheFile(target, `${FILE}notes.txt`, fetch)).resolves.toBe(true);
+    await expect(containerHoldsOnlyTheFile(target, fetch)).resolves.toBe(true);
     expect(fetch).toHaveBeenCalledWith(FILE, expect.objectContaining({ cache: "no-store" }));
   });
 
   it("does not hold for a folder that holds more", async () => {
     const fetch = listing([`${FILE}index.ttl`, `${FILE}notes.txt`, `${FILE}letters/`]);
 
-    await expect(containerHoldsOnlyTheFile(target, `${FILE}notes.txt`, fetch)).resolves.toBe(false);
+    await expect(containerHoldsOnlyTheFile(target, fetch)).resolves.toBe(false);
   });
 
-  it("ignores an access URL that is no binary of the file's own", async () => {
-    const fetch = listing([`${FILE}index.ttl`, `${FILE}notes.txt`]);
+  it("holds for a file stored under a shortened name, whatever name the row's download link has", async () => {
+    // LDO stores `a#b.txt` at `<container>/a`; the row says `a%23b.txt`.
+    const fetch = listing([`${FILE}index.ttl`, `${FILE}a`]);
 
-    await expect(containerHoldsOnlyTheFile(target, `${ROOT}profile/card`, fetch)).resolves.toBe(true);
+    await expect(containerHoldsOnlyTheFile(target, fetch)).resolves.toBe(true);
   });
 
   it("does not hold for a container that is gone", async () => {
-    await expect(containerHoldsOnlyTheFile(target, undefined, listing([], 404))).resolves.toBe(false);
+    await expect(containerHoldsOnlyTheFile(target, listing([], 404))).resolves.toBe(false);
   });
 
   it("throws when the container cannot be listed", async () => {
-    await expect(containerHoldsOnlyTheFile(target, undefined, listing([], 503))).rejects.toThrow();
+    await expect(containerHoldsOnlyTheFile(target, listing([], 503))).rejects.toThrow();
   });
 
   it("lists nothing for a folder target", async () => {
     const fetch = listing([]);
 
-    await expect(containerHoldsOnlyTheFile({ kind: "folder", rowUri: FILE, containerUri: FILE }, undefined, fetch)).resolves.toBe(false);
+    await expect(containerHoldsOnlyTheFile({ kind: "folder", rowUri: FILE, containerUri: FILE }, fetch)).resolves.toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
 });

@@ -339,6 +339,7 @@ export const OneDriveLayout: FunctionComponent = () => {
           sharedEntry={sharedEntry}
           storageRootUri={storageRootUri}
           catalogRow={matchedCatalogEntry}
+          isFolder={selected.kind === 'folder'}
         />
       )}
     </onedrive-layout>

@@ -97,6 +97,8 @@ type SharePanelProps = {
    * container is shared only when it holds that one file.
    */
   catalogRow?: { uri: string; accessURL?: string };
+  /** True when the item is presented as a folder; without a row it may then be shared as a whole. */
+  isFolder?: boolean;
 };
 
 /**
@@ -118,12 +120,13 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
   sharedEntry,
   storageRootUri,
   catalogRow,
+  isFolder,
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
   const ownerWebId = session.webId ?? "";
 
-  const { refusal, shareRefusal, grantees, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
+  const { refusal, shareRefusal, grantees, hasOtherRules, loading, error, isSaving, loadAcl, grant, revoke } = useAclManager(
     containerUri,
     catalogUri,
     appContainerUri,
@@ -131,6 +134,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
     sharedEntry,
     storageRootUri,
     catalogRow,
+    isFolder,
   );
 
   useEffect(() => {
@@ -182,7 +186,7 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
         <>
           {hasNoGrantees ? (
             <p className="share-panel__placeholder">
-              {translate("sharePanel.notShared")}
+              {translate(hasOtherRules ? "sharePanel.notSharedByApp" : "sharePanel.notShared")}
             </p>
           ) : (
             validGrantees.map((webId) => (
@@ -193,6 +197,12 @@ export const SharePanel: FunctionComponent<SharePanelProps> = ({
                 disabled={isSaving}
               />
             ))
+          )}
+
+          {hasOtherRules && (
+            <p className="share-panel__placeholder" role="note">
+              {translate("sharePanel.otherAccessRules")}
+            </p>
           )}
 
           {shareRefusal && (

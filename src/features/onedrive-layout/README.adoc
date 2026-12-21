@@ -27,9 +27,10 @@ link:components/views/RequestsView/[RequestsView]:: Pending inbox-based access r
 
 == Themes
 
-Two independent axes, both mirrored onto `document.documentElement` and both persisted in `localStorage`:
+Three independent settings, mirrored onto `document.documentElement` and persisted in `localStorage`. Style and appearance are separate: the style picks which drive is imitated, the appearance picks its light or dark variant.
 
-`data-theme`:: `dark` (default) | `light` | `dropbox` — owned by link:hooks/useThemePreference/[useThemePreference], picked in link:components/ThemeToggle/[ThemeToggle].
+`data-theme`:: The *style*: `onedrive` (default) | `dropbox` | `gdrive` — owned by link:hooks/useThemePreference/[useThemePreference] (`useStylePreference`), picked in link:components/ThemeToggle/[ThemeToggle] (Settings menu) and in the landing page's style cards.
+`data-appearance`:: The *effective appearance*: `light` | `dark`. The setting itself is `system` (default) | `light` | `dark` (`useAppearancePreference`), picked in link:components/AppearanceToggle/[AppearanceToggle] and in the landing page's appearance radio group. `system` follows `prefers-color-scheme`, including changes while the app is open. Only OneDrive has a dark variant; Dropbox and Google Drive are always shown light (`data-appearance="light"`), the stored choice is kept, and the pickers say so when Dark is chosen for them.
 `data-scheme`:: `indigo` (default) | `emerald` | `amber` | `rose` — owned by link:hooks/useColorScheme/[useColorScheme]; re-tints the accent and brand tokens only.
 
 Every theme is a `--odl-*` token map plus a short list of direct rules. None of them forks the markup or the component tree.
@@ -37,8 +38,8 @@ Every theme is a `--odl-*` token map plus a short list of direct rules. None of 
 .Stylesheet load order — load-bearing, and `OneDriveLayout.tsx` imports them in exactly this sequence
 [cols="1,3"]
 |===
-| `OneDriveLayout.css` | Base tokens on `:root` and every structural rule. The dark theme *is* the base.
-| `OneDriveLayout.light.css` | Light token overrides, plus the direct rules any light-on-white theme needs (destructive accents, scrims). Those direct rules are shared with the Dropbox theme; the token block and the shadows are not.
+| `OneDriveLayout.css` | Base tokens on `:root` and every structural rule. The OneDrive dark variant *is* the base.
+| `OneDriveLayout.light.css` | The OneDrive light variant (`data-theme="onedrive"` with `data-appearance="light"`): token overrides, plus the direct rules any light-on-white theme needs (destructive accents, scrims). Those direct rules are shared with the Dropbox theme; the token block and the shadows are not.
 | `OneDriveLayout.schemes.css` | The `data-scheme` accent palettes. `indigo` has no block — it falls through to the base tokens.
 | `DropboxTheme.css` | Loads last. Load order only settles ties, so tokens the base declares on `onedrive-layout` (such as `--odl-detail-width`) must be re-declared there, not on `:root` — `detail-panel` inherits from the nearer ancestor and no amount of specificity on `:root` reaches it.
 |===

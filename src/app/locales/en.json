@@ -52,17 +52,21 @@
       "classic": {
         "label": "Solid.drive Classic"
       },
-      "onedriveLight": {
-        "label": "OneDrive inspired (Light)"
-      },
-      "onedriveDark": {
-        "label": "OneDrive inspired (Dark)"
+      "onedrive": {
+        "label": "OneDrive inspired"
       },
       "dropbox": {
         "label": "Dropbox inspired"
       },
       "gdrive": {
         "label": "Google Drive inspired"
+      },
+      "appearance": {
+        "heading": "Appearance",
+        "system": "System",
+        "light": "Light",
+        "dark": "Dark",
+        "darkUnavailable": "This style has no dark variant yet. It is shown in its light variant and your choice is kept."
       }
     },
     "actions": {
@@ -268,6 +272,8 @@
     "grant": "Grant",
     "loadingAccessList": "Loading access list…",
     "notShared": "Not shared with anyone yet.",
+    "notSharedByApp": "Solid.drive has not shared this with anyone.",
+    "otherAccessRules": "Other access rules exist for this item, so people who are not listed here may be able to read it. They are managed outside Solid.drive and cannot be revoked here.",
     "shareWith": "Share with",
     "addContacts": "Add contacts in the sidebar to share files.",
     "allHaveAccess": "All contacts already have access.",
@@ -311,18 +317,23 @@
   },
   "oneDriveLayout": {
     "classic": "Classic",
-    "theme": "Theme",
-    "themeOption": {
-      "light": "Light",
-      "dark": "Dark",
+    "style": "Style",
+    "styleOption": {
+      "onedrive": "OneDrive",
       "dropbox": "Dropbox",
       "gdrive": "Google Drive"
     },
+    "appearance": "Appearance",
+    "appearanceOption": {
+      "system": "System",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "appearanceDarkUnavailable": "This style has no dark variant yet. It is shown in its light variant and your choice is kept.",
     "experience": "Experience",
     "experienceOption": {
       "classic": "Classic",
-      "light": "OneDrive (Light)",
-      "dark": "OneDrive (Dark)",
+      "onedrive": "OneDrive",
       "dropbox": "Dropbox",
       "gdrive": "Google Drive"
     },
