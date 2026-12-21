@@ -1,22 +1,32 @@
 /**
- * A small in-memory Solid server for tests that run the Recycle Bin
- * services end to end, with the real catalog, copy, delete, and
- * access-control code between them. It behaves like Community Solid
- * Server where these services depend on it:
+ * A small in-memory Solid server for tests that run uploads and the
+ * Recycle Bin end to end, with the real catalog, copy, delete, and
+ * access-control code. It behaves like Community Solid Server wherever
+ * that code depends on how the server answers.
  *
- * - A container lists its children as `ldp:contains`; auxiliary `.acl`
- *   resources are not listed.
- * - `PUT` on an existing container and `DELETE` on a non-empty one answer 409.
- * - Deleting a resource deletes its `.acl` with it.
- * - Resources carry strong entity tags; `PUT` honours `If-Match` and
- *   `If-None-Match: *`. `PATCH` answers 405, so catalog writes take the
- *   conditional-`PUT` path.
- * - `HEAD` and `GET` carry `Link: <…acl>; rel="acl"` and a full
- *   `WAC-Allow`, so the real permission and ACL discovery code runs.
+ * A container lists its children with `ldp:contains` and leaves out `.acl`
+ * files. Creating a container that already exists, or deleting one that
+ * still has children, answers 409. Deleting a resource deletes its `.acl`
+ * as well.
  *
- * Access rules are stored like any resource and are not enforced on
- * requests; {@link FakePod.accessModes} evaluates them the way Web Access
- * Control does, for assertions.
+ * Every resource has a strong ETag, and writes honour `If-Match` and
+ * `If-None-Match: *`. The pod does not offer PATCH, so catalog writes
+ * always take the conditional PUT path. `GET` and `HEAD` send the `Link`
+ * header that points to the access rule and a `WAC-Allow` header that
+ * grants the user everything, so the real permission checks run.
+ *
+ * URLs are checked the way the server checks them for a signed-in
+ * request, which is how the app always asks. A path segment the server
+ * would encode differently, such as `a+b.txt` for `a%2Bb.txt`, answers
+ * 401: Community Solid Server serves the canonical URL, and the URL in
+ * the DPoP proof of an authenticated request then no longer matches it.
+ * An unauthenticated request for the same path would be served. A segment
+ * that cannot be decoded, such as `100%.txt`, answers 500. The query and fragment are dropped, so a raw `what?.txt`
+ * or `hash#tag.txt` is stored as `what` or `hash`.
+ *
+ * Access rules are stored but not enforced. Tests read them with
+ * {@link FakePod.accessModes}, which applies them the way Web Access
+ * Control does.
  */
 
 import { Parser } from 'n3';
@@ -54,6 +64,15 @@ export interface FakePodOptions {
 
 function parentOf(url: string): string {
   return url.slice(0, url.lastIndexOf('/', url.length - 2) + 1);
+}
+
+/** The path as the server stores it, or null if a segment cannot be decoded. */
+function canonicalPath(path: string): string | null {
+  try {
+    return path.split('/').map((segment) => encodeURIComponent(decodeURIComponent(segment))).join('/');
+  } catch {
+    return null;
+  }
 }
 
 export class FakePod {
@@ -152,6 +171,8 @@ export class FakePod {
   readonly fetch: FetchFn = async (input, init) => {
     const parsed = new URL(String(input));
     parsed.hash = '';
+    // The server names a resource by its path alone, as #211 measured (`Why?.txt` stored as `Why`).
+    parsed.search = '';
     const url = parsed.href;
     const method = (init?.method ?? 'GET').toUpperCase();
     const headers: Record<string, string> = {};
@@ -166,6 +187,9 @@ export class FakePod {
     const injected = this.intercept(request, nth);
     if (injected instanceof Error) throw injected;
     if (injected) return injected;
+    const canonical = canonicalPath(parsed.pathname);
+    if (canonical === null) return new Response(null, { status: 500, statusText: 'Internal Server Error' });
+    if (canonical !== parsed.pathname) return new Response(null, { status: 401, statusText: 'Unauthorized' });
     return this.handle(url, method, headers, init);
   };
 

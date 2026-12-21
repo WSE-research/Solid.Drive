@@ -13,7 +13,7 @@ import type { ChangeEvent, FunctionComponent, KeyboardEvent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslation } from 'react-i18next';
 import type { SolidContainer } from '@ldo/connected-solid';
-import { useCreateFolder } from '@/features/file-explorer/hooks/useCreateFolder';
+import { folderCreationErrorKey, useCreateFolder } from '@/features/file-explorer/hooks/useCreateFolder';
 import { catalogWriteRefusalMessage } from '@/features/file-explorer/services/catalogReadFailure';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 
@@ -22,6 +22,8 @@ interface NewFolderDialogProps {
   parentContainer: SolidContainer;
   catalogUri: string;
   profileHasCatalog: boolean;
+  /** Each folder's URL and title as the catalog lists them. */
+  folderTitles: ReadonlyMap<string, string>;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -35,6 +37,7 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
   parentContainer,
   catalogUri,
   profileHasCatalog,
+  folderTitles,
   onOpenChange,
 }) => {
   const [translate] = useTranslation();
@@ -68,11 +71,11 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
       return;
     }
     try {
-      await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog });
+      await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
       onOpenChange(false);
     } catch (error) {
       const reason = catalogWriteRefusalMessage(error, translate);
-      showError(reason ? translate('fileExplorer.newFolderErrorReason', { reason }) : translate('fileExplorer.newFolderError'));
+      showError(reason ? translate('fileExplorer.newFolderErrorReason', { reason }) : translate(folderCreationErrorKey(error)));
     }
   }, [
     folderName,
@@ -81,6 +84,7 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
     parentContainer,
     catalogUri,
     profileHasCatalog,
+    folderTitles,
     onOpenChange,
     showError,
     translate,

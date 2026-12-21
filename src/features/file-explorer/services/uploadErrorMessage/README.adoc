@@ -1,0 +1,27 @@
+= uploadErrorMessage
+
+Provides consistent, user-facing error messages for the upload form
+and the upload tray.
+
+`knownUploadErrorMessage(error, target, translate)` returns a translated
+message for duplicate file names and invalid or reserved names.
+For validation errors, the message explains why the name is not allowed.
+For any other error, the function returns `undefined`, allowing the
+caller to provide its own fallback message.
+
+`target` contains the user-facing file name (`fileName`) and folder
+label (`folderLabel`), which are used in the error message.
+
+== See also
+
+* link:../../components/FileUpload/[FileUpload], the single-file upload form.
+* link:../../hooks/useUploadQueue/[useUploadQueue], the tray for several files.
+
+== Navigation
+
+.Parent
+link:../[file-explorer/services]
+
+.Uses
+* link:../../../../infrastructure/solid/conditionalWrite/[conditionalWrite]: `ResourceExistsError`
+* link:../../../../infrastructure/solid/resourceName/[resourceName]: `InvalidResourceNameError`

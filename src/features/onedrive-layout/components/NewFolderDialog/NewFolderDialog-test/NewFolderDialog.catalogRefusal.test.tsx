@@ -11,7 +11,8 @@ import { NoWritePreconditionError } from '@/infrastructure/solid/rdfDocumentUpda
 import { englishTranslate } from '@/features/file-explorer/services/catalogReadFailure/catalogReadFailure-test/englishTranslate';
 
 const mockCreateFolder = vi.fn();
-vi.mock('@/features/file-explorer/hooks/useCreateFolder', () => ({
+vi.mock('@/features/file-explorer/hooks/useCreateFolder', async (importOriginal) => ({
+  folderCreationErrorKey: (await importOriginal<typeof import('@/features/file-explorer/hooks/useCreateFolder')>()).folderCreationErrorKey,
   useCreateFolder: () => ({ isCreating: false, createFolder: mockCreateFolder, validateName: () => null }),
 }));
 const mockShowError = vi.fn();
@@ -29,7 +30,7 @@ const parentContainer = { uri: 'https://pod.example/my-solid-app/' } as unknown 
 
 async function createFolderNamed(name: string) {
   const user = userEvent.setup();
-  render(<NewFolderDialog open parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog onOpenChange={vi.fn()} />);
+  render(<NewFolderDialog open parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog folderTitles={new Map()} onOpenChange={vi.fn()} />);
   await user.type(screen.getByLabelText('Name'), name);
   await user.click(screen.getByRole('button', { name: 'Create' }));
 }

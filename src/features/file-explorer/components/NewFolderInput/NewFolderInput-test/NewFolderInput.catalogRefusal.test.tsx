@@ -9,7 +9,8 @@ import { CatalogReadError } from '@/infrastructure/solid/catalog';
 import { englishTranslate } from '@/features/file-explorer/services/catalogReadFailure/catalogReadFailure-test/englishTranslate';
 
 const mockCreateFolder = vi.fn();
-vi.mock('@/features/file-explorer/hooks/useCreateFolder', () => ({
+vi.mock('@/features/file-explorer/hooks/useCreateFolder', async (importOriginal) => ({
+  folderCreationErrorKey: (await importOriginal<typeof import('@/features/file-explorer/hooks/useCreateFolder')>()).folderCreationErrorKey,
   useCreateFolder: () => ({ isCreating: false, createFolder: mockCreateFolder, validateName: () => null }),
 }));
 const mockShowError = vi.fn();
@@ -26,7 +27,7 @@ const catalogUri = 'https://pod.example/catalog.ttl';
 const parentContainer = { uri: 'https://pod.example/my-solid-app/' } as unknown as SolidContainer;
 
 async function createFolderNamed(name: string) {
-  render(<NewFolderInput parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog onDone={vi.fn()} />);
+  render(<NewFolderInput parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog folderTitles={new Map()} onDone={vi.fn()} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 }

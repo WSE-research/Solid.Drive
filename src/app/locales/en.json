@@ -118,6 +118,16 @@
     "newFolderEmpty": "Folder name cannot be empty",
     "newFolderInvalidChars": "Name cannot contain: / \\ : * ? \" < > |",
     "newFolderError": "Failed to create folder",
+    "newFolderExists": "A folder with this name already exists",
+    "nameProblem": {
+      "empty": "Please enter a name.",
+      "dot-segment": "The name cannot consist only of dots and spaces.",
+      "path-separator": "The name cannot contain / or \\.",
+      "control-character": "The name contains a control character, such as a tab or a line break.",
+      "reserved": "This name is reserved for internal use by the Pod. Please choose another name.",
+      "malformed": "The name contains an invalid character.",
+      "windows-reserved-character": "The name cannot contain any of these characters: : * ? \" < > |"
+    },
     "searchPlaceholder": "Search your pod",
     "searchClearLabel": "Clear search",
     "searchNoResults": "No files match \"{{query}}\"",

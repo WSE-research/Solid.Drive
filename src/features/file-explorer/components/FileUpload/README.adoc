@@ -13,6 +13,8 @@ Validates metadata against SHACL shapes before submit and keeps the button disab
 
 NOTE: If any step after the binary upload fails, the newly created container is deleted so there is no orphaned data.
 
+Before uploading, the form checks `catalogEntries` for an existing file with the same name in the target folder. This also detects files stored in lowercase containers by earlier uploads. Duplicate and invalid file names use the same error messages as the upload tray.
+
 == Hooks
 
 link:../../hooks/useFileValidation/[useFileValidation]:: Validates the selected file and metadata against SHACL shapes from `tbox.ttl`
@@ -26,4 +28,7 @@ link:../[file-explorer/components]
 .Uses
 * link:../../hooks/useFileUpload/[useFileUpload]
 * link:../../hooks/useFileValidation/[useFileValidation]
+* link:../../services/catalogNameMatch/[catalogNameMatch]
+* link:../../services/uploadErrorMessage/[uploadErrorMessage]
+* link:../../../../infrastructure/solid/catalog/[catalog]
 * link:../../../../shared/contexts/NotificationContext/[NotificationContext]

@@ -5,7 +5,8 @@ import type { SolidContainer } from '@ldo/connected-solid';
 
 const mockCreateFolder = vi.fn();
 const mockValidateName = vi.fn();
-vi.mock('@/features/file-explorer/hooks/useCreateFolder', () => ({
+vi.mock('@/features/file-explorer/hooks/useCreateFolder', async (importOriginal) => ({
+  folderCreationErrorKey: (await importOriginal<typeof import('@/features/file-explorer/hooks/useCreateFolder')>()).folderCreationErrorKey,
   useCreateFolder: () => ({
     isCreating: false,
     createFolder: mockCreateFolder,
@@ -25,12 +26,13 @@ vi.mock('react-i18next', () => ({
 }));
 
 import { NewFolderDialog } from '../NewFolderDialog-file/NewFolderDialog';
+import { ResourceExistsError } from '@/infrastructure/solid/conditionalWrite';
 
 const parentContainer = {
   uri: 'https://pod.example/my-solid-app/',
 } as unknown as SolidContainer;
 const catalogUri = 'https://pod.example/catalog.ttl';
-const dialogProps = { catalogUri, profileHasCatalog: true };
+const dialogProps = { catalogUri, profileHasCatalog: true, folderTitles: new Map<string, string>() };
 
 describe('NewFolderDialog', () => {
   beforeEach(() => {
@@ -139,6 +141,7 @@ describe('NewFolderDialog', () => {
         folderName: 'My New Folder',
         catalogUri,
         profileHasCatalog: true,
+        folderTitles: dialogProps.folderTitles,
       });
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
@@ -165,6 +168,7 @@ describe('NewFolderDialog', () => {
         folderName: 'Folder A',
         catalogUri,
         profileHasCatalog: true,
+        folderTitles: dialogProps.folderTitles,
       });
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
@@ -188,6 +192,28 @@ describe('NewFolderDialog', () => {
 
     await waitFor(() => {
       expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderError');
+    });
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it('says the name is taken and stays open when a folder of that name exists', async () => {
+    const user = userEvent.setup();
+    mockCreateFolder.mockRejectedValue(new ResourceExistsError('https://pod.example/my-solid-app/Folder/'));
+    const onOpenChange = vi.fn();
+    render(
+      <NewFolderDialog
+        open
+        parentContainer={parentContainer}
+        {...dialogProps}
+        onOpenChange={onOpenChange}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/name/i), 'Folder');
+    await user.click(screen.getByRole('button', { name: /create/i }));
+
+    await waitFor(() => {
+      expect(mockShowError).toHaveBeenCalledWith('fileExplorer.newFolderExists');
     });
     expect(onOpenChange).not.toHaveBeenCalled();
   });

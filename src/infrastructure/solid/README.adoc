@@ -6,6 +6,7 @@ Core Solid protocol utilities. All exports are pure async functions and type gua
 
 link:catalog/[catalog/]:: DCAT catalog CRUD: append, remove, parse, resolve URI, link to profile
 link:catalogRowTarget/[catalogRowTarget/]:: Decide which file or folder of the owner a catalog row stands for, and refuse every other row before an action touches its target
+link:conditionalWrite/[conditionalWrite/]:: Create a resource or container only if nothing is at its URL yet, throwing the `ResourceExistsError` of `preconditions/`
 link:displayName/[displayName/]:: Resolve a display name from a Solid profile document
 link:fileMetadata/[fileMetadata/]:: Read a file's metadata from its own `index.ttl`, and a container's modified date from its own listing, only
 link:ownStatements/[ownStatements/]:: Read what a resource's own document says about it, from that document's graph only; the base of the profile and file metadata readers
@@ -15,6 +16,7 @@ link:profileFacts/[profileFacts/]:: Read name, avatar, contacts, storage root, a
 link:rdfUtils/[rdfUtils/]:: Serialize N3 quads to Turtle
 link:rdfDocumentUpdate/[rdfDocumentUpdate/]:: Update a whole RDF document (catalog, deletion log) with N3 Patch, or with a conditional PUT and retries, without losing concurrent writes
 link:resourceGuards/[resourceGuards/]:: Type guard functions for LDO resource shapes
+link:resourceName/[resourceName/]:: Turn a file or folder name into its URL, and refuse names a Pod cannot hold
 link:sharedCatalog/[sharedCatalog/]:: Per-contact shared catalog naming, URI helpers, and access checks
 link:storageScope/[storageScope/]:: Decide on normalised URLs whether an address lies inside a Pod storage
 

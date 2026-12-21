@@ -7,9 +7,8 @@
  * version the caller read ({@link deleteIfUnchanged}).
  *
  * `putIfAbsent`, `ResourceExistsError`, `PutIfAbsentOutcome`, and
- * `ResourceContent` keep the contract of the module `conditionalWrite`
- * that pull request #233 adds; once both are merged, one of the two
- * copies should go.
+ * `ResourceContent` are defined here only; `conditionalWrite` re-exports
+ * them, so every create-only write throws the same error class.
  */
 
 import type { FetchFn } from "@/types/solid";

@@ -158,7 +158,7 @@ describe('useUploadQueue', () => {
   it('rejects a duplicate even when its accessURL has a malformed percent-escape', async () => {
     const existingCatalog = [
       {
-        uri: 'https://pod.example/backup/odd%file/index.ttl',
+        uri: 'https://pod.example/photos/odd%file/index.ttl',
         conformsTo: '',
         title: 'something-else.txt',
         description: '',
@@ -166,7 +166,7 @@ describe('useUploadQueue', () => {
         publisher: '',
         mediaType: 'text/plain',
         byteSize: 1,
-        accessURL: 'https://pod.example/backup/%E0%A4%A/odd.txt',
+        accessURL: 'https://pod.example/photos/%E0%A4%A/odd.txt',
       },
     ];
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, existingCatalog));
@@ -181,7 +181,7 @@ describe('useUploadQueue', () => {
   it('rejects an item with a duplicate filename without calling upload', async () => {
     const existingCatalog = [
       {
-        uri: 'https://pod.example/backup/duplicate.txt/index.ttl',
+        uri: 'https://pod.example/photos/duplicate.txt/index.ttl',
         conformsTo: '',
         title: 'duplicate.txt',
         description: '',
@@ -189,7 +189,7 @@ describe('useUploadQueue', () => {
         publisher: '',
         mediaType: 'text/plain',
         byteSize: 1,
-        accessURL: 'https://pod.example/backup/duplicate.txt/duplicate.txt',
+        accessURL: 'https://pod.example/photos/duplicate.txt/duplicate.txt',
       },
     ];
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, existingCatalog));
@@ -197,9 +197,7 @@ describe('useUploadQueue', () => {
       result.current.enqueueInstant([makeFile('duplicate.txt')], DESTINATION_URI, 'My Drive');
     });
     await waitFor(() => expect(result.current.items[0].status).toBe('error'));
-    expect(result.current.items[0].error).toContain('fileExplorer.uploadDuplicate');
-    expect(result.current.items[0].error).toContain('duplicate.txt');
-    expect(result.current.items[0].error).toContain('backup');
+    expect(result.current.items[0].error).toBe('fileExplorer.uploadDuplicate:{"name":"duplicate.txt","folder":"My Drive"}');
     expect(mockUpload).not.toHaveBeenCalled();
   });
 });
@@ -296,15 +294,13 @@ describe('useUploadQueue concurrency', () => {
     }
   });
 
-  it('rejects a second file in the same batch that maps to the same container slug', async () => {
-    // "a b.txt" and "a-b.txt" both slug to "a-b.txt", and the container is
-    // created with createChildAndOverwrite -- so without this the second upload
-    // silently overwrites the first. The catalog prop cannot catch it: within a
-    // batch it is always at least one upload stale.
+  it('rejects a second file of the same name in the same batch', async () => {
+    // The catalog prop cannot catch it: within a batch it is always at least
+    // one upload stale.
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
     act(() => {
       result.current.enqueueInstant(
-        [makeFile('a b.txt'), makeFile('a-b.txt')],
+        [makeFile('a b.txt'), makeFile('a b.txt')],
         DESTINATION_URI,
         'My Drive',
       );
@@ -316,11 +312,11 @@ describe('useUploadQueue concurrency', () => {
     expect(mockUpload).toHaveBeenCalledTimes(1);
   });
 
-  it('still uploads a same-slug file into a different destination', async () => {
+  it('still uploads a file of the same name into a different destination', async () => {
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
     act(() => {
       result.current.enqueueInstant([makeFile('a b.txt')], DESTINATION_URI, 'My Drive');
-      result.current.enqueueInstant([makeFile('a-b.txt')], 'https://pod.example/other/', 'Other');
+      result.current.enqueueInstant([makeFile('a b.txt')], 'https://pod.example/other/', 'Other');
     });
 
     await waitFor(() => expect(mockUpload).toHaveBeenCalledTimes(2));
@@ -485,9 +481,9 @@ describe('useUploadQueue robustness', () => {
     expect(uploaded).not.toContain('slot-4.txt');
   });
 
-  it('keeps a slug reserved after a successful upload whose row was dismissed', async () => {
+  it('keeps a name reserved after a successful upload whose row was dismissed', async () => {
     // Dismissing a finished row removes it from the model, which makes
-    // "dismissed" indistinguishable from "failed" if the slug release consults
+    // "dismissed" indistinguishable from "failed" if the name release consults
     // the model. Releasing it would let the next upload of the same name
     // overwrite the container that already exists on the Pod.
     const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
