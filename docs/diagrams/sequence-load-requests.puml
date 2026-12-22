@@ -23,7 +23,7 @@ IA -> POD : GET inboxUri
 POD --> IA : [messageUri, ...]
 loop for each message
   IA -> POD : GET messageUri
-  POD --> IA : AccessRequest (parsed from Turtle)
+  POD --> IA : AccessRequest (parsed from Turtle or JSON-LD)
 end
 IA --> UAR : AccessRequest[]
 

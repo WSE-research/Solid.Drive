@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { Parser } from "n3";
+import { describe, it, expect, vi, afterEach } from "vitest";
+import type { Quad } from "n3";
+import { CONTENT_TYPES } from "@/config";
 import {
   discoverInboxUriFromProfile,
   buildAccessRequestMessage,
@@ -9,15 +10,18 @@ import {
   parseAccessRequestMessage,
   parseAccessRejectionMessage,
   parseAccessApprovalMessage,
+  parseInboxDocument,
 } from '../inboxMessages-file/inboxMessages';
+import type { InboxMessageContentType } from '../inboxMessages-file/inboxMessages';
 
 const LDP_NS = "http://www.w3.org/ns/ldp#";
 const ACL_NS = "http://www.w3.org/ns/auth/acl#";
 const SOLID_ACCESS_NS = "http://www.w3.org/ns/solid/access#";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
-function parseQuads(turtle: string, baseIRI: string) {
-  return new Parser({ baseIRI }).parse(turtle);
+/** The statements of a message in the syntax the builders write by default, JSON-LD. */
+function parseQuads(message: string, baseIRI: string) {
+  return parseInboxDocument(baseIRI, message, CONTENT_TYPES.JSON_LD);
 }
 
 // ─── discoverInboxUriFromProfile ────────────────────────────────────────────
@@ -95,13 +99,13 @@ describe("discoverInboxUriFromProfile", () => {
 // ─── buildAccessRequestMessage ───────────────────────────────────────────────
 
 describe("buildAccessRequestMessage", () => {
-  it("builds a catalog access request with the correct RDF type", () => {
-    const turtle = buildAccessRequestMessage(
+  it("builds a catalog access request with the correct RDF type", async () => {
+    const message = buildAccessRequestMessage(
       "catalog",
       "https://requester.example/profile/card#me",
       "https://owner.example/profile/card#me"
     );
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg1");
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg1");
     expect(
       quads.some(
         (quad) =>
@@ -111,13 +115,13 @@ describe("buildAccessRequestMessage", () => {
     ).toBe(true);
   });
 
-  it("builds a file access request with the correct RDF type", () => {
-    const turtle = buildAccessRequestMessage(
+  it("builds a file access request with the correct RDF type", async () => {
+    const message = buildAccessRequestMessage(
       "file",
       "https://requester.example/profile/card#me",
       "https://owner.example/files/videos/"
     );
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg2");
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg2");
     expect(
       quads.some(
         (quad) =>
@@ -127,10 +131,10 @@ describe("buildAccessRequestMessage", () => {
     ).toBe(true);
   });
 
-  it("includes acl:agent pointing to the requester", () => {
+  it("includes acl:agent pointing to the requester", async () => {
     const requesterWebId = "https://requester.example/profile/card#me";
-    const turtle = buildAccessRequestMessage("catalog", requesterWebId, "https://owner.example/profile/card#me");
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+    const message = buildAccessRequestMessage("catalog", requesterWebId, "https://owner.example/profile/card#me");
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(
       quads.some(
         (quad) => quad.predicate.value === `${ACL_NS}agent` && quad.object.value === requesterWebId
@@ -138,10 +142,10 @@ describe("buildAccessRequestMessage", () => {
     ).toBe(true);
   });
 
-  it("includes acl:accessTo pointing to the target resource", () => {
+  it("includes acl:accessTo pointing to the target resource", async () => {
     const accessTo = "https://owner.example/files/videos/";
-    const turtle = buildAccessRequestMessage("file", "https://requester.example/profile/card#me", accessTo);
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+    const message = buildAccessRequestMessage("file", "https://requester.example/profile/card#me", accessTo);
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(
       quads.some(
         (quad) => quad.predicate.value === `${ACL_NS}accessTo` && quad.object.value === accessTo
@@ -149,9 +153,9 @@ describe("buildAccessRequestMessage", () => {
     ).toBe(true);
   });
 
-  it("includes a dcterms:created timestamp", () => {
-    const turtle = buildAccessRequestMessage("catalog", "https://r.example/#me", "https://o.example/#me");
-    const quads = parseQuads(turtle, "https://o.example/inbox/msg");
+  it("includes a dcterms:created timestamp", async () => {
+    const message = buildAccessRequestMessage("catalog", "https://r.example/#me", "https://o.example/#me");
+    const quads = await parseQuads(message, "https://o.example/inbox/msg");
     expect(
       quads.some((quad) => quad.predicate.value === "http://purl.org/dc/terms/created")
     ).toBe(true);
@@ -161,9 +165,9 @@ describe("buildAccessRequestMessage", () => {
 // ─── buildAccessRejectionMessage ─────────────────────────────────────────────
 
 describe("buildAccessRejectionMessage", () => {
-  it("builds a rejection with the correct RDF type", () => {
-    const turtle = buildAccessRejectionMessage("https://owner.example/files/videos/");
-    const quads = parseQuads(turtle, "https://requester.example/inbox/msg");
+  it("builds a rejection with the correct RDF type", async () => {
+    const message = buildAccessRejectionMessage("https://owner.example/files/videos/");
+    const quads = await parseQuads(message, "https://requester.example/inbox/msg");
     expect(
       quads.some(
         (quad) =>
@@ -173,10 +177,10 @@ describe("buildAccessRejectionMessage", () => {
     ).toBe(true);
   });
 
-  it("includes acl:accessTo with the rejected resource URI", () => {
+  it("includes acl:accessTo with the rejected resource URI", async () => {
     const accessTo = "https://owner.example/files/videos/";
-    const turtle = buildAccessRejectionMessage(accessTo);
-    const quads = parseQuads(turtle, "https://requester.example/inbox/msg");
+    const message = buildAccessRejectionMessage(accessTo);
+    const quads = await parseQuads(message, "https://requester.example/inbox/msg");
     expect(
       quads.some(
         (quad) => quad.predicate.value === `${ACL_NS}accessTo` && quad.object.value === accessTo
@@ -191,19 +195,19 @@ describe("access approval messages", () => {
   const accessTo = "https://owner.example/profile/card#me";
   const messageUri = "https://requester.example/inbox/approval";
 
-  it("builds an approval with the AccessApproved RDF type and acl:accessTo", () => {
-    const quads = parseQuads(buildAccessApprovalMessage(accessTo), messageUri);
+  it("builds an approval with the AccessApproved RDF type and acl:accessTo", async () => {
+    const quads = await parseQuads(buildAccessApprovalMessage(accessTo), messageUri);
     expect(quads.some((q) => q.predicate.value === RDF_TYPE && q.object.value === `${SOLID_ACCESS_NS}AccessApproved`)).toBe(true);
     expect(quads.some((q) => q.predicate.value === `${ACL_NS}accessTo` && q.object.value === accessTo)).toBe(true);
   });
 
-  it("round-trips through parseAccessApprovalMessage", () => {
-    const result = parseAccessApprovalMessage(messageUri, buildAccessApprovalMessage(accessTo));
+  it("round-trips through parseAccessApprovalMessage", async () => {
+    const result = parseAccessApprovalMessage(messageUri, await parseQuads(buildAccessApprovalMessage(accessTo), messageUri));
     expect(result).toEqual({ messageUri, accessTo });
   });
 
-  it("returns null for a non-approval message (a rejection)", () => {
-    expect(parseAccessApprovalMessage(messageUri, buildAccessRejectionMessage(accessTo))).toBeNull();
+  it("returns null for a non-approval message (a rejection)", async () => {
+    expect(parseAccessApprovalMessage(messageUri, await parseQuads(buildAccessRejectionMessage(accessTo), messageUri))).toBeNull();
   });
 
   it("returns null for an approval missing acl:accessTo", () => {
@@ -237,13 +241,13 @@ describe("parseContainedResourceUris", () => {
 // ─── parseAccessRequestMessage ────────────────────────────────────────────────
 
 describe("parseAccessRequestMessage", () => {
-  it("parses a catalog access request built by buildAccessRequestMessage", () => {
+  it("parses a catalog access request built by buildAccessRequestMessage", async () => {
     const messageUri = "https://owner.example/inbox/msg1";
     const requesterWebId = "https://requester.example/profile/card#me";
     const accessTo = "https://owner.example/profile/card#me";
 
-    const turtle = buildAccessRequestMessage("catalog", requesterWebId, accessTo);
-    const result = parseAccessRequestMessage(messageUri, turtle);
+    const message = buildAccessRequestMessage("catalog", requesterWebId, accessTo);
+    const result = parseAccessRequestMessage(messageUri, await parseQuads(message, messageUri));
 
     expect(result).not.toBeNull();
     expect(result?.messageUri).toBe(messageUri);
@@ -252,13 +256,13 @@ describe("parseAccessRequestMessage", () => {
     expect(result?.requestType).toBe("catalog");
   });
 
-  it("parses a file access request built by buildAccessRequestMessage", () => {
+  it("parses a file access request built by buildAccessRequestMessage", async () => {
     const messageUri = "https://owner.example/inbox/msg2";
     const requesterWebId = "https://requester.example/profile/card#me";
     const accessTo = "https://owner.example/files/videos/";
 
-    const turtle = buildAccessRequestMessage("file", requesterWebId, accessTo);
-    const result = parseAccessRequestMessage(messageUri, turtle);
+    const message = buildAccessRequestMessage("file", requesterWebId, accessTo);
+    const result = parseAccessRequestMessage(messageUri, await parseQuads(message, messageUri));
 
     expect(result).not.toBeNull();
     expect(result?.requestType).toBe("file");
@@ -302,12 +306,12 @@ describe("parseAccessRequestMessage", () => {
 // ─── parseAccessRejectionMessage ─────────────────────────────────────────────
 
 describe("parseAccessRejectionMessage", () => {
-  it("parses a rejection message built by buildAccessRejectionMessage", () => {
+  it("parses a rejection message built by buildAccessRejectionMessage", async () => {
     const messageUri = "https://requester.example/inbox/msg1";
     const accessTo = "https://owner.example/files/videos/";
 
-    const turtle = buildAccessRejectionMessage(accessTo);
-    const result = parseAccessRejectionMessage(messageUri, turtle);
+    const message = buildAccessRejectionMessage(accessTo);
+    const result = parseAccessRejectionMessage(messageUri, await parseQuads(message, messageUri));
 
     expect(result).not.toBeNull();
     expect(result?.messageUri).toBe(messageUri);
@@ -338,9 +342,9 @@ describe('buildAccessRequestMessage("type", ...)', () => {
   const requesterWebId = "https://requester.example/profile/card#me";
   const classUri = "http://schema.org/ImageObject";
 
-  it("builds a type access request with the correct RDF type", () => {
-    const turtle = buildAccessRequestMessage("type", requesterWebId, classUri);
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+  it("builds a type access request with the correct RDF type", async () => {
+    const message = buildAccessRequestMessage("type", requesterWebId, classUri);
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(
       quads.some(
         (quad) =>
@@ -350,9 +354,9 @@ describe('buildAccessRequestMessage("type", ...)', () => {
     ).toBe(true);
   });
 
-  it("includes acl:agent pointing to the requester", () => {
-    const turtle = buildAccessRequestMessage("type", requesterWebId, classUri);
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+  it("includes acl:agent pointing to the requester", async () => {
+    const message = buildAccessRequestMessage("type", requesterWebId, classUri);
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(
       quads.some(
         (quad) => quad.predicate.value === `${ACL_NS}agent` && quad.object.value === requesterWebId
@@ -360,9 +364,9 @@ describe('buildAccessRequestMessage("type", ...)', () => {
     ).toBe(true);
   });
 
-  it("includes solid-access:forClass pointing to the class URI", () => {
-    const turtle = buildAccessRequestMessage("type", requesterWebId, classUri);
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+  it("includes solid-access:forClass pointing to the class URI", async () => {
+    const message = buildAccessRequestMessage("type", requesterWebId, classUri);
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(
       quads.some(
         (quad) =>
@@ -371,15 +375,15 @@ describe('buildAccessRequestMessage("type", ...)', () => {
     ).toBe(true);
   });
 
-  it("does not include acl:accessTo on a type request", () => {
-    const turtle = buildAccessRequestMessage("type", requesterWebId, classUri);
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+  it("does not include acl:accessTo on a type request", async () => {
+    const message = buildAccessRequestMessage("type", requesterWebId, classUri);
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(quads.some((quad) => quad.predicate.value === `${ACL_NS}accessTo`)).toBe(false);
   });
 
-  it("includes a dcterms:created timestamp", () => {
-    const turtle = buildAccessRequestMessage("type", requesterWebId, classUri);
-    const quads = parseQuads(turtle, "https://owner.example/inbox/msg");
+  it("includes a dcterms:created timestamp", async () => {
+    const message = buildAccessRequestMessage("type", requesterWebId, classUri);
+    const quads = await parseQuads(message, "https://owner.example/inbox/msg");
     expect(
       quads.some((quad) => quad.predicate.value === "http://purl.org/dc/terms/created")
     ).toBe(true);
@@ -389,13 +393,13 @@ describe('buildAccessRequestMessage("type", ...)', () => {
 // ─── parseAccessRequestMessage (type) ────────────────────────────────────────
 
 describe('parseAccessRequestMessage (type)', () => {
-  it("parses a type access request built by buildAccessRequestMessage", () => {
+  it("parses a type access request built by buildAccessRequestMessage", async () => {
     const messageUri = "https://owner.example/inbox/msg-type";
     const requesterWebId = "https://requester.example/profile/card#me";
     const classUri = "http://schema.org/ImageObject";
 
-    const turtle = buildAccessRequestMessage("type", requesterWebId, classUri);
-    const result = parseAccessRequestMessage(messageUri, turtle);
+    const message = buildAccessRequestMessage("type", requesterWebId, classUri);
+    const result = parseAccessRequestMessage(messageUri, await parseQuads(message, messageUri));
 
     expect(result).not.toBeNull();
     expect(result?.messageUri).toBe(messageUri);
@@ -404,13 +408,13 @@ describe('parseAccessRequestMessage (type)', () => {
     expect(result?.forClass).toBe(classUri);
   });
 
-  it("does not populate accessTo for a type request", () => {
-    const turtle = buildAccessRequestMessage(
+  it("does not populate accessTo for a type request", async () => {
+    const message = buildAccessRequestMessage(
       "type",
       "https://requester.example/profile/card#me",
       "http://schema.org/ImageObject"
     );
-    const result = parseAccessRequestMessage("https://owner.example/inbox/msg", turtle);
+    const result = parseAccessRequestMessage("https://owner.example/inbox/msg", await parseQuads(message, "https://owner.example/inbox/msg"));
     expect(result?.accessTo).toBe("");
   });
 
@@ -511,5 +515,128 @@ describe("inbox message parsers read only what the message states about itself",
     expect(parse(MESSAGE, `${PREFIXES} <> a ${messageClass} ; acl:accessTo "${FILE}" .`)).toBeNull();
     expect(parse(MESSAGE, `${PREFIXES} <> a ${messageClass} . <https://other.example/doc> acl:accessTo <${FILE}> .`)).toBeNull();
     expect(parse(MESSAGE, `${PREFIXES} <https://other.example/doc> a ${messageClass} . <> acl:accessTo <${FILE}> .`)).toBeNull();
+  });
+});
+
+// ─── Messages as JSON-LD (#270) ──────────────────────────────────────────────
+
+describe("messages as JSON-LD (#270)", () => {
+  const MESSAGE_URI = "https://owner.example/inbox/msg-jsonld";
+  const REQUESTER = "https://requester.example/profile/card#me";
+  const OWNER = "https://owner.example/profile/card#me";
+  const FOLDER = "https://owner.example/files/videos/";
+  const IMAGE_CLASS = "http://schema.org/ImageObject";
+
+  const BUILDERS: Array<[string, (contentType?: InboxMessageContentType) => string]> = [
+    ["catalog access request", (contentType) => buildAccessRequestMessage("catalog", REQUESTER, OWNER, contentType)],
+    ["file access request", (contentType) => buildAccessRequestMessage("file", REQUESTER, FOLDER, contentType)],
+    ["type access request", (contentType) => buildAccessRequestMessage("type", REQUESTER, IMAGE_CLASS, contentType)],
+    ["approval", (contentType) => buildAccessApprovalMessage(OWNER, contentType)],
+    ["rejection", (contentType) => buildAccessRejectionMessage(FOLDER, contentType)],
+  ];
+
+  /** The statements in a form that compares by value, in a fixed order. */
+  const asText = (quads: readonly Quad[]) =>
+    quads
+      .map(({ subject, predicate, object }) =>
+        [subject.value, predicate.value, object.termType, object.value, object.termType === "Literal" ? object.datatype.value : ""].join(" "),
+      )
+      .sort();
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(BUILDERS)("writes a %s as JSON-LD by default, with the same statements as its Turtle form", async (_kind, build) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T10:00:00.000Z") });
+    const jsonLd = build();
+    const turtle = build(CONTENT_TYPES.TURTLE);
+    vi.useRealTimers();
+
+    const fromJsonLd = await parseInboxDocument(MESSAGE_URI, jsonLd, CONTENT_TYPES.JSON_LD);
+    const fromTurtle = await parseInboxDocument(MESSAGE_URI, turtle, CONTENT_TYPES.TURTLE);
+
+    expect(fromJsonLd.length).toBeGreaterThanOrEqual(3);
+    expect(asText(fromJsonLd)).toEqual(asText(fromTurtle));
+    expect(fromJsonLd.every(({ subject }) => subject.value === MESSAGE_URI)).toBe(true);
+  });
+
+  it.each(BUILDERS)("writes a %s with its context inside the message", (_kind, build) => {
+    const message = JSON.parse(build());
+    expect(message["@id"]).toBe("");
+    expect(message["@context"]).toEqual({
+      acl: ACL_NS,
+      dcterms: "http://purl.org/dc/terms/",
+      "solid-access": SOLID_ACCESS_NS,
+      xsd: "http://www.w3.org/2001/XMLSchema#",
+    });
+  });
+
+  it.each([
+    ["a compact IRI with a prefix of the message", "acl:Read"],
+    ["a blank node", "_:b0"],
+    ["a keyword", "@type"],
+  ])("refuses to write %s where an IRI belongs", (_what, iri) => {
+    expect(() => buildAccessRequestMessage("file", REQUESTER, iri)).toThrow("Refusing to write an IRI");
+    expect(() => buildAccessRequestMessage("file", iri, FOLDER)).toThrow("Refusing to write an IRI");
+    expect(() => buildAccessApprovalMessage(iri)).toThrow("Refusing to write an IRI");
+  });
+
+  it("reads only what a JSON-LD message states about itself", async () => {
+    const message = JSON.stringify({
+      "@context": { acl: ACL_NS, sa: SOLID_ACCESS_NS },
+      "@graph": [
+        { "@id": "", "@type": "sa:FileAccessRequest", "acl:accessTo": { "@id": FOLDER } },
+        { "@id": "https://other.example/doc", "acl:agent": { "@id": REQUESTER } },
+      ],
+    });
+    const statements = await parseInboxDocument(MESSAGE_URI, message, CONTENT_TYPES.JSON_LD);
+    expect(statements).toHaveLength(3);
+    expect(parseAccessRequestMessage(MESSAGE_URI, statements)).toBeNull();
+  });
+});
+
+// ─── parseInboxDocument ──────────────────────────────────────────────────────
+
+describe("parseInboxDocument", () => {
+  const INBOX = "https://alice.example/inbox/";
+  const TURTLE_LISTING = `<> <${LDP_NS}contains> <msg1> .`;
+  const JSON_LD_LISTING = JSON.stringify({ "@id": "", [`${LDP_NS}contains`]: [{ "@id": "msg1" }] });
+
+  it.each([null, "", "text/turtle", "text/turtle; charset=utf-8", "text/plain"])(
+    "reads Turtle when the content type is %j",
+    async (contentType) => {
+      const statements = await parseInboxDocument(INBOX, TURTLE_LISTING, contentType);
+      expect(parseContainedResourceUris(INBOX, statements)).toEqual([`${INBOX}msg1`]);
+    },
+  );
+
+  it.each(["application/ld+json", "application/ld+json; charset=utf-8", "Application/LD+JSON"])(
+    "reads JSON-LD when the content type is %j",
+    async (contentType) => {
+      const statements = await parseInboxDocument(INBOX, JSON_LD_LISTING, contentType);
+      expect(parseContainedResourceUris(INBOX, statements)).toEqual([`${INBOX}msg1`]);
+    },
+  );
+
+  it("rejects JSON-LD whose context lies elsewhere, without loading it", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const message = JSON.stringify({ "@context": "https://www.w3.org/ns/activitystreams", "@id": "", type: "Offer" });
+    try {
+      await expect(parseInboxDocument(`${INBOX}msg1`, message, CONTENT_TYPES.JSON_LD)).rejects.toThrow(
+        "https://www.w3.org/ns/activitystreams",
+      );
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it("rejects a JSON-LD body that is not JSON", async () => {
+    await expect(parseInboxDocument(`${INBOX}msg1`, TURTLE_LISTING, CONTENT_TYPES.JSON_LD)).rejects.toThrow();
+  });
+
+  it("rejects a Turtle body that is not Turtle", async () => {
+    await expect(parseInboxDocument(`${INBOX}msg1`, JSON_LD_LISTING, CONTENT_TYPES.TURTLE)).rejects.toThrow();
   });
 });

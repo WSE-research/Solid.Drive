@@ -3,15 +3,17 @@
  *
  * @remarks
  * Handles LDP inbox discovery and access request/rejection message formats
- * using the `solid-access` vocabulary.
+ * using the `solid-access` vocabulary. Messages are Linked Data
+ * Notifications: they are written as JSON-LD, the syntax every receiver
+ * must accept, and read as Turtle or JSON-LD, whichever the server returns.
  *
  * @packageDocumentation
  */
 
 import { DataFactory, Parser } from "n3";
-import type { NamedNode } from "n3";
+import type { NamedNode, Quad } from "n3";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
-import { RDF_NAMESPACES } from "@/config";
+import { CONTENT_TYPES, RDF_NAMESPACES } from "@/config";
 import { isAbsoluteUri } from "@/shared/utils";
 
 const { namedNode, literal, quad } = DataFactory;
@@ -31,12 +33,33 @@ const ACL_AGENT = namedNode(`${RDF_NAMESPACES.ACL}agent`);
 const ACL_ACCESS_TO = namedNode(`${RDF_NAMESPACES.ACL}accessTo`);
 const SOLID_ACCESS_FOR_CLASS = namedNode(`${RDF_NAMESPACES.SOLID_ACCESS}forClass`);
 
-const WRITER_PREFIXES = {
+/**
+ * The prefixes of every message. In JSON-LD they are the whole context,
+ * written inside the message, so that no reader has to load a context
+ * from elsewhere.
+ */
+const WRITER_PREFIXES: Readonly<Record<string, string>> = {
   acl: RDF_NAMESPACES.ACL,
   dcterms: RDF_NAMESPACES.DCTERMS,
   "solid-access": RDF_NAMESPACES.SOLID_ACCESS,
   xsd: RDF_NAMESPACES.XSD,
 };
+
+/**
+ * The RDF syntaxes an inbox message can be written in.
+ *
+ * @public
+ */
+export type InboxMessageContentType = typeof CONTENT_TYPES.JSON_LD | typeof CONTENT_TYPES.TURTLE;
+
+/**
+ * The `Accept` value for reading an inbox listing or message: Turtle
+ * first, then JSON-LD, the syntax every Linked Data Notifications
+ * receiver must be able to return.
+ *
+ * @public
+ */
+export const INBOX_DOCUMENT_ACCEPT = `${CONTENT_TYPES.TURTLE}, ${CONTENT_TYPES.JSON_LD};q=0.9`;
 
 /**
  * Type of access request: catalog-level, file-level, or type-level (a category
@@ -130,86 +153,217 @@ export function discoverInboxUriFromProfile(profileDocUri: string, webId: string
 }
 
 /**
- * Builds a Turtle message for a catalog, file, or type access request.
+ * `iri` as the value of `@id`. Refuses a value that JSON-LD would read as
+ * another term than Turtle reads it: a compact IRI with one of the
+ * message's prefixes, a blank node, or a keyword.
+ */
+function jsonLdId(iri: string): string {
+  const scheme = iri.slice(0, Math.max(iri.indexOf(":"), 0));
+  if (iri.startsWith("@") || scheme === "_" || Object.hasOwn(WRITER_PREFIXES, scheme)) {
+    throw new Error(`Refusing to write an IRI that JSON-LD would read as something else: ${JSON.stringify(iri)}`);
+  }
+  return iri;
+}
+
+/**
+ * A property, class or datatype of the message, with one of its prefixes.
+ * These are the module's own constants, all in a namespace of
+ * {@link WRITER_PREFIXES}.
+ */
+function compactTerm(iri: string): string {
+  const [prefix, namespace] = Object.entries(WRITER_PREFIXES).find(([, candidate]) => iri.startsWith(candidate)) ?? [];
+  if (!prefix || !namespace) throw new Error(`${iri} is not a term of an inbox message`);
+  return `${prefix}:${iri.slice(namespace.length)}`;
+}
+
+/**
+ * Writes the statements of a message as JSON-LD, with its prefixes as an
+ * inline context.
+ *
+ * @remarks
+ * Expanded with the message's address as base, the result holds exactly
+ * `quads`, all of which are about the message itself: `"@id": ""`, as it
+ * is `<>` in Turtle. Values are IRIs, each checked by {@link jsonLdId},
+ * or typed literals.
+ *
+ * @internal
+ */
+function serializeJsonLd(quads: Quad[]): string {
+  const properties: Record<string, unknown[]> = {};
+  for (const { subject, predicate, object } of quads) {
+    if (subject.value !== "") throw new Error("An inbox message states facts about itself only");
+    const isClass = predicate.equals(RDF_TYPE);
+    const value = isClass
+      ? compactTerm(object.value)
+      : object.termType === "Literal"
+        ? { "@value": object.value, "@type": compactTerm(object.datatype.value) }
+        : { "@id": jsonLdId(object.value) };
+    (properties[isClass ? "@type" : compactTerm(predicate.value)] ??= []).push(value);
+  }
+  const message = Object.fromEntries(
+    Object.entries(properties).map(([key, values]) => [key, values.length === 1 ? values[0] : values])
+  );
+  return `${JSON.stringify({ "@context": WRITER_PREFIXES, "@id": "", ...message }, null, 2)}\n`;
+}
+
+function serializeMessage(quads: Quad[], contentType: InboxMessageContentType): string {
+  return contentType === CONTENT_TYPES.TURTLE ? serializeTurtle(quads, WRITER_PREFIXES) : serializeJsonLd(quads);
+}
+
+/**
+ * Builds a message for a catalog, file, or type access request.
  *
  * @param type - Whether this is a catalog, file, or type access request
  * @param requesterWebId - WebID of the requester
  * @param target - For "catalog"/"file": the contact WebID or file container URI.
  *                 For "type": the schema.org class URI of the requested category.
- * @returns Serialized Turtle message
+ * @param contentType - The syntax to write: JSON-LD, the default every
+ *                      Linked Data Notifications receiver accepts, or Turtle
+ * @returns Serialized message
  *
  * @public
  */
 export function buildAccessRequestMessage(
   type: AccessRequestType,
   requesterWebId: string,
-  target: string
+  target: string,
+  contentType: InboxMessageContentType = CONTENT_TYPES.JSON_LD
 ): string {
   const created = quad(namedNode(""), DCTERMS_CREATED, literal(new Date().toISOString(), XSD_DATETIME));
   const agent = quad(namedNode(""), ACL_AGENT, namedNode(requesterWebId));
 
   if (type === "type") {
-    return serializeTurtle([
+    return serializeMessage([
       quad(namedNode(""), RDF_TYPE, TYPE_ACCESS_REQUEST_TYPE),
       agent,
       quad(namedNode(""), SOLID_ACCESS_FOR_CLASS, namedNode(target)),
       created,
-    ], WRITER_PREFIXES);
+    ], contentType);
   }
 
   const typeNode = type === "catalog" ? CATALOG_ACCESS_REQUEST_TYPE : FILE_ACCESS_REQUEST_TYPE;
-  return serializeTurtle([
+  return serializeMessage([
     quad(namedNode(""), RDF_TYPE, typeNode),
     agent,
     quad(namedNode(""), ACL_ACCESS_TO, namedNode(target)),
     created,
-  ], WRITER_PREFIXES);
+  ], contentType);
 }
 
 /**
- * Builds a Turtle message for a rejected access request.
+ * Builds a message for a rejected access request.
  *
  * @param accessTo - The resource or WebID being rejected
- * @returns Serialized Turtle message
+ * @param contentType - The syntax to write: JSON-LD (default) or Turtle
+ * @returns Serialized message
  *
  * @public
  */
-export function buildAccessRejectionMessage(accessTo: string): string {
-  return serializeTurtle([
+export function buildAccessRejectionMessage(
+  accessTo: string,
+  contentType: InboxMessageContentType = CONTENT_TYPES.JSON_LD
+): string {
+  return serializeMessage([
     quad(namedNode(""), RDF_TYPE, ACCESS_REJECTION_TYPE),
     quad(namedNode(""), ACL_ACCESS_TO, namedNode(accessTo)),
     quad(namedNode(""), DCTERMS_CREATED, literal(new Date().toISOString(), XSD_DATETIME)),
-  ], WRITER_PREFIXES);
+  ], contentType);
 }
 
 /**
- * Builds a Turtle message for an approved access request.
+ * Builds a message for an approved access request.
  *
  * @param accessTo - The resource or WebID being approved
- * @returns Serialized Turtle message
+ * @param contentType - The syntax to write: JSON-LD (default) or Turtle
+ * @returns Serialized message
  *
  * @public
  */
-export function buildAccessApprovalMessage(accessTo: string): string {
-  return serializeTurtle([
+export function buildAccessApprovalMessage(
+  accessTo: string,
+  contentType: InboxMessageContentType = CONTENT_TYPES.JSON_LD
+): string {
+  return serializeMessage([
     quad(namedNode(""), RDF_TYPE, ACCESS_APPROVAL_TYPE),
     quad(namedNode(""), ACL_ACCESS_TO, namedNode(accessTo)),
     quad(namedNode(""), DCTERMS_CREATED, literal(new Date().toISOString(), XSD_DATETIME)),
-  ], WRITER_PREFIXES);
+  ], contentType);
+}
+
+/** The media type of a `Content-Type` value, without parameters, in lower case. */
+function mediaTypeOf(contentType: string | null): string {
+  return (contentType ?? "").split(";")[0].trim().toLowerCase();
+}
+
+/**
+ * Parses JSON-LD without loading any context from a URL.
+ *
+ * @remarks
+ * As in the catalog reader: an inbox document is somebody else's, and its
+ * content must not make the app request an address it names. A document
+ * that needs a context from elsewhere is rejected.
+ */
+async function parseJsonLd(documentUri: string, text: string): Promise<Quad[]> {
+  const { JsonLdParser } = await import("jsonld-streaming-parser");
+  const documentLoader = {
+    load: async (url: string): Promise<never> => {
+      throw new Error(`${documentUri} uses the JSON-LD context ${url}, which Solid.Drive does not load.`);
+    },
+  };
+  return new Promise<Quad[]>((resolve, reject) => {
+    const quads: Quad[] = [];
+    const parser = new JsonLdParser({ baseIRI: documentUri, documentLoader, strictValues: true });
+    parser.on("data", (parsed: Quad) => quads.push(DataFactory.fromQuad(parsed) as Quad));
+    parser.on("error", reject);
+    parser.on("end", () => resolve(quads));
+    parser.write(text);
+    parser.end();
+  });
+}
+
+/**
+ * Reads an inbox listing or message, in the syntax its `Content-Type`
+ * names.
+ *
+ * @remarks
+ * JSON-LD for `application/ld+json`, Turtle for anything else, also for no
+ * type at all, as before. JSON-LD that needs a context from a URL is
+ * rejected; see {@link parseJsonLd}. Relative IRIs resolve against
+ * `documentUri`.
+ *
+ * @param documentUri - URI of the listing or message
+ * @param body - The response body
+ * @param contentType - The response's `Content-Type`, or null
+ * @returns The document's statements
+ * @throws Error if the body is not valid in its syntax
+ *
+ * @public
+ */
+export async function parseInboxDocument(documentUri: string, body: string, contentType: string | null): Promise<Quad[]> {
+  if (mediaTypeOf(contentType) === CONTENT_TYPES.JSON_LD) return parseJsonLd(documentUri, body);
+  return new Parser({ baseIRI: documentUri }).parse(body);
+}
+
+/**
+ * The statements of an inbox document: those given, or those of the
+ * Turtle text given.
+ */
+function statementsOf(documentUri: string, document: string | readonly Quad[]): readonly Quad[] {
+  return typeof document === "string" ? new Parser({ baseIRI: documentUri }).parse(document) : document;
 }
 
 /**
  * Returns the resource URIs contained in an inbox listing.
  *
  * @param inboxUri - URI of the inbox container
- * @param turtle - Raw Turtle content of the inbox listing
+ * @param listing - Raw Turtle content of the inbox listing, or its
+ *                  statements as {@link parseInboxDocument} read them
  * @returns Array of contained resource URIs
  *
  * @public
  */
-export function parseContainedResourceUris(inboxUri: string, turtle: string): string[] {
-  return new Parser({ baseIRI: inboxUri })
-    .parse(turtle)
+export function parseContainedResourceUris(inboxUri: string, listing: string | readonly Quad[]): string[] {
+  return statementsOf(inboxUri, listing)
     .filter((quad) => quad.predicate.equals(LDP_CONTAINS))
     .map((quad) => quad.object.value);
 }
@@ -240,10 +394,9 @@ const REQUEST_CLASSES: ReadonlyArray<readonly [NamedNode, AccessRequestType]> = 
   [TYPE_ACCESS_REQUEST_TYPE, "type"],
 ];
 
-function readMessageStatements(messageUri: string, turtle: string): MessageStatements {
+function readMessageStatements(messageUri: string, content: string | readonly Quad[]): MessageStatements {
   const self = messageUri.split("#")[0];
-  const own = new Parser({ baseIRI: messageUri })
-    .parse(turtle)
+  const own = statementsOf(messageUri, content)
     .filter((quad) => quad.subject.termType === "NamedNode" && quad.subject.value === self);
 
   return {
@@ -261,7 +414,7 @@ function readMessageStatements(messageUri: string, turtle: string): MessageState
 }
 
 /**
- * Parses a Turtle inbox message as an access request.
+ * Parses an inbox message as an access request.
  *
  * @remarks
  * Reads only what the message states about itself, and only IRIs: see
@@ -270,13 +423,14 @@ function readMessageStatements(messageUri: string, turtle: string): MessageState
  * IRI belongs, is not a request.
  *
  * @param messageUri - URI of the inbox message
- * @param turtle - Raw Turtle content of the message
+ * @param content - Raw Turtle content of the message, or its statements
+ *                  as {@link parseInboxDocument} read them
  * @returns Parsed access request, or null if not a valid request
  *
  * @public
  */
-export function parseAccessRequestMessage(messageUri: string, turtle: string): AccessRequest | null {
-  const message = readMessageStatements(messageUri, turtle);
+export function parseAccessRequestMessage(messageUri: string, content: string | readonly Quad[]): AccessRequest | null {
+  const message = readMessageStatements(messageUri, content);
 
   const declared = REQUEST_CLASSES.filter(([requestClass]) => message.isA(requestClass));
   if (declared.length !== 1) return null;
@@ -300,16 +454,17 @@ export function parseAccessRequestMessage(messageUri: string, turtle: string): A
 }
 
 /**
- * Parses a Turtle inbox message as an access rejection.
+ * Parses an inbox message as an access rejection.
  *
  * @param messageUri - URI of the inbox message
- * @param turtle - Raw Turtle content of the message
+ * @param content - Raw Turtle content of the message, or its statements
+ *                  as {@link parseInboxDocument} read them
  * @returns Parsed access rejection, or null if not a valid rejection
  *
  * @public
  */
-export function parseAccessRejectionMessage(messageUri: string, turtle: string): AccessRejection | null {
-  const message = readMessageStatements(messageUri, turtle);
+export function parseAccessRejectionMessage(messageUri: string, content: string | readonly Quad[]): AccessRejection | null {
+  const message = readMessageStatements(messageUri, content);
   if (!message.isA(ACCESS_REJECTION_TYPE)) return null;
 
   const accessTo = message.iri(ACL_ACCESS_TO);
@@ -317,16 +472,17 @@ export function parseAccessRejectionMessage(messageUri: string, turtle: string):
 }
 
 /**
- * Parses a Turtle inbox message as an access approval.
+ * Parses an inbox message as an access approval.
  *
  * @param messageUri - URI of the inbox message
- * @param turtle - Raw Turtle content of the message
+ * @param content - Raw Turtle content of the message, or its statements
+ *                  as {@link parseInboxDocument} read them
  * @returns Parsed access approval, or null if not a valid approval
  *
  * @public
  */
-export function parseAccessApprovalMessage(messageUri: string, turtle: string): AccessApproval | null {
-  const message = readMessageStatements(messageUri, turtle);
+export function parseAccessApprovalMessage(messageUri: string, content: string | readonly Quad[]): AccessApproval | null {
+  const message = readMessageStatements(messageUri, content);
   if (!message.isA(ACCESS_APPROVAL_TYPE)) return null;
 
   const accessTo = message.iri(ACL_ACCESS_TO);

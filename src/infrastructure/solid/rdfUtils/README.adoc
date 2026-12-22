@@ -17,7 +17,7 @@ The N3 writer does not escape the characters Turtle forbids inside `<…>`, so a
 == See also
 
 * link:../../wac/aclManager/[aclManager] uses `serializeTurtle` to build the bodies of all ACL documents it writes.
-* link:../inbox/inboxMessages/[inboxMessages] uses `serializeTurtle` to build the Turtle bodies of access request and rejection messages.
+* link:../inbox/inboxMessages/[inboxMessages] uses `serializeTurtle` when a message is asked for in Turtle; messages are sent as JSON-LD.
 
 == Navigation
 
