@@ -33,7 +33,7 @@
     "@radix-ui/react-tabs": "^1.2.4",
     "@radix-ui/react-tooltip": "^1.4.4",
     "buffer": "^6.0.3",
-    "i18next": "^27.2.13",
+    "i18next": "^27.2.15",
     "i18next-browser-languagedetector": "^8.3.1",
     "jsonld-streaming-parser": "^3.4.0",
     "n3": "^2.13.12",
