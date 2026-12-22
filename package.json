@@ -35,7 +35,7 @@
     "buffer": "^6.0.3",
     "i18next": "^27.2.15",
     "i18next-browser-languagedetector": "^8.3.2",
-    "jsonld-streaming-parser": "^3.4.0",
+    "jsonld-streaming-parser": "^5.0.4",
     "n3": "^2.13.12",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
