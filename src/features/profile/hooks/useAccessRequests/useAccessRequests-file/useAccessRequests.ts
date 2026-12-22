@@ -27,6 +27,7 @@ import { containerHoldsOnlyTheFile, resolveCatalogRowTarget, ROW_TARGET_REASONS 
 import type { RowTargetContext } from "@/infrastructure/solid/catalogRowTarget";
 import { buildEmptyCatalogTurtle, readCatalog } from "@/infrastructure/solid/catalog";
 import {
+  carryOverOldSharedCatalogs,
   catalogEntryToSharedEntry,
   syncSharedCatalog,
 } from "@/features/sharing/services/sharedCatalogWriter";
@@ -77,6 +78,7 @@ async function grantCatalogAccess(
   ownerWebId: string,
   fetch: FetchFn,
 ): Promise<void> {
+  await carryOverOldSharedCatalogs({ appContainerUri, contactWebId: request.requesterWebId, ownerWebId, fetch });
   const sharedCatalogUri = getSharedCatalogUri(appContainerUri, request.requesterWebId);
   await ensureEmptySharedCatalog(sharedCatalogUri, fetch);
   const sharedCatalogAclUri = await discoverAclUri(sharedCatalogUri, fetch);

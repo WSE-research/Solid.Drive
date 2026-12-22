@@ -276,10 +276,11 @@ UI mode shows red entries even on a green run. Most are intentional.
 | The contact's main catalog does not exist yet, or not for this
 contact. `useSharedCatalog` falls back gracefully.
 
-| `.shared-…/profile/card.ttl 403` (twice)
-| `useSharedCatalog` probes two candidate URIs with and without the
-`#me` fragment. When neither exists, the hook falls through to the
-main catalog.
+| `.shared-….ttl 404` or `403` (up to three times)
+| `useSharedCatalog` probes the viewer's shared catalog under its
+current name and, while that does not exist, under the two names of
+earlier versions (the WebID with and without the `#me` fragment). When
+none exists, the hook falls through to the main catalog.
 
 | `index.ttl 403` on a per-file metadata document
 | A HEAD on a file the viewer cannot read. That is how the hook

@@ -659,6 +659,81 @@ describe('useSharedCatalog', () => {
     });
   });
 
+  describe('catalogs under the current name and under the names of earlier versions (#273)', () => {
+    const CURRENT = 'https://contact.example/my-solid-app/.shared-current.ttl';
+    const OLD = 'https://contact.example/my-solid-app/.shared-old.ttl';
+    const MAIN = 'https://contact.example/catalog.ttl';
+    const REPORT = { uri: 'https://contact.example/report/index.ttl', title: 'Report', conformsTo: 'http://schema.org/Report' };
+    const PHOTO = { uri: 'https://contact.example/photo/index.ttl', title: 'Photo', conformsTo: 'http://schema.org/Photograph' };
+    const NOTES = { uri: 'https://contact.example/notes/index.ttl', title: 'Notes', conformsTo: 'http://schema.org/DigitalDocument' };
+
+    /** Serves each document from `rows`; a document not in it answers 404. */
+    function serve(rows: Record<string, unknown[]>) {
+      mockFetch.mockImplementation((url: string) =>
+        Promise.resolve(url in rows
+          ? { ok: true, status: 200, text: () => Promise.resolve(url) }
+          : { ok: false, status: 404, statusText: 'Not Found' }),
+      );
+      mockParseCatalog.mockImplementation((text: string) => rows[text] ?? []);
+    }
+
+    beforeEach(() => {
+      mockGetCandidateUris.mockReturnValue([CURRENT, OLD]);
+      mockProfileOverride = { storage: ['https://contact.example/'], catalog: MAIN };
+      mockHasAccess.mockImplementation((uri: string) => Promise.resolve(uri === REPORT.uri || uri === NOTES.uri));
+    });
+
+    it('uses the current catalog as soon as it exists, also when it is empty, and leaves the old one alone', async () => {
+      serve({ [CURRENT]: [], [OLD]: [REPORT, PHOTO] });
+
+      const { result } = renderHook(() =>
+        useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+      );
+
+      await waitFor(() => expect(result.current.catalogAccessible).toBe(true));
+      expect(result.current.grantedEntries).toEqual([]);
+      expect(result.current.sharedEntries).toEqual([]);
+      expect(mockFetch.mock.calls.map(([url]) => url)).not.toContain(OLD);
+    });
+
+    it('lists every row of the current catalog, also one the viewer cannot open', async () => {
+      serve({ [CURRENT]: [REPORT, PHOTO], [OLD]: [NOTES] });
+
+      const { result } = renderHook(() =>
+        useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+      );
+
+      await waitFor(() => expect(result.current.grantedEntries).toHaveLength(2));
+      expect(result.current.sharedEntries).toEqual([REPORT]);
+      expect(result.current.resolvedCatalogUri).toBe(CURRENT);
+    });
+
+    it('reads an old catalog while the current one does not exist, and lists only the files the viewer can open', async () => {
+      serve({ [OLD]: [REPORT, PHOTO] });
+
+      const { result } = renderHook(() =>
+        useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+      );
+
+      await waitFor(() => expect(result.current.sharedEntries).toEqual([REPORT]));
+      expect(result.current.grantedEntries).toEqual([REPORT]);
+      expect([...result.current.typeGroups.values()].flat()).toEqual([]);
+      expect(result.current.resolvedCatalogUri).toBe(OLD);
+    });
+
+    it('offers a row of an old catalog that the viewer cannot open only as the main catalog offers any other file', async () => {
+      serve({ [OLD]: [REPORT, PHOTO], [MAIN]: [REPORT, PHOTO] });
+
+      const { result } = renderHook(() =>
+        useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+      );
+
+      await waitFor(() => expect(result.current.sharedEntries).toEqual([REPORT]));
+      expect(result.current.grantedEntries).toEqual([REPORT]);
+      expect(result.current.typeGroups.get(PHOTO.conformsTo)).toEqual([PHOTO]);
+    });
+  });
+
   it('returns empty catalogUris and null mainCatalogUri when there is no contact WebID to derive a storage root from', () => {
     const { result } = renderHook(() =>
       useSharedCatalog('', 'https://viewer.example/profile/card#me')

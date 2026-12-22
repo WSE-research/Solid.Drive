@@ -210,7 +210,7 @@ A DCAT catalog at the storage root keeps a queryable index:
 Pod storage root/
 |-- catalog.ttl                  <- DCAT catalog: one entry per file
 `-- my-solid-app/
-    |-- .shared-<webid>.ttl      <- per-contact shared catalog
+    |-- .shared-<webid-key>.ttl  <- per-contact shared catalog, named after the full WebID
     `-- photo-2024-01-01/        <- one container per uploaded file
         |-- photo.jpg            <- the binary
         `-- index.ttl            <- schema.org metadata

@@ -21,6 +21,8 @@ const CATALOG = `${ROOT}catalog.ttl`;
 const INBOX = `${ROOT}inbox/`;
 const MESSAGE = `${INBOX}msg-1`;
 const REQUESTER = "https://requester.example/profile/card#me";
+// The requester's list of shared files: named after the full WebID (#273).
+const SHARED_CATALOG = `${APP}.shared-https_3a_2f_2frequester.example_2fprofile_2fcard_23me.ttl`;
 const PHOTO_CONTAINER = `${APP}holiday.png/`;
 const REPORT_CONTAINER = `${APP}report.pdf/`;
 const FOLDER = `${ROOT}holiday/`;
@@ -160,9 +162,8 @@ describe("approving an access request from the inbox", () => {
     expect(grantsIn(`${PHOTO_CONTAINER}.acl`, REQUESTER, PHOTO_CONTAINER)).toEqual(["accessTo:Read", "default:Read"]);
     // Besides the file: the requester's own list of shared files and the
     // two documents that let the requester find the owner's files.
-    const sharedCatalog = `${APP}.shared-${encodeURIComponent(REQUESTER.split("#")[0])}.ttl`;
     expect(new Set(aclWrites())).toEqual(
-      new Set([`${PHOTO_CONTAINER}.acl`, `${sharedCatalog}.acl`, `${CATALOG}.acl`, `${APP}.acl`]),
+      new Set([`${PHOTO_CONTAINER}.acl`, `${SHARED_CATALOG}.acl`, `${CATALOG}.acl`, `${APP}.acl`]),
     );
     expect(grantsIn(`${APP}.acl`, REQUESTER, APP)).toEqual(["accessTo:Read"]);
     expect(pod.documents.has(`${ROOT}.acl`)).toBe(false);
@@ -234,10 +235,9 @@ describe("approving an access request from the inbox", () => {
     await act(async () => { await result.current.approve(result.current.requests[0]); });
 
     expect(result.current.error).toBeNull();
-    const sharedCatalog = `${APP}.shared-${encodeURIComponent(REQUESTER.split("#")[0])}.ttl`;
-    const statements = new Parser({ baseIRI: sharedCatalog }).parse(pod.documents.get(sharedCatalog) ?? "");
+    const statements = new Parser({ baseIRI: SHARED_CATALOG }).parse(pod.documents.get(SHARED_CATALOG) ?? "");
     expect(statements.some((statement) =>
-      statement.subject.value === sharedCatalog &&
+      statement.subject.value === SHARED_CATALOG &&
       statement.predicate.value === "http://purl.org/dc/terms/conformsTo" &&
       statement.object.value === "https://purl.org/solid-drive/spec")).toBe(true);
   });
