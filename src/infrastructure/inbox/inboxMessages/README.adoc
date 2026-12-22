@@ -28,6 +28,10 @@ An inbox message is somebody else's document, so the three `parseAccess…Messag
 
 Whether a request may be approved is decided later, against the recipient's catalog; see link:../../../features/profile/utils/reviewAccessRequest/[reviewAccessRequest]. `AccessRequest.invalidReason` carries that result and is never set by the parser.
 
+== Which inbox is used
+
+`discoverInboxUriFromProfile` returns only an inbox the profile document states for the WebID itself (`<webId> ldp:inbox <inbox>`), matched as link:../../solid/ownStatements/[ownStatements] matches a WebID. An inbox the document states for any other subject (the document itself, another person, a bot it describes) belongs to that subject and is never used, and a literal is not taken for an inbox. Without such a statement the function throws, and the callers treat the person as having no inbox, as before.
+
 == See also
 
 * link:../inboxAccess/[inboxAccess] is the high-level wrapper that calls the parsing functions defined here.
@@ -40,5 +44,5 @@ link:../[inbox]
 
 .Uses
 * link:../../../config/[config]
+* link:../../solid/ownStatements/[ownStatements]
 * link:../../solid/rdfUtils/[rdfUtils]
-* link:../../../shared/utils/[utils]

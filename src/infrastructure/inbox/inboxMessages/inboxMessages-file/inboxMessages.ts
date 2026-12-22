@@ -8,11 +8,11 @@
  * @packageDocumentation
  */
 
-import { DataFactory, Parser } from "n3";
+import { DataFactory, Parser, Store } from "n3";
 import type { NamedNode } from "n3";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import { RDF_NAMESPACES } from "@/config";
-import { isAbsoluteUri } from "@/shared/utils";
+import { documentUriOf, ownStatementsOf } from "@/infrastructure/solid/ownStatements";
 
 const { namedNode, literal, quad } = DataFactory;
 
@@ -105,28 +105,40 @@ export type AccessApproval = {
 };
 
 /**
- * Extracts the inbox URI from a profile document.
+ * Extracts the inbox a profile document states for a WebID.
+ *
+ * @remarks
+ * Only `<webId> ldp:inbox <inbox>` counts. An inbox the document states
+ * for any other subject, the document itself, another person or a bot it
+ * describes, is that subject's inbox and is never used for the WebID, so
+ * that no message meant for the person goes elsewhere. The WebID is
+ * matched as {@link ownStatementsOf} matches it (as written, and in normal
+ * form), and the inbox must be an IRI: a literal is not an inbox. Relative
+ * IRIs are resolved against the profile document. Of several inboxes the
+ * first is used.
  *
  * @param profileDocUri - URI of the profile document
  * @param webId - The user's WebID
  * @param turtle - Raw Turtle content of the profile
  * @returns Resolved inbox URI
- * @throws Error if no `ldp:inbox` is found
+ * @throws Error if the document states no inbox for the WebID
  *
  * @public
  */
 export function discoverInboxUriFromProfile(profileDocUri: string, webId: string, turtle: string): string {
-  const quads = new Parser({ baseIRI: profileDocUri }).parse(turtle);
-  const inboxQuad =
-    quads.find((quad) => quad.subject.value === webId && quad.predicate.equals(LDP_INBOX)) ??
-    quads.find((quad) => quad.predicate.equals(LDP_INBOX));
+  const documentGraph = namedNode(documentUriOf(webId) ?? profileDocUri);
+  const document = new Store(
+    new Parser({ baseIRI: profileDocUri })
+      .parse(turtle)
+      .map(({ subject, predicate, object }) => quad(subject, predicate, object, documentGraph))
+  );
+  const inboxUri = ownStatementsOf(document, webId)?.iris(LDP_INBOX)[0];
 
-  if (!inboxQuad) {
+  if (!inboxUri) {
     throw new Error(`No ldp:inbox found in profile for ${webId}`);
   }
 
-  const raw = inboxQuad.object.value;
-  return isAbsoluteUri(raw) ? raw : new URL(raw, profileDocUri).href;
+  return inboxUri;
 }
 
 /**

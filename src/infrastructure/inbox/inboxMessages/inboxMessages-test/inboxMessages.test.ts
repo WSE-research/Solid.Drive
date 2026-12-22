@@ -49,19 +49,6 @@ describe("discoverInboxUriFromProfile", () => {
     expect(result).toBe("https://alice.example/inbox/");
   });
 
-  it("falls back to any ldp:inbox triple when the subject does not match the webId", () => {
-    const turtle = `
-      @prefix ldp: <${LDP_NS}> .
-      <https://alice.example/profile/card> ldp:inbox <https://alice.example/inbox/> .
-    `;
-    const result = discoverInboxUriFromProfile(
-      "https://alice.example/profile/card",
-      "https://alice.example/profile/card#me",
-      turtle
-    );
-    expect(result).toBe("https://alice.example/inbox/");
-  });
-
   it("throws when no ldp:inbox triple exists", () => {
     const turtle = `
       @prefix ldp: <${LDP_NS}> .
@@ -76,19 +63,68 @@ describe("discoverInboxUriFromProfile", () => {
     ).toThrow("No ldp:inbox found");
   });
 
-  it("resolves a literal inbox value as relative URI against the profile document", () => {
-    // When the inbox value is a literal (not a NamedNode), isAbsoluteUri returns false
-    // and new URL(raw, profileDocUri) resolves it
+  // An inbox stated for another subject of the same document belongs to that
+  // subject (issue #271): it is never taken for the WebID's inbox.
+  it.each([
+    ["the profile document itself", "<https://alice.example/profile/card>"],
+    ["the document, written as a relative IRI", "<>"],
+    ["another person", "<https://bob.example/profile/card#me>"],
+    ["a bot described in the profile", "<#bot>"],
+    ["a blank node", "[]"],
+  ])("does not use an inbox stated for %s", (_subject, subject) => {
+    const turtle = `
+      @prefix ldp: <${LDP_NS}> .
+      <#me> <http://xmlns.com/foaf/0.1/name> "Alice" .
+      ${subject} ldp:inbox <https://elsewhere.example/inbox/> .
+    `;
+    expect(() =>
+      discoverInboxUriFromProfile(
+        "https://alice.example/profile/card",
+        "https://alice.example/profile/card#me",
+        turtle
+      )
+    ).toThrow("No ldp:inbox found");
+  });
+
+  it("uses the WebID's own inbox when another subject's inbox comes first", () => {
+    const turtle = `
+      @prefix ldp: <${LDP_NS}> .
+      <#bot> ldp:inbox <https://elsewhere.example/inbox/> .
+      <https://bob.example/profile/card#me> ldp:inbox <https://bob.example/inbox/> .
+      <#me> ldp:inbox <https://alice.example/inbox/> .
+    `;
+    expect(
+      discoverInboxUriFromProfile("https://alice.example/profile/card", "https://alice.example/profile/card#me", turtle)
+    ).toBe("https://alice.example/inbox/");
+  });
+
+  it("finds the WebID's inbox when the WebID is not written in normal form", () => {
+    const turtle = `
+      @prefix ldp: <${LDP_NS}> .
+      <https://alice.example/profile/card#me> ldp:inbox <https://alice.example/inbox/> .
+    `;
+    expect(
+      discoverInboxUriFromProfile("https://ALICE.example/profile/card", "https://ALICE.example/profile/card#me", turtle)
+    ).toBe("https://alice.example/inbox/");
+  });
+
+  it("does not take a literal for the WebID's inbox", () => {
     const turtle = `
       @prefix ldp: <${LDP_NS}> .
       <https://alice.example/profile/card#me> ldp:inbox "inbox/" .
     `;
-    const result = discoverInboxUriFromProfile(
-      "https://alice.example/profile/card",
-      "https://alice.example/profile/card#me",
-      turtle
-    );
-    expect(result).toBe("https://alice.example/profile/inbox/");
+    expect(() =>
+      discoverInboxUriFromProfile(
+        "https://alice.example/profile/card",
+        "https://alice.example/profile/card#me",
+        turtle
+      )
+    ).toThrow("No ldp:inbox found");
+  });
+
+  it("finds no inbox for a WebID that is not an http(s) URL", () => {
+    const turtle = `<urn:alice> <${LDP_NS}inbox> <https://alice.example/inbox/> .`;
+    expect(() => discoverInboxUriFromProfile("urn:alice", "urn:alice", turtle)).toThrow("No ldp:inbox found");
   });
 });
 
