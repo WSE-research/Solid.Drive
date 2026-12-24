@@ -16,7 +16,7 @@
 
 import type { FunctionComponent } from 'react';
 import { useCallback, useMemo, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useSolidAuth } from '@ldo/solid-react';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useProfileDocument } from '@/shared/hooks/useProfileDocument';
@@ -63,13 +63,14 @@ import '@/features/onedrive-layout/GoogleDriveTheme.css';
 
 const NOOP = (): void => {};
 
+/** Same keys as the rail items, so one override renames both. */
 const VIEW_TITLE_KEYS: Record<ViewId, string> = {
-  recent: 'oneDriveLayout.viewTitle.recent',
-  'my-files': 'oneDriveLayout.viewTitle.myFiles',
-  shared: 'oneDriveLayout.viewTitle.shared',
-  requests: 'oneDriveLayout.viewTitle.requests',
-  people: 'oneDriveLayout.viewTitle.people',
-  trash: 'oneDriveLayout.viewTitle.trash',
+  recent: 'oneDriveLayout.recent',
+  'my-files': 'oneDriveLayout.myFiles',
+  shared: 'oneDriveLayout.shared',
+  requests: 'oneDriveLayout.requests',
+  people: 'oneDriveLayout.people',
+  trash: 'oneDriveLayout.trash',
 };
 
 /**
@@ -78,7 +79,7 @@ const VIEW_TITLE_KEYS: Record<ViewId, string> = {
  * @public
  */
 export const OneDriveLayout: FunctionComponent = () => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const [view, setView] = useViewParam();
   const [navRailExpanded] = useNavRailExpanded();
   const [searchValue, setSearchValue] = useState('');

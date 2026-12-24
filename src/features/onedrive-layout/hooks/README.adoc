@@ -17,6 +17,7 @@ link:useOneDriveActions/[useOneDriveActions]:: Action handlers tied to the selec
 link:useSharingLabel/[useSharingLabel]:: Resolves a Solid resource URI into a `private \| public \| shared` kind, plus the agent list.
 link:useSharedFilters/[useSharedFilters]:: Filter state shared between the SharedView and PeopleView. Chip selection and person query.
 link:useRecentFilters/[useRecentFilters]:: Filter, search, and sort state for the Recent view.
+link:useStyleLabel/[useStyleLabel]:: Translates a label as the current style names it: a style-specific override of a `oneDriveLayout.*` key first, then the default key, then the fallback text.
 
 == Navigation
 

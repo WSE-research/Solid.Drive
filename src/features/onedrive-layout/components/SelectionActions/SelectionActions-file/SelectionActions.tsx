@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComponentType, FunctionComponent, SVGProps } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import {
   ShareIcon,
   LinkIcon,
@@ -78,7 +78,7 @@ export const SelectionActions: FunctionComponent<SelectionActionsProps> = ({
   onMoveTo,
   onRename,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const containerRef = useRef<HTMLElement>(null);
   // Render all items inline until the first width measurement is available,
   // then re-render with overflow handling.

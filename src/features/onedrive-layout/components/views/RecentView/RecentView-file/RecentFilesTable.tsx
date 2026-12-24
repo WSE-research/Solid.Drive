@@ -8,7 +8,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import type { CatalogEntry } from '@/types';
 import { pickFileIcon } from '@/features/onedrive-layout/formatting';
 import {
@@ -94,7 +94,7 @@ export const RecentFilesTable: FunctionComponent<RecentFilesTableProps> = ({
   ownerName,
   onOpen,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
 
   if (entries.length === 0) {
     return (

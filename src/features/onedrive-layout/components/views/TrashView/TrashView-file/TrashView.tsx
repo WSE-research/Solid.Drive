@@ -12,7 +12,7 @@
 
 import { useCallback, useState } from 'react';
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { useTrashEntries, type TrashEntry } from '@/features/file-explorer/hooks/useTrashEntries';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
@@ -63,7 +63,7 @@ export interface TrashViewProps {
  * @public
  */
 export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { storageRootUri } = useDriveInitialization();
   const { entries, loading, error, catalogProblem, trashCatalogUri, restore, purge } = useTrashEntries(storageRootUri, catalogUri);
   const { showSuccess, showError, confirm } = useNotifications();

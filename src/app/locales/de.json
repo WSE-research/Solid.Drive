@@ -364,14 +364,6 @@
     "viewProfile": "Profil anzeigen",
     "signedIn": "Angemeldet",
     "breadcrumb": "Brotkrumen",
-    "viewTitle": {
-      "recent": "Startseite",
-      "myFiles": "Meine Dateien",
-      "shared": "Geteilt",
-      "requests": "Anfragen",
-      "people": "Personen",
-      "trash": "Papierkorb"
-    },
     "column": {
       "name": "Name",
       "modified": "Geändert",

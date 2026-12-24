@@ -7,7 +7,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import {
   TypeFilterChips,
   TypeFilterChipsDropdown,
@@ -46,11 +46,11 @@ export const SharedToolbar: FunctionComponent<SharedToolbarProps> = ({
   chips,
   filters,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
 
   return (
     <shared-toolbar>
-      <shared-toolbar-tabs role="tablist" aria-label={translate('oneDriveLayout.viewTitle.shared', 'Shared')}>
+      <shared-toolbar-tabs role="tablist" aria-label={translate('oneDriveLayout.shared', 'Shared')}>
         <button
           type="button"
           role="tab"

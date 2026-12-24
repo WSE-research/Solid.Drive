@@ -18,7 +18,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useRequestNotifications } from '@/features/profile/contexts/RequestNotificationsContext';
 import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import { RequestCard } from './RequestCard';
@@ -30,7 +30,7 @@ import { UnreadableRequestCard } from './UnreadableRequestCard';
  * @public
  */
 export const RequestsList: FunctionComponent = () => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const notifications = useRequestNotifications();
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
 

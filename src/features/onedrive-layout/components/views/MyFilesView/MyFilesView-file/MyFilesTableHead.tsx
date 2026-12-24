@@ -14,8 +14,8 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { SortState } from '@/features/onedrive-layout/hooks/useMyFilesSort';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { MY_FILES_COLUMNS } from './myFilesColumns';
 
 interface MyFilesTableHeadProps {
@@ -32,7 +32,7 @@ export const MyFilesTableHead: FunctionComponent<MyFilesTableHeadProps> = ({
   sort,
   onSortChange,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   return (
     <div className="odl-files-table__head" role="row">
       {MY_FILES_COLUMNS.map((column) => {

@@ -1,0 +1,18 @@
+= useStyleLabel
+
+Translates a label as the current style (`onedrive`, `dropbox` or `gdrive`) names it.
+The override of `oneDriveLayout.<path>` lives at `oneDriveLayout.styleLabels.<style>.<path>`; the lookup order is the override, the default key, the fallback text.
+A missing override logs nothing and never shows a raw key.
+
+The scheme and how a style adds words are described in link:../../README.adoc[the feature README].
+
+== Exports
+
+`useStyleLabel()`:: Returns a function with the arguments of `t`, bound to the current style and language.
+`translateForStyle(translate, style, key, fallbackOrOptions, options)`:: The same lookup as a plain function, for code outside React.
+`styleLabelKey(style, key)`:: The override key of a key, or `null` for a key that cannot be overridden.
+
+== Navigation
+
+.Parent
+link:../[onedrive-layout/hooks]

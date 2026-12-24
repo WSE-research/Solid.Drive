@@ -21,6 +21,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 import { useGuardedSoftDelete } from '@/features/file-explorer/hooks/useGuardedSoftDelete';
 import { copyToClipboard } from '@/shared/utils/copyToClipboard';
@@ -85,6 +86,7 @@ export function useOneDriveActions({
   ownerWebId,
 }: UseOneDriveActionsArgs): UseOneDriveActionsReturn {
   const [translate] = useTranslation();
+  const styleLabel = useStyleLabel();
   const { showSuccess, showError } = useNotifications();
   const { runGuardedDelete } = useGuardedSoftDelete();
 
@@ -208,7 +210,7 @@ export function useOneDriveActions({
     return runGuardedDelete({
       resourceUri: selected.uri,
       confirmMessage: canSoftDelete
-        ? translate('oneDriveLayout.toast.deleteConfirm', {
+        ? styleLabel('oneDriveLayout.toast.deleteConfirm', {
             defaultValue: 'Move "{{name}}" to the Recycle bin?',
             name: selected.name,
           })
@@ -218,7 +220,7 @@ export function useOneDriveActions({
           }),
       failedMessage: translate('oneDriveLayout.toast.deleteFail', 'Delete failed'),
       successMessage: canSoftDelete
-        ? translate('oneDriveLayout.toast.deleteSuccess', {
+        ? styleLabel('oneDriveLayout.toast.deleteSuccess', {
             defaultValue: '"{{name}}" moved to the Recycle bin',
             name: selected.name,
           })
@@ -275,6 +277,7 @@ export function useOneDriveActions({
     catalogByContainer,
     solidFetch,
     translate,
+    styleLabel,
     onAfterDelete,
   ]);
 
