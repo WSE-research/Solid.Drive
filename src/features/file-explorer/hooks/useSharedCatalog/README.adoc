@@ -5,7 +5,7 @@ Tries per-contact shared catalogs first, then falls back to the contact's main c
 
 == Resolution strategy
 
-. Per-contact catalog: fetches `.shared-{viewerWebId}.ttl` from the contact's app container
+. Per-contact catalog: fetches the viewer's shared catalog from the contact's app container, named after the viewer's full WebID (see link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]). As soon as it exists it is used, also when it is empty, since the contact's app carried the rows of the old names over when it wrote it. Only while it does not exist (or cannot be read) are the names of earlier versions tried, and from such a catalog only the files the viewer can open count: an old name may also stand for another agent described in the same profile document (#273). A file of an old catalog that the viewer cannot open is offered only as the main catalog offers any other file.
 . Access check: for entries in the main catalog not in the shared catalog, does a HEAD request to see if the viewer can read them
 . Main catalog fallback: falls back to the contact's main `catalog.ttl` when no per-contact catalog exists; performs the same HEAD-based access checks and populates `typeGroups` for inaccessible entries
 

@@ -10,6 +10,8 @@ For an item that is no file or folder of the owner's storage in the app's layout
 Grant:: Updates the container ACL, writes the file metadata into a per-contact shared catalog, and secures that catalog with its own ACL so only the intended contact can read it
 Revoke:: Removes the contact from the container ACL and deletes the mirrored entry from their shared catalog
 
+Both write the contact's shared catalog under its current name, named after the contact's full WebID; before the first such write, the rows of the catalogs of earlier names that the contact can still read are carried over (see link:../../../sharing/services/sharedCatalogCarryOver/[sharedCatalogCarryOver]).
+
 == Hooks
 
 link:../../../sharing/hooks/useAclManager/[useAclManager]:: Reads the container ACL, exposes current grantees, and handles grant / revoke operations including shared catalog sync
@@ -22,6 +24,7 @@ User: click Grant (contactWebId)
     -> useAclManager: writeReadGrants(aclUri, containerUri, ownerWebId, [contactWebId], CONTAINER_READ)
       -> GET container.acl, PUT container.acl with every other rule kept
     -> syncSharedCatalog(contactWebId)
+      -> carry the rows of old shared catalog names over, once
       -> PATCH catalog.ttl (SPARQL UPDATE)
       -> HEAD -> PUT sharedCatalog.acl
 ----

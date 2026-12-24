@@ -66,6 +66,12 @@ vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
   containerHoldsOnlyTheFile: (...args: unknown[]) => mockContainerHoldsOnlyTheFile(...args),
 }));
 
+// Nothing to carry over from shared catalogs of an old name, unless a test says so.
+const mockFindRowsToCarryOver = vi.fn();
+vi.mock('@/features/sharing/services/sharedCatalogCarryOver', () => ({
+  findRowsToCarryOver: (...args: unknown[]) => mockFindRowsToCarryOver(...args),
+}));
+
 import { useAccessRequests } from '../useAccessRequests-file/useAccessRequests';
 import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
 
@@ -99,6 +105,7 @@ describe('useAccessRequests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDiscoverInboxUri.mockResolvedValue('https://pod.example/inbox/');
+    mockFindRowsToCarryOver.mockResolvedValue(null);
     mockListAccessRequests.mockResolvedValue([]);
     mockDeleteAccessRequest.mockResolvedValue(undefined);
     mockPostRejectionNotification.mockResolvedValue(undefined);
@@ -427,6 +434,36 @@ describe('useAccessRequests', () => {
 
     expect(mockDeleteAccessRequest).toHaveBeenCalled();
     expect(result.current.error).toBeNull();
+  });
+
+  it('carries old shared catalogs over before it creates the requester\'s shared catalog (#273)', async () => {
+    const request = {
+      messageUri: 'https://pod.example/inbox/msg6b',
+      requesterWebId: 'https://alice.example/profile/card#me',
+      requestType: 'catalog' as const,
+      accessTo: 'https://pod.example/files/',
+      timestamp: '',
+    };
+    mockListAccessRequests.mockResolvedValue([request]);
+    mockFetch.mockImplementation(async (_url: string, opts?: Record<string, unknown>) => {
+      if (opts?.method === 'HEAD') return { ok: false, status: 404 };
+      return { ok: true };
+    });
+
+    const { result } = renderHook(() => useAccessRequests(ownerWebId, storageRoot, catalogUri));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.approve(request);
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(mockFindRowsToCarryOver).toHaveBeenCalledWith(expect.objectContaining({
+      appContainerUri: `${storageRoot}my-solid-app/`,
+      contactWebId: request.requesterWebId,
+      ownerWebId,
+    }));
+    const created = mockFetch.mock.calls.findIndex(([, init]) => init?.method === 'PUT');
+    expect(mockFindRowsToCarryOver.mock.invocationCallOrder[0]).toBeLessThan(mockFetch.mock.invocationCallOrder[created]);
   });
 
   it('sets error when shared catalog file creation fails on the server', async () => {
