@@ -8,6 +8,18 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(key: string, fallback?: string) => fallback ?? key],
 }));
 
+// No shipped style lacks a dark variant any more; the note is still driven by
+// hasDarkVariant, so a test-only style stands in for one that does.
+const noDarkVariantStyles: string[] = [];
+vi.mock('@/features/onedrive-layout/hooks/useThemePreference', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/onedrive-layout/hooks/useThemePreference')>();
+  return {
+    ...actual,
+    hasDarkVariant: (style: Parameters<typeof actual.hasDarkVariant>[0]) =>
+      !noDarkVariantStyles.includes(style) && actual.hasDarkVariant(style),
+  };
+});
+
 let capturedOnValueChange: ((value: string) => void) | undefined;
 
 vi.mock('@radix-ui/react-select', async (importOriginal) => {
@@ -26,6 +38,7 @@ const originalMatchMedia = window.matchMedia;
 
 describe('AppearanceToggle', () => {
   beforeEach(() => {
+    noDarkVariantStyles.length = 0;
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('data-appearance');
@@ -106,6 +119,7 @@ describe('AppearanceToggle', () => {
   }, 15000);
 
   it('tells the user a style without a dark variant is shown light, and keeps Dark', () => {
+    noDarkVariantStyles.push('dropbox');
     localStorage.setItem('solid-drive.style', 'dropbox');
     localStorage.setItem('solid-drive.appearance', 'dark');
     render(<AppearanceToggle />);
@@ -113,7 +127,6 @@ describe('AppearanceToggle', () => {
     expect(hint).toBeInTheDocument();
     expect(getTrigger()).toHaveAttribute('aria-describedby', hint.id);
     expect(getTrigger()).toHaveTextContent(/dark/i);
-    expect(document.documentElement.getAttribute('data-appearance')).toBe('light');
     expect(localStorage.getItem('solid-drive.appearance')).toBe('dark');
   });
 
@@ -131,7 +144,16 @@ describe('AppearanceToggle', () => {
     expect(document.documentElement.getAttribute('data-appearance')).toBe('dark');
   });
 
+  it('shows Dropbox in its dark variant when Dark is chosen, without a note', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    localStorage.setItem('solid-drive.appearance', 'dark');
+    render(<AppearanceToggle />);
+    expect(screen.queryByText(/no dark variant yet/i)).toBeNull();
+    expect(document.documentElement.getAttribute('data-appearance')).toBe('dark');
+  });
+
   it('shows no note for a style without a dark variant under System', () => {
+    noDarkVariantStyles.push('dropbox');
     localStorage.setItem('solid-drive.style', 'dropbox');
     render(<AppearanceToggle />);
     expect(screen.queryByText(/no dark variant yet/i)).toBeNull();

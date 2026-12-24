@@ -9,11 +9,15 @@
  * search bar that replaces the topbar content until the user either
  * dismisses it with the close button or Escape, or blurs the input.
  *
+ * A style whose create placement is `top-bar` passes its create control as
+ * `createControl`; it sits left of the search field and stays visible when
+ * the search collapses.
+ *
  * @packageDocumentation
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, FunctionComponent, KeyboardEvent } from 'react';
+import type { ChangeEvent, FunctionComponent, KeyboardEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SearchIcon, CloseIcon } from '@/features/onedrive-layout/icons';
 import { SettingsMenu } from '@/features/onedrive-layout/components/SettingsMenu';
@@ -29,6 +33,8 @@ interface TopBarProps {
   webId: string;
   profileName: string;
   avatarSrc?: string;
+  /** A create control shown at the left of the search field (the `top-bar` create placement). */
+  createControl?: ReactNode;
 }
 
 /**
@@ -42,6 +48,7 @@ export const TopBar: FunctionComponent<TopBarProps> = ({
   webId,
   profileName,
   avatarSrc,
+  createControl,
 }) => {
   const [translate] = useTranslation();
   const [, setView] = useViewParam();
@@ -76,6 +83,7 @@ export const TopBar: FunctionComponent<TopBarProps> = ({
       </topbar-brand>
 
       <search-slot>
+        {createControl}
         <input
           type="search"
           value={searchValue}

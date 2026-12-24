@@ -99,4 +99,17 @@ describe('CreateMenu', () => {
     await user.click(trigger);
     expect(await screen.findByRole('menuitem', { name: /new folder/i })).toBeInTheDocument();
   });
+
+  it('renders the top-bar variant as a labelled button that opens the menu below', async () => {
+    const user = userEvent.setup();
+    render(
+      <CreateMenu placement="top-bar" labelLong="New" onNewFolder={vi.fn()} onFilesPicked={vi.fn()} />,
+    );
+    const trigger = screen.getByRole('button', { name: 'New' });
+    expect(trigger).toHaveClass('odl-create-button');
+    expect(trigger).not.toHaveClass('rail-create');
+    expect(trigger).toHaveTextContent('New');
+    await user.click(trigger);
+    expect(await screen.findByRole('menuitem', { name: /new folder/i })).toBeInTheDocument();
+  });
 });

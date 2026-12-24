@@ -1,12 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { render, screen, within } from '@testing-library/react';
 import { OneDriveLayout } from '../OneDriveLayout-file/OneDriveLayout';
 import { createInstance } from 'i18next';
 import { I18nextProvider, initReactI18next } from 'react-i18next';
 
 vi.mock('@/features/onedrive-layout/components/TopBar', () => ({
-  TopBar: ({ searchValue }: { searchValue: string }) => (
-    <top-bar data-testid="top-bar" data-search={searchValue} />
+  TopBar: ({ searchValue, createControl }: { searchValue: string; createControl?: ReactNode }) => (
+    <top-bar data-testid="top-bar" data-search={searchValue}>
+      {createControl}
+    </top-bar>
   ),
 }));
 
@@ -301,7 +304,14 @@ const makeI18n = async () => {
             createOrUpload: 'Create or upload',
             myFiles: 'My Files',
             trash: 'Recycle bin',
+            createMenu: { uploadFiles: 'Upload files', newFolder: 'New folder' },
             styleLabels: {
+              dropbox: {
+                myFiles: 'All files',
+                trash: 'Deleted files',
+                createOrUpload: 'New',
+                createMenu: { uploadFiles: 'Upload' },
+              },
               gdrive: { createOrUpload: 'New', myFiles: 'My Drive', trash: 'Trash' },
             },
           },
@@ -350,5 +360,18 @@ describe('OneDriveLayout style-specific labels', () => {
     await renderLayout();
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Trash');
     expect(screen.getByRole('button', { name: 'Trash' })).toBeInTheDocument();
+  });
+
+  it('uses the Dropbox words for the rail, the heading, the New button and the action bar', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    await renderLayout();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('All files');
+    expect(screen.getByRole('button', { name: 'All files' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Deleted files' })).toBeInTheDocument();
+    expect(within(screen.getByTestId('top-bar')).getByRole('button', { name: 'New' })).toBeInTheDocument();
+    const bar = document.querySelector('action-bar') as HTMLElement;
+    expect(within(bar).getByRole('button', { name: 'Upload' })).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: 'New folder' })).toBeInTheDocument();
+    expect(screen.queryByText('Recycle bin')).toBeNull();
   });
 });

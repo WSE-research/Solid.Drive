@@ -80,10 +80,8 @@ describe('type guards and lists', () => {
     expect(isAppearance(undefined)).toBe(false);
   });
 
-  it('OneDrive and Google Drive have a dark variant, Dropbox does not', () => {
-    expect(hasDarkVariant('onedrive')).toBe(true);
-    expect(hasDarkVariant('gdrive')).toBe(true);
-    expect(hasDarkVariant('dropbox')).toBe(false);
+  it('every style has a dark variant', () => {
+    for (const style of STYLES) expect(hasDarkVariant(style)).toBe(true);
   });
 });
 
@@ -97,10 +95,13 @@ describe('resolveAppearance', () => {
     expect(resolveAppearance('onedrive', appearance, systemDark)).toBe(expected);
   });
 
-  it('Dropbox shows its light variant under every appearance', () => {
-    for (const appearance of APPEARANCES) {
-      expect(resolveAppearance('dropbox', appearance, true)).toBe('light');
-    }
+  it.each([
+    ['system', true, 'dark'],
+    ['system', false, 'light'],
+    ['light', true, 'light'],
+    ['dark', false, 'dark'],
+  ] as const)('Dropbox with %s and system dark=%s shows %s', (appearance, systemDark, expected) => {
+    expect(resolveAppearance('dropbox', appearance, systemDark)).toBe(expected);
   });
 
   it.each([
@@ -310,13 +311,13 @@ describe('useAppearancePreference', () => {
     expect(system.query.listeners.size).toBe(0);
   });
 
-  it('shows a style without a dark variant light, and keeps the stored Dark', () => {
+  it('shows Dropbox in its dark variant when Dark is stored', () => {
     localStorage.setItem(STYLE_KEY, 'dropbox');
     localStorage.setItem(APPEARANCE_KEY, 'dark');
     const { result } = renderHook(() => useAppearancePreference());
     expect(result.current[0]).toBe('dark');
     expect(root.getAttribute('data-theme')).toBe('dropbox');
-    expect(root.getAttribute('data-appearance')).toBe('light');
+    expect(root.getAttribute('data-appearance')).toBe('dark');
     expect(localStorage.getItem(APPEARANCE_KEY)).toBe('dark');
   });
 

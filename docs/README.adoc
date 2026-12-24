@@ -25,6 +25,10 @@ Render them with PlantUML (the `plantuml.jar` at the project root) or any compat
 The Google Drive inspired mockup overview and the Drive reference screenshots.
 The current look of the Google Drive style is shown by `images/solid-drive-gdrive-myfiles-light.png` and `images/solid-drive-gdrive-myfiles-dark.png`, captured from the end-to-end suite with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Google Drive style").
 
+=== dropbox/
+
+`images/solid-drive-dropbox-myfiles-light.png` and `images/solid-drive-dropbox-myfiles-dark.png` show My Files in the Dropbox style as aligned with the Dropbox web app (issue #183), taken from the end-to-end run with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Themes").
+
 === poster/
 
 LSWT 2026 conference poster (PDF) and a README pointing to the diagrams and screenshots it references. See link:poster/README.adoc[poster/README.adoc].
