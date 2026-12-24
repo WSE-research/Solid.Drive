@@ -29,6 +29,10 @@ The current look of the Google Drive style is shown by `images/solid-drive-gdriv
 
 LSWT 2026 conference poster (PDF) and a README pointing to the diagrams and screenshots it references. See link:poster/README.adoc[poster/README.adoc].
 
+=== onedrive/
+
+Mock-ups and screenshots of the OneDrive style (`MOCKUP_OVERVIEW.adoc`, `images/`). `images/solid-drive-onedrive-myfiles-light.png` and `images/solid-drive-onedrive-myfiles-dark.png` show My Files in the style aligned with OneDrive on the web and Fluent 2 (issue #184), taken from the end-to-end run with the seeded test Pod.
+
 == Navigation
 
 .Parent

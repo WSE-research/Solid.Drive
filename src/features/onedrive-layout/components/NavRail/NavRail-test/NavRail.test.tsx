@@ -33,11 +33,18 @@ const resetState = () => {
 describe('NavRail (expanded pane)', () => {
   beforeEach(resetState);
 
-  it('renders the expanded Create or upload pill by default', () => {
+  it('renders the expanded Create or upload pill in a style that puts it in the rail', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
     render(<NavRail accountName="Parnian" />);
     expect(
       screen.getByRole('button', { name: 'Create or upload' }),
     ).toBeInTheDocument();
+  });
+
+  it('renders no create control in the OneDrive style, which puts it on the title row', () => {
+    localStorage.setItem('solid-drive.style', 'onedrive');
+    render(<NavRail accountName="Parnian" onNewFolder={vi.fn()} onFilesPicked={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /^Create/ })).toBeNull();
   });
 
   it('shows the account header with the user display name', () => {
@@ -107,6 +114,7 @@ describe('NavRail (collapsed icon rail)', () => {
   });
 
   it('renders the create button without the long label text', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
     render(<NavRail />);
     expect(screen.getByRole('button', { name: 'Create' })).toBeInTheDocument();
     expect(screen.queryByText('Create or upload')).not.toBeInTheDocument();
@@ -152,6 +160,7 @@ describe('NavRail (shared behavior)', () => {
   });
 
   it('renders a plain disabled Create button when callbacks are not provided', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
     render(<NavRail accountName="Parnian" />);
     const createBtn = screen.getByRole('button', { name: 'Create or upload' });
     expect(createBtn).toBeInTheDocument();
@@ -162,6 +171,7 @@ describe('NavRail (shared behavior)', () => {
     const user = userEvent.setup();
     const onNewFolder = vi.fn();
     const onFilesPicked = vi.fn();
+    localStorage.setItem('solid-drive.style', 'dropbox');
     render(
       <NavRail
         accountName="Parnian"

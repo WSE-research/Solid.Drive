@@ -8,8 +8,12 @@
  * move and rename placeholders) and the share dialog. Delete is not
  * offered for a selection the Pod or the app needs.
  *
- * The root element sets two CSS hooks: `data-rail-expanded`
- * (mirrors `useNavRailExpanded`) and `data-view` (the active view id).
+ * The root element sets three CSS hooks: `data-rail-expanded`
+ * (mirrors `useNavRailExpanded`), `data-view` (the active view id) and
+ * `data-create-placement` (where the style puts the create control, see
+ * `createPlacement`). In the `title-row` placement the shell draws the
+ * create control in a `create-slot` on the page-title row; in the `rail`
+ * placement the nav rail draws it.
  *
  * @packageDocumentation
  */
@@ -30,6 +34,7 @@ import { useOneDriveActions } from '@/features/onedrive-layout/hooks/useOneDrive
 import { isDeleteProtected } from '@/features/file-explorer/services/deleteProtection';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
 import { NavRail } from '@/features/onedrive-layout/components/NavRail';
+import { CreateMenu, useCreatePlacement } from '@/features/onedrive-layout/components/CreateMenu';
 import { TopBar } from '@/features/onedrive-layout/components/TopBar';
 import { ContextualToolbar } from '@/features/onedrive-layout/components/ContextualToolbar';
 import { SelectionActions } from '@/features/onedrive-layout/components/SelectionActions';
@@ -55,6 +60,8 @@ import '@/features/onedrive-layout/OneDriveLayout.css';
 import '@/features/onedrive-layout/OneDriveLayout.light.css';
 // Loaded last so the accent color-scheme overrides win the cascade.
 import '@/features/onedrive-layout/OneDriveLayout.schemes.css';
+// The OneDrive style (measured Fluent values); scoped to data-theme="onedrive".
+import '@/features/onedrive-layout/OneDriveTheme.css';
 // After the schemes: each theme's surfaces and geometry win unconditionally,
 // while its accent stays scoped to the default scheme. Order between the
 // theme files is irrelevant — they key off different data-theme values.
@@ -82,6 +89,7 @@ export const OneDriveLayout: FunctionComponent = () => {
   const translate = useStyleLabel();
   const [view, setView] = useViewParam();
   const [navRailExpanded] = useNavRailExpanded();
+  const createPlacement = useCreatePlacement();
   const [searchValue, setSearchValue] = useState('');
   const { sort, setSort } = useMyFilesSort();
   const { selected, select, clear } = useSelectedResource();
@@ -232,6 +240,7 @@ export const OneDriveLayout: FunctionComponent = () => {
       data-testid="onedrive-layout-root"
       data-rail-expanded={navRailExpanded ? 'true' : 'false'}
       data-view={view}
+      data-create-placement={createPlacement}
     >
       <TopBar
         searchValue={searchValue}
@@ -245,6 +254,16 @@ export const OneDriveLayout: FunctionComponent = () => {
         onFilesPicked={handleFilesPicked}
         accountName={profileName}
       />
+      {createPlacement === 'title-row' && (
+        <create-slot>
+          <CreateMenu
+            placement="title-row"
+            labelLong={translate('oneDriveLayout.createOrUpload', 'Create or upload')}
+            onNewFolder={requestNewFolder}
+            onFilesPicked={handleFilesPicked}
+          />
+        </create-slot>
+      )}
       {isSharedView ? (
         <SharedView />
       ) : (

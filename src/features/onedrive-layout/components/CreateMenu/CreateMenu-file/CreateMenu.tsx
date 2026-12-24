@@ -21,6 +21,11 @@ interface CreateMenuProps {
   labelShort?: string;
   /** Override for the expanded label and accessible name. Defaults to `oneDriveLayout.createOrUpload`. */
   labelLong?: string;
+  /**
+   * `rail` (default) is the rail's circle or pill; `title-row` is the filled
+   * button on the page-title row. The title-row button always shows its label.
+   */
+  placement?: 'rail' | 'title-row';
 }
 
 /**
@@ -35,14 +40,20 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
   expanded = false,
   labelShort,
   labelLong,
+  placement = 'rail',
 }) => {
   const translate = useStyleLabel();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const shortLabel = labelShort ?? translate('oneDriveLayout.create', 'Create');
   const longLabel = labelLong ?? translate('oneDriveLayout.createOrUpload', 'Create or upload');
-  const accessibleLabel = expanded ? longLabel : shortLabel;
-  const triggerClass = expanded ? 'rail-create rail-create--expanded' : 'rail-create';
+  const onTitleRow = placement === 'title-row';
+  const labelled = expanded || onTitleRow;
+  const accessibleLabel = labelled ? longLabel : shortLabel;
+  const triggerClass = onTitleRow
+    ? 'odl-create-button'
+    : expanded ? 'rail-create rail-create--expanded' : 'rail-create';
+  const labelClass = onTitleRow ? 'odl-create-button__label' : 'rail-create__label';
 
   const openFilePicker = () => fileInputRef.current?.click();
 
@@ -62,11 +73,16 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
             aria-label={accessibleLabel}
           >
             <PlusIcon aria-hidden focusable={false} />
-            {expanded && <span className="rail-create__label">{longLabel}</span>}
+            {labelled && <span className={labelClass}>{longLabel}</span>}
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content side="right" sideOffset={8} className="odl-create-menu">
+          <DropdownMenu.Content
+            side={onTitleRow ? 'bottom' : 'right'}
+            align={onTitleRow ? 'end' : 'center'}
+            sideOffset={8}
+            className="odl-create-menu"
+          >
             <DropdownMenu.Item
               className="odl-create-menu__item"
               onSelect={onNewFolder}

@@ -15,9 +15,12 @@ test("the nav rail starts expanded by default", async ({ browser, parni }) => {
   await enterOneDriveLayout(page);
 
   await expect(page.locator("nav-rail")).toHaveAttribute("data-expanded", "true");
+  // In the OneDrive style the create control is the button on the title row,
+  // not part of the rail.
   await expect(
-    page.locator("nav-rail").getByRole("button", { name: "Create or upload", exact: true }),
+    page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true }),
   ).toBeVisible();
+  await expect(page.locator("nav-rail").getByRole("button", { name: "Create or upload" })).toHaveCount(0);
 
   await close();
 });
@@ -31,12 +34,11 @@ test("clicking the collapse toggle switches to the icon-only rail", async ({ bro
   await toggleNavRail(page);
 
   await expect(page.locator("nav-rail")).toHaveAttribute("data-expanded", "false");
+  // The title-row create button keeps its label whatever the rail does.
   await expect(
-    page.locator("nav-rail").getByRole("button", { name: "Create", exact: true }),
+    page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true }),
   ).toBeVisible();
-  await expect(
-    page.locator("nav-rail").getByRole("button", { name: "Create or upload", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.locator("nav-rail").getByRole("button", { name: /^Create/ })).toHaveCount(0);
 
   await close();
 });

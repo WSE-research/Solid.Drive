@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OneDriveLayout } from '../OneDriveLayout-file/OneDriveLayout';
 
@@ -340,6 +340,7 @@ vi.mock('@/features/onedrive-layout/components/ShareDialog', () => ({
 
 describe('OneDriveLayout', () => {
   beforeEach(() => {
+    localStorage.clear();
     window.history.replaceState({}, '', '/');
     mockMyFilesViewProps.mockClear();
     mockContextualToolbarProps.mockClear();
@@ -350,6 +351,28 @@ describe('OneDriveLayout', () => {
     render(<OneDriveLayout />);
     expect(screen.getByTestId('nav-rail')).toBeInTheDocument();
     expect(screen.getByTestId('top-bar')).toBeInTheDocument();
+  });
+
+  it('draws the create control on the title row in the OneDrive style and not in the rail', async () => {
+    localStorage.setItem('solid-drive.style', 'onedrive');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'title-row');
+    const slot = container.querySelector('create-slot') as HTMLElement;
+    expect(slot).toBeInTheDocument();
+    await user.click(within(slot).getByRole('button', { name: /create/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /new folder/i }));
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
+  });
+
+  it('draws no title-row create control in the styles that keep it in the rail', () => {
+    for (const style of ['dropbox', 'gdrive']) {
+      localStorage.setItem('solid-drive.style', style);
+      const { container, unmount } = render(<OneDriveLayout />);
+      expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'rail');
+      expect(container.querySelector('create-slot')).toBeNull();
+      unmount();
+    }
   });
 
   it('renders the onedrive-layout root element', () => {

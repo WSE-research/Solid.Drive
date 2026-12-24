@@ -567,6 +567,11 @@
       "unknown": "Unbekannt",
       "keepBoth": "Beide behalten",
       "replace": "Aktuelle Version ersetzen"
+    },
+    "styleLabels": {
+      "onedrive": {
+        "myFiles": "Eigene Dateien"
+      }
     }
   },
   "auth": {

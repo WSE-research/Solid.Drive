@@ -92,7 +92,7 @@ async function uploadThroughCreateMenu(page: Page, fileName: string): Promise<vo
  * that before it reads the catalog.
  */
 async function createFolderThroughCreateMenu(page: Page, folderName: string, expectSuccess: boolean): Promise<void> {
-  await page.locator("nav-rail").getByRole("button", { name: "Create or upload", exact: true }).click();
+  await page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true }).click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
   const dialog = page.locator(".odl-dialog--new-folder");
   await dialog.locator("#odl-new-folder-name").fill(folderName);
