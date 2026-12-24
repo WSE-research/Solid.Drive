@@ -6,7 +6,7 @@ Reads and persists the user's look as two separate settings: the *style* (which 
 `useAppearancePreference()` returns `[appearance, setAppearance]` with `system` (default), `light` or `dark`.
 
 `system` follows the operating system's `prefers-color-scheme`, including a change while the app is open: the effective appearance is recomputed without a reload.
-Only OneDrive has a dark variant. Dropbox and Google Drive are shown in their light variant under every appearance setting, and the stored appearance is kept, so switching back to OneDrive restores the user's Dark. The pickers tell the user when Dark is chosen for a style without a dark variant.
+OneDrive and Google Drive have a dark variant. Dropbox is shown in its light variant under every appearance setting, and the stored appearance is kept, so switching back to OneDrive or Google Drive restores the user's Dark. The pickers tell the user when Dark is chosen for a style without a dark variant.
 
 The style is mirrored onto `document.documentElement` as `data-theme="onedrive"`, `"dropbox"` or `"gdrive"`, and the *effective* appearance as `data-appearance="light"` or `"dark"`.
 link:../../OneDriveLayout.light.css[OneDriveLayout.light.css] keys the OneDrive light variant off both attributes; the OneDrive dark variant is the base token set.

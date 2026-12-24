@@ -55,7 +55,7 @@ const APPEARANCE_ATTRIBUTE = 'data-appearance';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 
 /** Styles that ship a dark variant. The others show their light variant. */
-const STYLES_WITH_DARK_VARIANT: readonly Style[] = ['onedrive'];
+const STYLES_WITH_DARK_VARIANT: readonly Style[] = ['onedrive', 'gdrive'];
 
 /**
  * Type guard for the {@link Style} union.

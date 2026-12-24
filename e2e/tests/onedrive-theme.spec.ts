@@ -1,6 +1,6 @@
 import { test, expect, freshLogin } from "../helpers/fixtures";
-import { enterOneDriveLayout } from "../helpers/onedrive";
-import { STORAGE_KEYS, TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
+import { enterOneDriveLayout, openMyFiles } from "../helpers/onedrive";
+import { APP_EVENTS, STORAGE_KEYS, TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 import { shot } from "../helpers/screenshots";
 
 /**
@@ -336,6 +336,23 @@ test("the settings menu switches to the Google Drive theme and actually restyles
     "border-radius",
     "999px",
   );
+  await expect(page.locator(".rail-item--active").first()).toHaveCSS("height", "32px");
+
+  // Drive's words and sizes: a 56px "New" button at the top of the sidebar
+  // (16px corners), and the destinations in Drive's order and words.
+  const rail = page.locator("nav-rail");
+  await expect(rail.getByRole("button", { name: "New", exact: true })).toBeVisible();
+  await expect(rail.locator(".rail-create")).toHaveCSS("height", "56px");
+  await expect(rail.locator(".rail-create")).toHaveCSS("border-radius", "16px");
+  await expect(rail.locator(".rail-item")).toHaveText([
+    "Home",
+    "My Drive",
+    "Shared with me",
+    "Trash",
+    "Requests",
+    "People",
+  ]);
+  await expect(rail.getByRole("button", { name: /Recent|Starred/ })).toHaveCount(0);
 
   await shot(page, "gdrive-theme-shell");
 
@@ -346,3 +363,83 @@ test("the settings menu switches to the Google Drive theme and actually restyles
 
   await close();
 });
+
+const setStyleAndAppearance = (
+  page: Awaited<ReturnType<typeof freshLogin>>["page"],
+  style: string,
+  appearance: string,
+) =>
+  page.evaluate(
+    ({ keys, themeChanged, nextStyle, nextAppearance }) => {
+      localStorage.setItem(keys.style, nextStyle);
+      localStorage.setItem(keys.appearance, nextAppearance);
+      window.dispatchEvent(new CustomEvent(themeChanged));
+    },
+    {
+      keys: STORAGE_KEYS,
+      themeChanged: APP_EVENTS.themeChanged,
+      nextStyle: style,
+      nextAppearance: appearance,
+    },
+  );
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`the Google Drive style shows Drive's columns and ${appearance} colours in My Files`, async ({
+    browser,
+    peach,
+  }) => {
+    test.setTimeout(TEST_TIMEOUTS.short);
+
+    const { page, close } = await freshLogin(browser, peach);
+    await expect(page.locator("auth-logged-in")).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await setStyleAndAppearance(page, "gdrive", appearance);
+    await openMyFiles(page);
+    await expect(page.locator("html")).toHaveAttribute("data-appearance", appearance);
+
+    // Name, Owner, Date modified, File size; Sharing is not a column here.
+    await expect(page.getByRole("columnheader")).toHaveText([
+      "Name",
+      "Owner",
+      "Date modified",
+      "File size",
+    ]);
+    await expect(page.getByRole("columnheader", { name: "Sharing" })).toHaveCount(0);
+
+    const folderRow = page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" });
+    await expect(folderRow).toBeVisible();
+    await expect(folderRow.getByText("me", { exact: true })).toBeVisible();
+    await expect(folderRow).toHaveCSS("height", "48px");
+
+    // The sorted column carries Drive's round sort button: 24px circle.
+    const arrow = page.locator(".odl-files-table__sort-arrow");
+    await expect(arrow).toHaveCSS("width", "24px");
+    await expect(arrow).toHaveCSS("border-radius", "50%");
+    await expect(arrow).toHaveCSS(
+      "background-color",
+      appearance === "light" ? "rgb(194, 231, 255)" : "rgb(0, 74, 119)",
+    );
+
+    // Surfaces and the selected row follow the measured pairing.
+    await expect(page.locator("top-bar")).toHaveCSS(
+      "background-color",
+      appearance === "light" ? "rgb(248, 250, 253)" : "rgb(27, 27, 27)",
+    );
+    await expect(page.locator(".rail-create")).toHaveCSS(
+      "color",
+      appearance === "light" ? "rgb(31, 31, 31)" : "rgb(227, 227, 227)",
+    );
+    await folderRow.locator(".odl-row-checkbox").click({ force: true });
+    await expect(folderRow).toHaveAttribute("aria-selected", "true");
+    await expect(folderRow).toHaveCSS(
+      "background-color",
+      appearance === "light" ? "rgb(194, 231, 255)" : "rgb(0, 74, 119)",
+    );
+    await expect(folderRow).toHaveCSS(
+      "color",
+      appearance === "light" ? "rgb(0, 74, 119)" : "rgb(227, 227, 227)",
+    );
+
+    await shot(page, `gdrive my files ${appearance}`);
+    await close();
+  });
+}

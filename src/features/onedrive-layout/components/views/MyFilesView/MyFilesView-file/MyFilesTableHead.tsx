@@ -1,5 +1,5 @@
 /**
- * Four-column header row shared by both the browse-mode table
+ * Header row shared by both the browse-mode table
  * ({@link MyFilesTable}) and the search-mode table
  * ({@link MyFilesSearchTable}). Single source of truth for the column
  * labels so the two tables stay aligned.
@@ -14,9 +14,10 @@
  */
 
 import type { FunctionComponent } from 'react';
-import type { SortState } from '@/features/onedrive-layout/hooks/useMyFilesSort';
+import type { SortKey, SortState } from '@/features/onedrive-layout/hooks/useMyFilesSort';
 import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
-import { MY_FILES_COLUMNS } from './myFilesColumns';
+import { useStylePreference } from '@/features/onedrive-layout/hooks/useThemePreference';
+import { columnsForStyle } from './myFilesColumns';
 
 interface MyFilesTableHeadProps {
   sort?: SortState;
@@ -33,9 +34,10 @@ export const MyFilesTableHead: FunctionComponent<MyFilesTableHeadProps> = ({
   onSortChange,
 }) => {
   const translate = useStyleLabel();
+  const [style] = useStylePreference();
   return (
     <div className="odl-files-table__head" role="row">
-      {MY_FILES_COLUMNS.map((column) => {
+      {columnsForStyle(style).map((column) => {
         const label = translate(column.i18nKey, column.fallbackLabel);
         // The button's name is the column label alone: screen readers repeat
         // the column header name for every cell, and aria-sort on the header
@@ -47,7 +49,9 @@ export const MyFilesTableHead: FunctionComponent<MyFilesTableHeadProps> = ({
             </div>
           );
         }
-        const active = sort.key === column.id;
+        // Only sortable columns reach this point, and every one has a sort key of the same name.
+        const sortKey = column.id as SortKey;
+        const active = sort.key === sortKey;
         const ariaSort = active
           ? sort.direction === 'asc' ? 'ascending' : 'descending'
           : 'none';
@@ -58,7 +62,7 @@ export const MyFilesTableHead: FunctionComponent<MyFilesTableHeadProps> = ({
               className="odl-files-table__sort"
               onClick={() =>
                 onSortChange({
-                  key: column.id,
+                  key: sortKey,
                   direction: active && sort.direction === 'asc' ? 'desc' : 'asc',
                 })
               }

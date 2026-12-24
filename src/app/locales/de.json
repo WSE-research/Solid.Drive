@@ -368,7 +368,23 @@
       "name": "Name",
       "modified": "Geändert",
       "size": "Dateigröße",
-      "sharing": "Freigabe"
+      "sharing": "Freigabe",
+      "owner": "Besitzer"
+    },
+    "ownerMe": "Ich",
+    "styleLabels": {
+      "gdrive": {
+        "create": "Neu",
+        "createOrUpload": "Neu",
+        "myFiles": "Meine Ablage",
+        "shared": "Für mich freigegeben",
+        "trash": "Papierkorb",
+        "ownerMe": "ich",
+        "column": {
+          "modified": "Änderungsdatum",
+          "owner": "Eigentümer"
+        }
+      }
     },
     "sort": {
       "name": "Name",

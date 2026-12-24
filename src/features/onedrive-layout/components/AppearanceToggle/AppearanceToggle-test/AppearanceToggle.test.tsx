@@ -123,8 +123,16 @@ describe('AppearanceToggle', () => {
     expect(screen.queryByText(/no dark variant yet/i)).toBeNull();
   });
 
-  it('shows no note for a style without a dark variant under System', () => {
+  it('shows Google Drive in its dark variant when Dark is chosen, without a note', () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
+    localStorage.setItem('solid-drive.appearance', 'dark');
+    render(<AppearanceToggle />);
+    expect(screen.queryByText(/no dark variant yet/i)).toBeNull();
+    expect(document.documentElement.getAttribute('data-appearance')).toBe('dark');
+  });
+
+  it('shows no note for a style without a dark variant under System', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
     render(<AppearanceToggle />);
     expect(screen.queryByText(/no dark variant yet/i)).toBeNull();
   });

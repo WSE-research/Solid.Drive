@@ -80,10 +80,10 @@ describe('type guards and lists', () => {
     expect(isAppearance(undefined)).toBe(false);
   });
 
-  it('only OneDrive has a dark variant', () => {
+  it('OneDrive and Google Drive have a dark variant, Dropbox does not', () => {
     expect(hasDarkVariant('onedrive')).toBe(true);
+    expect(hasDarkVariant('gdrive')).toBe(true);
     expect(hasDarkVariant('dropbox')).toBe(false);
-    expect(hasDarkVariant('gdrive')).toBe(false);
   });
 });
 
@@ -97,14 +97,20 @@ describe('resolveAppearance', () => {
     expect(resolveAppearance('onedrive', appearance, systemDark)).toBe(expected);
   });
 
-  it.each(['dropbox', 'gdrive'] as const)(
-    '%s shows its light variant under every appearance',
-    (style) => {
-      for (const appearance of APPEARANCES) {
-        expect(resolveAppearance(style, appearance, true)).toBe('light');
-      }
-    },
-  );
+  it('Dropbox shows its light variant under every appearance', () => {
+    for (const appearance of APPEARANCES) {
+      expect(resolveAppearance('dropbox', appearance, true)).toBe('light');
+    }
+  });
+
+  it.each([
+    ['system', true, 'dark'],
+    ['system', false, 'light'],
+    ['light', true, 'light'],
+    ['dark', false, 'dark'],
+  ] as const)('Google Drive with %s and system dark=%s shows %s', (appearance, systemDark, expected) => {
+    expect(resolveAppearance('gdrive', appearance, systemDark)).toBe(expected);
+  });
 });
 
 describe('migrateLegacyTheme', () => {

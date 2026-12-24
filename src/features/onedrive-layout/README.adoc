@@ -31,7 +31,7 @@ link:components/views/RequestsView/[RequestsView]:: Pending inbox-based access r
 Three independent settings, mirrored onto `document.documentElement` and persisted in `localStorage`. Style and appearance are separate: the style picks which drive is imitated, the appearance picks its light or dark variant.
 
 `data-theme`:: The *style*: `onedrive` (default) | `dropbox` | `gdrive` — owned by link:hooks/useThemePreference/[useThemePreference] (`useStylePreference`), picked in link:components/ThemeToggle/[ThemeToggle] (Settings menu) and in the landing page's style cards.
-`data-appearance`:: The *effective appearance*: `light` | `dark`. The setting itself is `system` (default) | `light` | `dark` (`useAppearancePreference`), picked in link:components/AppearanceToggle/[AppearanceToggle] and in the landing page's appearance radio group. `system` follows `prefers-color-scheme`, including changes while the app is open. Only OneDrive has a dark variant; Dropbox and Google Drive are always shown light (`data-appearance="light"`), the stored choice is kept, and the pickers say so when Dark is chosen for them.
+`data-appearance`:: The *effective appearance*: `light` | `dark`. The setting itself is `system` (default) | `light` | `dark` (`useAppearancePreference`), picked in link:components/AppearanceToggle/[AppearanceToggle] and in the landing page's appearance radio group. `system` follows `prefers-color-scheme`, including changes while the app is open. OneDrive and Google Drive have a dark variant; Dropbox is always shown light (`data-appearance="light"`), the stored choice is kept, and the pickers say so when Dark is chosen for it.
 `data-scheme`:: `indigo` (default) | `emerald` | `amber` | `rose` — owned by link:hooks/useColorScheme/[useColorScheme]; re-tints the accent and brand tokens only.
 
 Every theme is a `--odl-*` token map plus a short list of direct rules. None of them forks the markup or the component tree.
@@ -42,6 +42,7 @@ Every theme is a `--odl-*` token map plus a short list of direct rules. None of 
 | `OneDriveLayout.css` | Base tokens on `:root` and every structural rule. The OneDrive dark variant *is* the base.
 | `OneDriveLayout.light.css` | The OneDrive light variant (`data-theme="onedrive"` with `data-appearance="light"`): token overrides, plus the direct rules any light-on-white theme needs (destructive accents, scrims). Those direct rules are shared with the Dropbox theme; the token block and the shadows are not.
 | `OneDriveLayout.schemes.css` | The `data-scheme` accent palettes. `indigo` has no block — it falls through to the base tokens.
+| `GoogleDriveTheme.css` | The Google Drive style, light and dark (`data-appearance`). Its private colours are `--gd-*` tokens on `:root`; the dark block overrides them and the surface tokens. The shared light-only direct rules in `OneDriveLayout.light.css` are scoped to `data-appearance="light"` for it.
 | `DropboxTheme.css` | Loads last. Load order only settles ties, so tokens the base declares on `onedrive-layout` (such as `--odl-detail-width`) must be re-declared there, not on `:root` — `detail-panel` inherits from the nearer ancestor and no amount of specificity on `:root` reaches it.
 |===
 
@@ -50,6 +51,18 @@ Every theme is a `--odl-*` token map plus a short list of direct rules. None of 
 Its accent block is deliberately scoped to `:not([data-scheme])` and `[data-scheme="indigo"]`, so a user who has explicitly chosen emerald, amber or rose keeps that hue — only the untouched default gives way to Dropbox blue.
 
 No Dropbox logo, wordmark or proprietary typeface is used or imitated, and Solid-specific surfaces with no Dropbox counterpart (the Requests view, WebID and Pod fields, the notification bell) inherit the palette but are not restructured.
+
+== Google Drive style
+
+`GoogleDriveTheme.css` imitates Drive's palette and geometry in a light and a dark variant: `#f8fafd` (dark `#1b1b1b`) chrome around a white (dark `#131314`) list surface, one tonal blue (`#c2e7ff`, dark `#004a77`) for the selected row, the active sidebar pill and the sort button, a 56px high elevated "New" button at the top of the sidebar, outlined 8px chips 32px high, 48px rows with hairlines and 14px/20px text in DM Sans.
+The words come from `oneDriveLayout.styleLabels.gdrive.*`: Home, My Drive, Shared with me and Trash in the sidebar (German: Startseite, Meine Ablage, Für mich freigegeben, Papierkorb), then Requests and People after a divider.
+Recent and Starred are not offered (tracked in issues #279 and #278).
+
+The My Files table has a per-style column set (`columnsForStyle` in `myFilesColumns.ts`): Name, Owner, Date modified and File size for Google Drive (German: Name, Eigentümer, Änderungsdatum, Dateigröße), and Name, Modified, File size and Sharing for the other styles.
+The Owner cell shows the signed-in user's avatar and "me" ("ich"), because every item in My Files is the user's own.
+The sorted column's arrow is drawn as Drive's round 24px sort button.
+
+No Google logo, glyph, icon set or typeface is used or imitated.
 
 == Style-specific labels
 

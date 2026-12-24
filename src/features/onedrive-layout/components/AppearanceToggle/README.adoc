@@ -5,7 +5,7 @@ It is separate from the style select (link:../ThemeToggle/[ThemeToggle]): the st
 
 Stateless wrapper around `useAppearancePreference` and `useStylePreference` from link:../../hooks/useThemePreference/[useThemePreference].
 A Radix select, so every option is reachable and announced by its name with the keyboard and a screen reader, and the current choice is announced on the trigger.
-When Dark is chosen for a style without a dark variant (Dropbox, Google Drive), a note linked to the trigger with `aria-describedby` says that the style is shown light and that the choice is kept.
+When Dark is chosen for a style without a dark variant (Dropbox), a note linked to the trigger with `aria-describedby` says that the style is shown light and that the choice is kept.
 Reuses the `theme-toggle__*` select styles.
 
 == Navigation
