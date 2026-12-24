@@ -606,8 +606,15 @@ for (const appearance of ["light", "dark"] as const) {
       "background-color",
       light ? "rgb(0, 97, 254)" : "rgb(95, 157, 255)",
     );
-    // The action bar gives way to the selection actions.
+    // The action bar gives way to the selection actions, which keep the whole
+    // row: every action stays inline, nothing hides in the overflow menu.
     await expect(page.locator("action-bar")).toHaveCount(0);
+    const strip = page.locator("selection-actions");
+    await expect(strip).toBeVisible();
+    await expect(strip.getByRole("button", { name: "More actions" })).toHaveCount(0);
+    for (const action of ["Share", "Copy link", "Move to bin"]) {
+      await expect(strip.getByRole("button", { name: action, exact: true })).toBeVisible();
+    }
 
     // Focus: 3px solid ring with a 1px offset.
     await page.keyboard.press("Tab");
