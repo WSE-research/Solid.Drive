@@ -26,7 +26,7 @@ const VIEWS: ReadonlyArray<{
   identityText: string;
 }> = [
   { label: "Home",         view: "recent",   identityLocator: ".odl-recent__heading",       identityText: "Recent" },
-  { label: "My Files",     view: "my-files", identityLocator: ".odl-page-title",            identityText: "My Files" },
+  { label: "My files",     view: "my-files", identityLocator: ".odl-page-title",            identityText: "My files" },
   { label: "Shared",       view: "shared",   identityLocator: "shared-toolbar-tabs",        identityText: "With you" },
   { label: "Requests",     view: "requests", identityLocator: ".odl-page-title",            identityText: "Requests" },
   { label: "People",       view: "people",   identityLocator: ".odl-people-list__heading",  identityText: "People" },
@@ -64,10 +64,10 @@ test("the NavRail marks the active view with aria-current", async ({ browser, pa
   const { page, close } = await freshLogin(browser, parni);
   await enterOneDriveLayout(page);
 
-  const myFiles = page.locator("nav-rail").getByRole("button", { name: "My Files", exact: true });
+  const myFiles = page.locator("nav-rail").getByRole("button", { name: "My files", exact: true });
   const shared = page.locator("nav-rail").getByRole("button", { name: "Shared", exact: true });
 
-  await navigateToView(page, "My Files");
+  await navigateToView(page, "My files");
   await expect(myFiles).toHaveAttribute("aria-current", "page");
   await expect(shared).not.toHaveAttribute("aria-current", "page");
 

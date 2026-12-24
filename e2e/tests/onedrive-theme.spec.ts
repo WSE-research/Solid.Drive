@@ -130,6 +130,85 @@ test("switching from light back to dark updates the document attribute", async (
   await close();
 });
 
+test("the OneDrive style renders the measured Fluent values in dark and light", async ({
+  browser,
+  parni,
+}) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await enterOneDriveLayout(page, "my-files");
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark", {
+    timeout: UI_TIMEOUTS.short,
+  });
+
+  const create = page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true });
+  await expect(create).toBeVisible();
+
+  // Dark: page and top bar #292929, sidebar #1f1f1f, create button #115ea3
+  // (white text, 36px, 12px corners, no gradient bubble in the rail).
+  await expect(page.locator("top-bar")).toHaveCSS("background-color", "rgb(41, 41, 41)");
+  await expect(page.locator("nav-rail")).toHaveCSS("background-color", "rgb(31, 31, 31)");
+  await expect(create).toHaveCSS("background-color", "rgb(17, 94, 163)");
+  await expect(create).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(create).toHaveCSS("height", "36px");
+  await expect(create).toHaveCSS("border-top-left-radius", "12px");
+  await expect(page.locator(".rail-create")).toHaveCount(0);
+  await expect(page.locator("body")).toHaveCSS("font-family", /^"Segoe UI"/);
+  await expect(page.locator(".odl-page-title")).toHaveCSS("font-size", "24px");
+  await expect(page.locator(".odl-page-title")).toHaveCSS("font-weight", "600");
+
+  // The control sits at the right end of the title row, not at the left.
+  const box = await create.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box && viewport && box.x > viewport.width / 2).toBe(true);
+
+  // Fluent two-colour focus stroke: 2px #ffffff outline plus a 1px inset
+  // stroke, independent of the accent scheme (also with the rose accent).
+  await page.evaluate(() => document.documentElement.setAttribute("data-scheme", "rose"));
+  await create.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(create).toBeFocused();
+  await expect(create).toHaveCSS("outline-color", "rgb(255, 255, 255)");
+  await expect(create).toHaveCSS("outline-width", "2px");
+  await expect(create).toHaveCSS("box-shadow", /inset/);
+  await page.evaluate(() => document.documentElement.removeAttribute("data-scheme"));
+
+  // The active navigation item is marked by a short bar, not a filled pill.
+  const active = page.locator("nav-rail .rail-item--active");
+  await expect(active).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(active).toHaveCSS("font-weight", "600");
+  await expect(active.locator("xpath=self::*")).toHaveCSS("position", "relative");
+  const bar = await active.evaluate((element) => {
+    const style = getComputedStyle(element, "::before");
+    return { width: style.width, background: style.backgroundColor };
+  });
+  expect(bar.width).toBe("3px");
+  expect(bar.background).toBe("rgb(71, 158, 245)");
+  await expect(page.locator("nav-rail")).toHaveCSS("width", "280px");
+
+  // Light: page, sidebar and top bar #fcfcfc, create button #0f6cbd.
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
+    timeout: UI_TIMEOUTS.short,
+  });
+  await expect(page.locator("top-bar")).toHaveCSS("background-color", "rgb(252, 252, 252)");
+  await expect(page.locator("nav-rail")).toHaveCSS("background-color", "rgb(252, 252, 252)");
+  await expect(create).toHaveCSS("background-color", "rgb(15, 108, 189)");
+  await expect(page.locator(".odl-main")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator(".odl-main")).toHaveCSS("border-top-left-radius", "12px");
+  await create.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(create).toHaveCSS("outline-color", "rgb(36, 36, 36)");
+  const lightBar = await active.evaluate((element) => getComputedStyle(element, "::before").backgroundColor);
+  expect(lightBar).toBe("rgb(17, 94, 163)");
+
+  await close();
+});
+
 test("a style without a dark variant shows light and keeps the Dark choice", async ({
   browser,
   parni,

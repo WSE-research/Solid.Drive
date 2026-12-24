@@ -46,7 +46,7 @@ export async function enterOneDriveLayout(page: Page, view?: ViewId): Promise<vo
 }
 
 /**
- * Clicks a NavRail view button by its visible label, e.g. "My Files" or "Shared".
+ * Clicks a NavRail view button by its visible label, e.g. "My files" or "Shared".
  *
  * @param page - Playwright page, already in the OneDrive shell
  * @param label - the button's visible label; language-sensitive, must match the active locale

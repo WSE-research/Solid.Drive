@@ -373,6 +373,9 @@
     },
     "ownerMe": "Me",
     "styleLabels": {
+      "onedrive": {
+        "myFiles": "My files"
+      },
       "gdrive": {
         "create": "New",
         "createOrUpload": "New",

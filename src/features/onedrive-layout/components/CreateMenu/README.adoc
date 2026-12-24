@@ -1,6 +1,6 @@
 = CreateMenu
 
-Dropdown anchored on the NavRail's Create control.
+Dropdown anchored on the Create control, either in the NavRail or on the page-title row, depending on the style (see `createPlacement.ts` and the layout README).
 
 * "New folder" fires `onNewFolder`.
 * "Upload files" opens the OS file picker via a hidden input and forwards the chosen files to `onFilesPicked`.
@@ -17,6 +17,7 @@ The trigger renders as an icon-only `+` circle when `expanded` is false, or as a
 | `onFilesPicked` | "Upload files" handler.
 | `expanded` | When true, renders the pill trigger. Defaults to false.
 | `labelShort` | Override for the collapsed accessible name. Defaults to the `oneDriveLayout.create` i18n string.
+| `placement` | `rail` (default) draws the circle or pill of the rail; `title-row` draws the filled `odl-create-button` with its label and opens the menu below it.
 | `labelLong` | Override for the expanded label and accessible name. Defaults to `oneDriveLayout.createOrUpload`.
 |===
 

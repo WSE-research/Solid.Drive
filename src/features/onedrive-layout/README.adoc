@@ -42,6 +42,7 @@ Every theme is a `--odl-*` token map plus a short list of direct rules. None of 
 | `OneDriveLayout.css` | Base tokens on `:root` and every structural rule. The OneDrive dark variant *is* the base.
 | `OneDriveLayout.light.css` | The OneDrive light variant (`data-theme="onedrive"` with `data-appearance="light"`): token overrides, plus the direct rules any light-on-white theme needs (destructive accents, scrims). Those direct rules are shared with the Dropbox theme; the token block and the shadows are not.
 | `OneDriveLayout.schemes.css` | The `data-scheme` accent palettes. `indigo` has no block — it falls through to the base tokens.
+| `OneDriveTheme.css` | The OneDrive style as OneDrive on the web and Fluent 2 look (issue #184): measured surface, text, stroke and selection colours as `--fluent-*` alias tokens mapped onto `--odl-*` (dark and light), a system font list starting with "Segoe UI" (nothing is downloaded), the title row with the filled create button, the 56px top bar with a pill search, the 280px labelled sidebar with a short bar for the active item, the list header with a chevron sort cue, rounded selected rows and the two-colour focus stroke. Everything is scoped to `data-theme="onedrive"`; Dropbox and Google Drive never match it.
 | `GoogleDriveTheme.css` | The Google Drive style, light and dark (`data-appearance`). Its private colours are `--gd-*` tokens on `:root`; the dark block overrides them and the surface tokens. The shared light-only direct rules in `OneDriveLayout.light.css` are scoped to `data-appearance="light"` for it.
 | `DropboxTheme.css` | Loads last. Load order only settles ties, so tokens the base declares on `onedrive-layout` (such as `--odl-detail-width`) must be re-declared there, not on `:root` — `detail-panel` inherits from the nearer ancestor and no amount of specificity on `:root` reaches it.
 |===
@@ -64,9 +65,20 @@ The sorted column's arrow is drawn as Drive's round 24px sort button.
 
 No Google logo, glyph, icon set or typeface is used or imitated.
 
+== Where a style puts the create control
+
+The create control (New folder, Upload files) is one component, `CreateMenu`, but the products place it differently.
+`components/CreateMenu/CreateMenu-file/createPlacement.ts` maps each style to a placement: `rail` (at the top of the navigation rail, the default) or `title-row` (a filled button at the right end of the page-title row).
+The OneDrive style uses `title-row`; Dropbox and Google Drive use `rail` and look exactly as before.
+
+* `OneDriveLayout` sets `data-create-placement` on the shell and, for `title-row`, renders the control in a `create-slot` element that shares the `toolbar` grid area with the page header (so it works on every view, also those that draw their own toolbar). The theme reserves room for it in `page-header` and `shared-toolbar` with `--odl-create-slot-width`.
+* `NavRail` draws the control only for `rail`.
+* To place the control for another style, set its id in `CREATE_PLACEMENT_BY_STYLE`; a new kind of place needs a branch in `NavRail` and `OneDriveLayout`. The Dropbox style will need two places (a button at the top left of the top bar and an action bar on the title row): add them as new placement values the same way.
+
 == Style-specific labels
 
 Each style may call the same Solid.Drive view or action by its product's own word (for example "My Drive" for My Files in the Google Drive style).
+The OneDrive style overrides only `myFiles` ("My files" / "Eigene Dateien"); its other words (Home, Shared, Recycle bin, Create or upload, Browse files by, People) are Solid.Drive's own.
 A style adds such a word as an override of an existing translation key; every text without an override keeps Solid.Drive's word, and the classic layout never uses overrides.
 
 The override of `oneDriveLayout.<path>` for the style `<style>` (`onedrive`, `dropbox` or `gdrive`, the `data-theme` values) is stored at `oneDriveLayout.styleLabels.<style>.<path>`.

@@ -106,7 +106,7 @@ async function moveToBinViaUi(
 async function createFolderViaUi(page: import("@playwright/test").Page): Promise<string> {
   const folderName = `e2e-folder-${Date.now()}`;
   await page
-    .locator("nav-rail")
+    .locator("create-slot")
     .getByRole("button", { name: "Create or upload", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
@@ -322,7 +322,7 @@ for (const { label, fileName: nameFor } of AWKWARD_NAMES) {
     const { page, close } = await freshLogin(browser, peach);
     await openMyFiles(page);
     await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
-    await page.locator("nav-rail").getByRole("button", { name: "Create or upload", exact: true }).click();
+    await page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true }).click();
     const chooser = page.waitForEvent("filechooser");
     await page.getByRole("menuitem", { name: "Upload files" }).click();
     await (await chooser).setFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from(content) });
@@ -431,7 +431,7 @@ test("Restore conflict: cancelling leaves both the trashed and the current versi
   // Nothing moved: the trashed copy is still there, and My Files still
   // shows exactly the one file that was already occupying the location.
   await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
-  await navigateToView(page, "My Files");
+  await navigateToView(page, "My files");
   await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
   await expect(page.locator(".odl-files-row--file").filter({ hasText: "Holiday Snapshot" })).toHaveCount(1, { timeout: UI_TIMEOUTS.medium });
   await shot(page, "restore conflict cancelled");

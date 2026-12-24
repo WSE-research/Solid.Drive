@@ -67,17 +67,52 @@ test("browsing into a folder shows a seeded file and selecting it fills the deta
   await close();
 });
 
+test("the list header and the selected row use the OneDrive style values", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+
+  const { page, close } = await freshLogin(browser, peach);
+  await page.emulateMedia({ colorScheme: "light" });
+  await openMyFiles(page);
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light");
+
+  // Headers: 14px/600 #616161, no capitals, a chevron cue after the label.
+  const nameHeader = page.getByRole("columnheader", { name: "Name" });
+  await expect(nameHeader).toHaveCSS("font-size", "14px");
+  await expect(nameHeader).toHaveCSS("font-weight", "600");
+  await expect(nameHeader).toHaveCSS("color", "rgb(97, 97, 97)");
+  await expect(nameHeader).toHaveCSS("text-transform", "none");
+  const cue = await nameHeader.locator(".odl-files-table__sort").evaluate((element) => {
+    const style = getComputedStyle(element, "::after");
+    return { content: style.content, width: style.width };
+  });
+  expect(cue.content).toBe('""');
+  expect(cue.width).toBe("6px");
+
+  // Selected rows: #cfe4fa, rounded, text #242424.
+  const folderRow = page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" });
+  await folderRow.focus();
+  await expect(folderRow).toHaveCSS("outline-color", "rgb(36, 36, 36)");
+  await expect(folderRow).toHaveCSS("height", "48px");
+  await expect(folderRow).toHaveCSS("border-top-left-radius", "8px");
+  await page.locator("body").click({ position: { x: 5, y: 5 } });
+  await folderRow.locator(".odl-row-checkbox").click();
+  await expect(folderRow).toHaveAttribute("aria-selected", "true");
+  await expect(folderRow).toHaveCSS("background-color", "rgb(207, 228, 250)");
+  await expect(folderRow.locator(".odl-files-cell--name")).toHaveCSS("color", "rgb(36, 36, 36)");
+
+  await close();
+});
+
 test("the Create menu opens the New folder dialog and creates a folder", async ({ browser, peach }) => {
   test.setTimeout(TEST_TIMEOUTS.short);
 
   const { page, close } = await freshLogin(browser, peach);
   await openMyFiles(page);
 
-  // The rail's Create control opens a menu; "New folder" opens the dialog.
-  // The rail starts expanded, so the trigger's accessible name is the long
-  // "Create or upload" label.
+  // The Create control on the page-title row opens a menu; "New folder"
+  // opens the dialog.
   await page
-    .locator("nav-rail")
+    .locator("create-slot")
     .getByRole("button", { name: "Create or upload", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "New folder" }).click();

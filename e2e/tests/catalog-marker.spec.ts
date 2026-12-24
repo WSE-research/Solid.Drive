@@ -64,7 +64,7 @@ async function patchProfile(user: UserFixture, change: { deletes?: string; inser
 const defaultLinks = (user: UserFixture) => `<${user.pod.webId}> <${DCAT}catalog> <${user.pod.catalogUri}> . <${profileDocumentOf(user)}> <${DCAT}catalog> <${user.pod.catalogUri}> .`;
 
 async function uploadThroughCreateMenu(page: Page, fileName: string): Promise<void> {
-  await page.locator("nav-rail input[type=file]").setInputFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.locator("create-slot input[type=file]").setInputFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from("hello") });
   await page.getByPlaceholder("Add a title…").fill(fileName);
   await page.getByRole("button", { name: "Upload", exact: true }).click();
 }

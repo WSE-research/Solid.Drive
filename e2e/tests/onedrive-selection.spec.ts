@@ -32,7 +32,7 @@ test("selecting a file reveals the contextual action strip", async ({ browser, p
   await openMyFiles(page);
 
   // Nothing selected: the page header shows the title and no action strip.
-  await expect(page.locator(".odl-page-title")).toHaveText("My Files");
+  await expect(page.locator(".odl-page-title")).toHaveText("My files");
   await expect(page.locator("selection-actions")).toHaveCount(0);
 
   // Open my-solid-app, which is where the seed lives.
@@ -59,7 +59,7 @@ test("selecting a file reveals the contextual action strip", async ({ browser, p
   // Clearing the selection brings the title back.
   await page.getByRole("button", { name: "Clear selection" }).click();
   await expect(page.locator("selection-actions")).toHaveCount(0);
-  await expect(page.locator(".odl-page-title")).toHaveText("My Files");
+  await expect(page.locator(".odl-page-title")).toHaveText("My files");
 
   await close();
 });
@@ -134,7 +134,7 @@ test("Move to bin asks for confirmation, removes the row, and the file lands in 
 
   await expect(fileRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
   await expect(page.locator("selection-actions")).toHaveCount(0);
-  await expect(page.locator(".odl-page-title")).toHaveText("My Files");
+  await expect(page.locator(".odl-page-title")).toHaveText("My files");
 
   // The trash container is a real, plainly-named folder on the Pod, but it
   // does not clutter the regular My Files listing — it's reachable only
@@ -174,14 +174,17 @@ test("the folders the Pod and the app need offer no Move to bin, and a folder of
     await row.getByRole("checkbox", { name: "Select" }).click();
     await expect(row).toHaveAttribute("aria-selected", "true");
     await expect(strip).toBeVisible();
-    // Every action is inline at this width, so nothing hides in the overflow menu.
-    await expect(strip.getByRole("button", { name: "More actions" })).toHaveCount(0);
   };
 
   // `profile/` holds the WebID document: deleting it would lock the owner
   // out of the Pod. `my-solid-app/` holds the app's own data.
   for (const name of ["profile", "my-solid-app"]) {
     await selectFolder(name);
+    // Every action of a protected folder is inline at this width, so a
+    // missing Move to bin is not merely hidden in the overflow menu. (With
+    // Move to bin, the OneDrive style's 280px sidebar leaves room for five
+    // inline actions, and Rename goes to the overflow menu.)
+    await expect(strip.getByRole("button", { name: "More actions" })).toHaveCount(0);
     await expect(strip.getByRole("button", { name: "Share", exact: true })).toBeVisible();
     await expect(strip.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
     await expect(strip.getByRole("button", { name: "Move to bin", exact: true })).toHaveCount(0);

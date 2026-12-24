@@ -86,4 +86,17 @@ describe('CreateMenu', () => {
 
     expect(onFilesPicked).not.toHaveBeenCalled();
   });
+
+  it('renders the title-row variant as a labelled button that opens the menu below', async () => {
+    const user = userEvent.setup();
+    render(
+      <CreateMenu placement="title-row" onNewFolder={vi.fn()} onFilesPicked={vi.fn()} />,
+    );
+    const trigger = screen.getByRole('button', { name: 'Create or upload' });
+    expect(trigger).toHaveClass('odl-create-button');
+    expect(trigger).not.toHaveClass('rail-create');
+    expect(trigger).toHaveTextContent('Create or upload');
+    await user.click(trigger);
+    expect(await screen.findByRole('menuitem', { name: /new folder/i })).toBeInTheDocument();
+  });
 });

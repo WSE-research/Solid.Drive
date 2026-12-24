@@ -81,7 +81,7 @@ _:patch a solid:InsertDeletePatch ;
 
 /** Picks a file in the Create menu, gives it a title, and submits the upload form. */
 async function uploadThroughCreateMenu(page: Page, fileName: string): Promise<void> {
-  await page.locator("nav-rail input[type=file]").setInputFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from("hello") });
+  await page.locator("create-slot input[type=file]").setInputFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from("hello") });
   await page.getByPlaceholder("Add a title…").fill(fileName);
   await page.getByRole("button", { name: "Upload", exact: true }).click();
 }
@@ -92,7 +92,7 @@ async function uploadThroughCreateMenu(page: Page, fileName: string): Promise<vo
  * that before it reads the catalog.
  */
 async function createFolderThroughCreateMenu(page: Page, folderName: string, expectSuccess: boolean): Promise<void> {
-  await page.locator("nav-rail").getByRole("button", { name: "Create or upload", exact: true }).click();
+  await page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true }).click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
   const dialog = page.locator(".odl-dialog--new-folder");
   await dialog.locator("#odl-new-folder-name").fill(folderName);

@@ -33,7 +33,7 @@ import {
   type ViewId,
 } from '@/features/onedrive-layout/hooks/useViewParam';
 import { useNavRailExpanded } from '@/features/onedrive-layout/hooks/useNavRailExpanded';
-import { CreateMenu } from '@/features/onedrive-layout/components/CreateMenu';
+import { CreateMenu, useCreatePlacement } from '@/features/onedrive-layout/components/CreateMenu';
 
 type IconCmp = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -176,6 +176,9 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
     : translate('oneDriveLayout.navRailExpand', 'Expand');
   const browseLabel = translate('oneDriveLayout.browseFilesBy', 'Browse files by');
 
+  // In the OneDrive style the create control sits on the page-title row
+  // (drawn by OneDriveLayout), not in the rail.
+  const createInRail = useCreatePlacement() === 'rail';
   const canCreate = Boolean(onNewFolder && onFilesPicked);
 
   const createControl = canCreate ? (
@@ -229,7 +232,7 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
         aria-label={translate('oneDriveLayout.navRail', 'Navigation')}
         data-expanded={expanded ? 'true' : 'false'}
       >
-        {createControl}
+        {createInRail && createControl}
 
         {expanded ? (
           <rail-account-header>
