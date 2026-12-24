@@ -12,8 +12,10 @@
  * (mirrors `useNavRailExpanded`), `data-view` (the active view id) and
  * `data-create-placement` (where the style puts the create control, see
  * `createPlacement`). In the `title-row` placement the shell draws the
- * create control in a `create-slot` on the page-title row; in the `rail`
- * placement the nav rail draws it.
+ * create control in a `create-slot` on the page-title row; in the `top-bar`
+ * placement it goes into the top bar and the My Files title row gets an
+ * action bar (Upload, New folder); in the `rail` placement the nav rail
+ * draws it.
  *
  * @packageDocumentation
  */
@@ -34,7 +36,7 @@ import { useOneDriveActions } from '@/features/onedrive-layout/hooks/useOneDrive
 import { isDeleteProtected } from '@/features/file-explorer/services/deleteProtection';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
 import { NavRail } from '@/features/onedrive-layout/components/NavRail';
-import { CreateMenu, useCreatePlacement } from '@/features/onedrive-layout/components/CreateMenu';
+import { CreateActionBar, CreateMenu, useCreatePlacement } from '@/features/onedrive-layout/components/CreateMenu';
 import { TopBar } from '@/features/onedrive-layout/components/TopBar';
 import { ContextualToolbar } from '@/features/onedrive-layout/components/ContextualToolbar';
 import { SelectionActions } from '@/features/onedrive-layout/components/SelectionActions';
@@ -248,6 +250,16 @@ export const OneDriveLayout: FunctionComponent = () => {
         webId={webId}
         profileName={profileName}
         avatarSrc={avatarSrc}
+        createControl={
+          createPlacement === 'top-bar' ? (
+            <CreateMenu
+              placement="top-bar"
+              labelLong={translate('oneDriveLayout.createOrUpload', 'Create or upload')}
+              onNewFolder={requestNewFolder}
+              onFilesPicked={handleFilesPicked}
+            />
+          ) : undefined
+        }
       />
       <NavRail
         onNewFolder={requestNewFolder}
@@ -287,6 +299,9 @@ export const OneDriveLayout: FunctionComponent = () => {
               />
             ) : (
               <h1 className="odl-page-title">{translate(VIEW_TITLE_KEYS[view])}</h1>
+            )}
+            {createPlacement === 'top-bar' && isMyFilesView && !selected && (
+              <CreateActionBar onNewFolder={requestNewFolder} onFilesPicked={handleFilesPicked} />
             )}
             <page-header-right>
               {selected && isMyFilesView && (

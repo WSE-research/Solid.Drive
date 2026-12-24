@@ -157,6 +157,7 @@ declare module "react" {
       "topbar-menu-profile-webid": El;
       // OneDriveLayout — page header (title + toolbar row above main)
       "create-slot": El;
+      "action-bar": El;
       "page-header": El;
       "page-header-right": El;
       "selection-actions": El;

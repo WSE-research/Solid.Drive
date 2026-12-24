@@ -9,6 +9,7 @@ import { useRef, type ChangeEvent, type FunctionComponent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { PlusIcon } from '@/features/onedrive-layout/icons';
+import type { CreatePlacement } from './createPlacement';
 
 interface CreateMenuProps {
   /** "New folder" handler. */
@@ -23,9 +24,10 @@ interface CreateMenuProps {
   labelLong?: string;
   /**
    * `rail` (default) is the rail's circle or pill; `title-row` is the filled
-   * button on the page-title row. The title-row button always shows its label.
+   * button on the page-title row; `top-bar` is the button at the left of the
+   * top bar. The title-row and top-bar buttons always show their label.
    */
-  placement?: 'rail' | 'title-row';
+  placement?: CreatePlacement;
 }
 
 /**
@@ -47,13 +49,13 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
 
   const shortLabel = labelShort ?? translate('oneDriveLayout.create', 'Create');
   const longLabel = labelLong ?? translate('oneDriveLayout.createOrUpload', 'Create or upload');
-  const onTitleRow = placement === 'title-row';
-  const labelled = expanded || onTitleRow;
+  const outsideRail = placement !== 'rail';
+  const labelled = expanded || outsideRail;
   const accessibleLabel = labelled ? longLabel : shortLabel;
-  const triggerClass = onTitleRow
+  const triggerClass = outsideRail
     ? 'odl-create-button'
     : expanded ? 'rail-create rail-create--expanded' : 'rail-create';
-  const labelClass = onTitleRow ? 'odl-create-button__label' : 'rail-create__label';
+  const labelClass = outsideRail ? 'odl-create-button__label' : 'rail-create__label';
 
   const openFilePicker = () => fileInputRef.current?.click();
 
@@ -78,8 +80,8 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
           <DropdownMenu.Content
-            side={onTitleRow ? 'bottom' : 'right'}
-            align={onTitleRow ? 'end' : 'center'}
+            side={outsideRail ? 'bottom' : 'right'}
+            align={placement === 'title-row' ? 'end' : outsideRail ? 'start' : 'center'}
             sideOffset={8}
             className="odl-create-menu"
           >

@@ -6,12 +6,15 @@ describe('createPlacementFor', () => {
     expect(createPlacementFor('onedrive')).toBe('title-row');
   });
 
-  it('keeps the create control of the Dropbox and Google Drive styles in the rail', () => {
-    expect(createPlacementFor('dropbox')).toBe('rail');
+  it('puts the create control of the Dropbox style in the top bar', () => {
+    expect(createPlacementFor('dropbox')).toBe('top-bar');
+  });
+
+  it('keeps the create control of the Google Drive style in the rail', () => {
     expect(createPlacementFor('gdrive')).toBe('rail');
   });
 
   it('lists only the styles that deviate from the rail', () => {
-    expect(Object.keys(CREATE_PLACEMENT_BY_STYLE)).toEqual(['onedrive']);
+    expect(Object.keys(CREATE_PLACEMENT_BY_STYLE)).toEqual(['onedrive', 'dropbox']);
   });
 });

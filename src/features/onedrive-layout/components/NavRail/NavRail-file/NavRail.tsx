@@ -176,8 +176,9 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
     : translate('oneDriveLayout.navRailExpand', 'Expand');
   const browseLabel = translate('oneDriveLayout.browseFilesBy', 'Browse files by');
 
-  // In the OneDrive style the create control sits on the page-title row
-  // (drawn by OneDriveLayout), not in the rail.
+  // In the OneDrive style the create control sits on the page-title row, in
+  // the Dropbox style in the top bar (both drawn by OneDriveLayout), not in
+  // the rail.
   const createInRail = useCreatePlacement() === 'rail';
   const canCreate = Boolean(onNewFolder && onFilesPicked);
 

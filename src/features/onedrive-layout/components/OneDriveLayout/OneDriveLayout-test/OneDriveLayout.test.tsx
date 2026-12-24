@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OneDriveLayout } from '../OneDriveLayout-file/OneDriveLayout';
@@ -49,8 +50,10 @@ vi.mock('@/features/onedrive-layout/components/NavRail', () => ({
 }));
 
 vi.mock('@/features/onedrive-layout/components/TopBar', () => ({
-  TopBar: ({ searchValue }: { searchValue: string }) => (
-    <top-bar data-testid="top-bar" data-search={searchValue} />
+  TopBar: ({ searchValue, createControl }: { searchValue: string; createControl?: ReactNode }) => (
+    <top-bar data-testid="top-bar" data-search={searchValue}>
+      {createControl}
+    </top-bar>
   ),
 }));
 
@@ -377,14 +380,57 @@ describe('OneDriveLayout', () => {
     mockSelected.current = null;
   });
 
-  it('draws no title-row create control in the styles that keep it in the rail', () => {
-    for (const style of ['dropbox', 'gdrive']) {
-      localStorage.setItem('solid-drive.style', style);
-      const { container, unmount } = render(<OneDriveLayout />);
-      expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'rail');
-      expect(container.querySelector('create-slot')).toBeNull();
-      unmount();
-    }
+  it('draws no title-row create control in the style that keeps it in the rail', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'rail');
+    expect(container.querySelector('create-slot')).toBeNull();
+    expect(container.querySelector('action-bar')).toBeNull();
+    expect(within(screen.getByTestId('top-bar')).queryByRole('button')).toBeNull();
+  });
+
+  it('draws the New button in the top bar and no title-row slot in the Dropbox style', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'top-bar');
+    expect(container.querySelector('create-slot')).toBeNull();
+    const button = within(screen.getByTestId('top-bar')).getByRole('button', { name: 'Create or upload' });
+    expect(button).toHaveClass('odl-create-button');
+    await user.click(button);
+    await user.click(await screen.findByRole('menuitem', { name: /new folder/i }));
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
+  });
+
+  it('puts Upload and New folder on the My Files title row in the Dropbox style, wired to the create handlers', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=my-files');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    const bar = container.querySelector('page-header action-bar') as HTMLElement;
+    expect(bar).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'New folder' }));
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
+    await user.upload(
+      bar.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(['x'], 'a.txt', { type: 'text/plain' }),
+    );
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-upload', 'true');
+  });
+
+  it('draws the action bar in My Files only, and not while a row is selected', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=trash');
+    const first = render(<OneDriveLayout />);
+    expect(first.container.querySelector('action-bar')).toBeNull();
+    first.unmount();
+
+    window.history.replaceState({}, '', '/?view=my-files');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('action-bar')).toBeInTheDocument();
+    await user.click(screen.getByTestId('select-row'));
+    expect(container.querySelector('action-bar')).toBeNull();
   });
 
   it('renders the onedrive-layout root element', () => {

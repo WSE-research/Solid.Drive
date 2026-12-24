@@ -234,4 +234,21 @@ describe('TopBar — profile resolution branches', () => {
       expect(screen.queryByTestId('topbar-search-overlay')).not.toBeInTheDocument();
     });
   });
+
+  it('renders the create control it is given at the left of the search field', () => {
+    const { container } = render(
+      <TopBar
+        searchValue=""
+        onSearchChange={vi.fn()}
+        webId="https://alice.example/profile/card#me"
+        profileName="Alice"
+        createControl={<button type="button">New</button>}
+      />,
+    );
+    const slot = container.querySelector('search-slot') as HTMLElement;
+    const create = screen.getByRole('button', { name: 'New' });
+    const search = slot.querySelector('input[type="search"]') as HTMLElement;
+    expect(slot).toContainElement(create);
+    expect(create.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

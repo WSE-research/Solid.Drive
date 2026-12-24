@@ -1,6 +1,6 @@
 = CreateMenu
 
-Dropdown anchored on the Create control, either in the NavRail or on the page-title row, depending on the style (see `createPlacement.ts` and the layout README).
+Dropdown anchored on the Create control, in the NavRail, on the page-title row or in the top bar, depending on the style (see `createPlacement.ts` and the layout README).
 
 * "New folder" fires `onNewFolder`.
 * "Upload files" opens the OS file picker via a hidden input and forwards the chosen files to `onFilesPicked`.
@@ -17,9 +17,14 @@ The trigger renders as an icon-only `+` circle when `expanded` is false, or as a
 | `onFilesPicked` | "Upload files" handler.
 | `expanded` | When true, renders the pill trigger. Defaults to false.
 | `labelShort` | Override for the collapsed accessible name. Defaults to the `oneDriveLayout.create` i18n string.
-| `placement` | `rail` (default) draws the circle or pill of the rail; `title-row` draws the filled `odl-create-button` with its label and opens the menu below it.
+| `placement` | `rail` (default) draws the circle or pill of the rail; `title-row` draws the filled `odl-create-button` with its label and opens the menu below it, right-aligned; `top-bar` draws the same button for the top bar and opens the menu below it, left-aligned.
 | `labelLong` | Override for the expanded label and accessible name. Defaults to `oneDriveLayout.createOrUpload`.
 |===
+
+== CreateActionBar
+
+`CreateActionBar` renders an `action-bar` element with two buttons, "Upload" and "New folder", for the `top-bar` placement (the Dropbox style).
+It calls the same `onFilesPicked` and `onNewFolder` handlers as the menu; "Upload" opens the OS file picker through a hidden input.
 
 == See also
 
