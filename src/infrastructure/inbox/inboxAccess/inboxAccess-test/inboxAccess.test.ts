@@ -79,6 +79,20 @@ describe("discoverInboxUri", () => {
       expect.objectContaining({ headers: expect.objectContaining({ Accept: "text/turtle" }) })
     );
   });
+
+  it("rejects when the profile states an inbox only for another subject (#271)", async () => {
+    const mockFetch = makeFetch({
+      "https://alice.example/profile/card": {
+        status: 200,
+        body: `
+          @prefix ldp: <${LDP_NS}> .
+          <#me> <http://xmlns.com/foaf/0.1/knows> <https://bob.example/profile/card#me> .
+          <https://bob.example/profile/card#me> ldp:inbox <https://bob.example/inbox/> .
+        `,
+      },
+    });
+    await expect(discoverInboxUri("https://alice.example/profile/card#me", mockFetch)).rejects.toThrow("No ldp:inbox found");
+  });
 });
 
 // ─── postCatalogAccessRequest ─────────────────────────────────────────────────

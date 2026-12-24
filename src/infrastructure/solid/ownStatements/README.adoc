@@ -24,6 +24,7 @@ LDO adds statements of its own to the graphs of containers (`ldp:contains` and `
 
 * link:../profileFacts/[profileFacts] reads a person's profile through this module.
 * link:../fileMetadata/[fileMetadata] reads a file's metadata and a container's modified date through this module.
+* link:../../inbox/inboxMessages/[inboxMessages] finds the inbox a profile states for a WebID through this module.
 * link:../../../shared/hooks/useDocumentFacts/[useDocumentFacts] keeps a component up to date with such a reader.
 * link:../../../shared/hooks/useProfileDocument/[useProfileDocument] loads a profile under the name read here.
 
