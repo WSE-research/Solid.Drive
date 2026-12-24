@@ -254,7 +254,9 @@ export const OneDriveLayout: FunctionComponent = () => {
         onFilesPicked={handleFilesPicked}
         accountName={profileName}
       />
-      {createPlacement === 'title-row' && (
+      {/* While a My Files selection is active its action strip takes the
+          whole title row, as the other commands give way to the selection. */}
+      {createPlacement === 'title-row' && !(selected && isMyFilesView) && (
         <create-slot>
           <CreateMenu
             placement="title-row"

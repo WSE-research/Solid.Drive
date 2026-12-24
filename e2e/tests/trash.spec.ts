@@ -431,7 +431,7 @@ test("Restore conflict: cancelling leaves both the trashed and the current versi
   // Nothing moved: the trashed copy is still there, and My Files still
   // shows exactly the one file that was already occupying the location.
   await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
-  await navigateToView(page, "My Files");
+  await navigateToView(page, "My files");
   await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
   await expect(page.locator(".odl-files-row--file").filter({ hasText: "Holiday Snapshot" })).toHaveCount(1, { timeout: UI_TIMEOUTS.medium });
   await shot(page, "restore conflict cancelled");

@@ -168,8 +168,10 @@
   height: 20px;
   flex: none;
 }
-/* Room for the button next to whatever the title row already holds. */
-:root[data-theme="onedrive"] onedrive-layout[data-create-placement="title-row"] page-header,
+/* Room for the button next to whatever the title row already holds. The
+   button is not drawn while a My Files selection is active, so the action
+   strip keeps the whole row. */
+:root[data-theme="onedrive"] onedrive-layout[data-create-placement="title-row"] page-header:not([data-selection-active]),
 :root[data-theme="onedrive"] onedrive-layout[data-create-placement="title-row"] shared-toolbar {
   min-height: 56px;
   padding-right: calc(var(--odl-create-slot-width) + var(--odl-space-4));

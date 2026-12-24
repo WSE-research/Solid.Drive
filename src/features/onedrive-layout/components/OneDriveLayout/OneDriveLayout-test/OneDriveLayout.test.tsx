@@ -365,6 +365,18 @@ describe('OneDriveLayout', () => {
     expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
   });
 
+  it('hides the title-row create control while a My Files selection is active', async () => {
+    localStorage.setItem('solid-drive.style', 'onedrive');
+    mockSelected.current = { kind: 'file', uri: 'https://pod/app/doc/', name: 'doc.pdf' };
+    window.history.replaceState({}, '', '/?view=my-files');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('create-slot')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(container.querySelector('create-slot')).toBeInTheDocument();
+    mockSelected.current = null;
+  });
+
   it('draws no title-row create control in the styles that keep it in the rail', () => {
     for (const style of ['dropbox', 'gdrive']) {
       localStorage.setItem('solid-drive.style', style);
