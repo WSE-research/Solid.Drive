@@ -17,7 +17,7 @@ describe("infrastructure/solid/index exports", () => {
     "holdsOnlyTheFile", "containerHoldsOnlyTheFile", "removeCatalogRow",
     // sharedCatalog
     "getAppContainerUri", "getSharedCatalogUri", "getSharedCatalogFileName",
-    "getCandidateSharedCatalogUris", "isSharedCatalogFile",
+    "getCandidateSharedCatalogUris", "getLegacySharedCatalogUris", "sharedCatalogKey", "isSharedCatalogFile",
     "normalizeShareCatalogId", "toContainerUri", "hasAccess",
     // displayName
     "resolveDisplayName",

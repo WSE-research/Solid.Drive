@@ -11,7 +11,7 @@ export { saveProfileFields, ensureProfileDocType, addContact, removeContact } fr
 export type { ProfileFields } from "./profile";
 export { resolveCatalogUri, appendToCatalog, appendFolderToCatalog, ensureCatalogRootEntry, isFolderEntry, FOLDER_CLASS_URI, LEGACY_FOLDER_CLASS_URI, removeFromCatalog, parseCatalog, parseCatalogRecovering, linkCatalogToProfile, resourceFileName, buildEmptyCatalogTurtle } from "./catalog";
 export type { ParseCatalogRecoveringResult } from "./catalog";
-export { getAppContainerUri, getSharedCatalogUri, getSharedCatalogFileName, getCandidateSharedCatalogUris, isSharedCatalogFile, normalizeShareCatalogId, toContainerUri, hasAccess } from "./sharedCatalog";
+export { getAppContainerUri, getSharedCatalogUri, getSharedCatalogFileName, getCandidateSharedCatalogUris, getLegacySharedCatalogUris, sharedCatalogKey, isSharedCatalogFile, normalizeShareCatalogId, toContainerUri, hasAccess } from "./sharedCatalog";
 export { resolveDisplayName } from "./displayName";
 export { discoverStorageRoot } from "./storageDiscovery";
 export {

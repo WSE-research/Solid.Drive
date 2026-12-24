@@ -1,7 +1,19 @@
 = sharedCatalog
 
 Helpers for the per-contact shared catalog naming scheme and access checks.
-Each file share creates a dedicated Turtle catalog at `.shared-{encodedViewerWebId}.ttl` inside the app container.
+Each agent the owner shares files with gets a Turtle catalog of its own inside the app container, `.shared-{key}.ttl`, where the key stands for the agent's full WebID, fragment included.
+
+== Naming
+
+`sharedCatalogKey(webId)` is the WebID in UTF-8 with every byte other than `a`-`z`, `0`-`9`, `.`, and `-` written as `_` and two lower-case hex digits: `https://pod.example/profile/card#me` becomes `https_3a_2f_2fpod.example_2fprofile_2fcard_23me`.
+
+* Unique: `_` itself is written as `_5f`, so the key can be read back byte by byte, and two WebIDs never share a catalog. Two agents described in one profile document (`card#me` and `card#bot`) therefore get two catalogs.
+* URL-safe: the key holds only unreserved characters, so it is one path segment without percent-encoding, and a server that stores files on disk keeps it as written (compare #250).
+* No upper-case letters (`A` is `_41`), so a case-insensitive file system cannot merge two keys.
+
+The `.shared-` prefix and the `.ttl` suffix are the same as before, so `isSharedCatalogFile` still hides every shared catalog, and Solid.Sync, which leaves `.shared-*` files alone, needs no change.
+
+Earlier versions used two other names, which `getLegacySharedCatalogUris` returns: `.shared-` and the percent-encoded WebID without its fragment (up to #273), and with its fragment (before that). The first one is the same for every agent of a document: it could hold rows of several agents, and its access rule named only the agent written last. Readers use these names only while the catalog under the current name does not exist (see link:../../../features/file-explorer/hooks/useSharedCatalog/[useSharedCatalog]), and the owner's app carries their rows over when it first writes the current one (see link:../../../features/sharing/services/sharedCatalogCarryOver/[sharedCatalogCarryOver]).
 
 == Functions
 
@@ -10,12 +22,15 @@ Each file share creates a dedicated Turtle catalog at `.shared-{encodedViewerWeb
 | Function | Description
 
 | `getAppContainerUri(storageRoot)` | Returns `{storageRoot}my-solid-app/`
+| `sharedCatalogKey(webId)` | The part of the name that stands for the agent, see above
+| `getSharedCatalogFileName(webId)` | `.shared-{key}.ttl`
 | `getSharedCatalogUri(appContainerUri, viewerWebId)` | Full URI for a grantee-specific shared catalog
-| `getCandidateSharedCatalogUris(...)` | Returns both normalized and legacy filenames for backward compatibility
+| `getLegacySharedCatalogUris(appContainerUri, viewerWebId)` | The URIs earlier versions used for that catalog
+| `getCandidateSharedCatalogUris(...)` | The current URI first, then those of `getLegacySharedCatalogUris`
 | `isSharedCatalogFile(fileName)` | Returns `true` for `.shared-*.ttl` filenames
 | `toContainerUri(instanceUri)` | Resolves a catalog entry URI to its parent container — handles `…/index.ttl`, `…/binary.ext`, and already-container URIs
 | `hasAccess(containerUri, fetch)` | HEAD request to check if the viewer can read a container
-| `normalizeShareCatalogId(webId)` | Strips the `#fragment` from a WebID
+| `normalizeShareCatalogId(webId)` | Strips the `#fragment` from a WebID; only for the old name
 |===
 
 == See also

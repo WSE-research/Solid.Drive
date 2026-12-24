@@ -10,6 +10,7 @@ const mockWriteResourceAcl = vi.fn();
 const mockEnsureDiscoveryAccess = vi.fn();
 const mockAppendToCatalog = vi.fn();
 const mockRemoveFromCatalog = vi.fn();
+const mockFindRowsToCarryOver = vi.fn();
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ fetch: mockFetch }),
@@ -33,6 +34,11 @@ vi.mock('@/infrastructure/solid/catalog', () => ({
 vi.mock('@/infrastructure/solid/sharedCatalog', () => ({
   getCandidateSharedCatalogUris: (_appUri: string, contactWebId: string) => [`https://pod.example/my-solid-app/.shared-${encodeURIComponent(contactWebId)}.ttl`],
   getSharedCatalogUri: (appUri: string, contactWebId: string) => `${appUri}.shared-${encodeURIComponent(contactWebId)}.ttl`,
+}));
+
+// Nothing to carry over from catalogs of an old name, unless a test says so.
+vi.mock('@/features/sharing/services/sharedCatalogCarryOver', () => ({
+  findRowsToCarryOver: (...args: unknown[]) => mockFindRowsToCarryOver(...args),
 }));
 
 import { useAclManager } from '../useAclManager-file/useAclManager';
@@ -77,6 +83,7 @@ describe('useAclManager', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDiscoverAclUri.mockResolvedValue('https://pod.example/my-solid-app/files/doc/.acl');
+    mockFindRowsToCarryOver.mockResolvedValue(null);
     mockReadReadGrantAgents.mockResolvedValue([]);
     mockHasOtherAccessRules.mockResolvedValue(false);
     mockWriteReadGrants.mockResolvedValue(undefined);
@@ -237,6 +244,36 @@ describe('useAclManager', () => {
       sharedEntry.metadataUri,
       mockFetch,
     );
+  });
+
+  it('revoke carries old shared catalogs over after the access rule changed and before it removes the row (#273)', async () => {
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    const { result } = renderAclManager();
+    await doLoadAcl(result);
+    mockFindRowsToCarryOver.mockClear();
+    await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
+
+    expect(mockFindRowsToCarryOver).toHaveBeenCalledWith(expect.objectContaining({
+      appContainerUri,
+      contactWebId: 'https://alice.example/profile/card#me',
+      ownerWebId,
+    }));
+    const carriedOver = mockFindRowsToCarryOver.mock.invocationCallOrder[0];
+    expect(mockWriteReadGrants.mock.invocationCallOrder.at(-1)).toBeLessThan(carriedOver);
+    expect(carriedOver).toBeLessThan(mockRemoveFromCatalog.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it('revoke keeps the changed access rule and says so when old shared catalogs cannot be carried over', async () => {
+    mockReadReadGrantAgents.mockResolvedValue(['https://alice.example/profile/card#me']);
+    const { result } = renderAclManager();
+    await doLoadAcl(result);
+    mockRemoveFromCatalog.mockClear();
+    mockFindRowsToCarryOver.mockRejectedValue(new Error('Could not read the old catalog'));
+    await act(async () => { await result.current.revoke('https://alice.example/profile/card#me'); });
+
+    expect(result.current.grantees).toEqual([]);
+    expect(result.current.error).toBe('Could not read the old catalog');
+    expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
   });
 
   it('revoke does nothing when aclUri is null', async () => {

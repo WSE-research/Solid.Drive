@@ -550,7 +550,8 @@ export async function unshareFileWith(
 
 /**
  * Adds the contact to the viewer's profile via `foaf:knows`, so the viewer's
- * Contacts list picks them up the same way `addContact` does in production.
+ * Contacts list picks them up the same way `addContact` does in production:
+ * stated about the viewer's full WebID, not about `<#me>`.
  *
  * @param authedFetch - DPoP-bound fetch authenticated as the viewer
  * @param viewerWebId - WebID of the viewer whose profile is being patched
@@ -562,7 +563,7 @@ export async function addContact(
   contactWebId: string,
 ): Promise<void> {
   const profileDocUri = viewerWebId.split("#")[0];
-  await patchProfile(authedFetch, profileDocUri, `<#me> foaf:knows <${contactWebId}> .`);
+  await patchProfile(authedFetch, profileDocUri, `<${viewerWebId}> foaf:knows <${contactWebId}> .`);
 }
 
 /**

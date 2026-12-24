@@ -80,6 +80,14 @@ function bucketByClass(entries: CatalogEntry[]): Map<string, CatalogEntry[]> {
   return groups;
 }
 
+// `catalogUris` holds the per-viewer catalog under its current name first,
+// then under the names earlier versions used (see
+// `getCandidateSharedCatalogUris`). The current one is used as soon as it
+// exists, even empty: the owner's app carried the old rows over when it
+// wrote it, and a share revoked since must not come back from an old one.
+// An old one is read only before that, and only for the files the viewer
+// can open, since an old name may also stand for another agent described
+// in the same profile document (#273).
 async function loadSharedCatalog(
   catalogUris: string[],
   mainCatalogUri: string | null,
@@ -87,16 +95,20 @@ async function loadSharedCatalog(
 ): Promise<ResolvedSharedCatalog> {
   let foundShared: CatalogEntry[] = [];
   let foundCatalogUri: string | null = null;
+  let foundUnderOldName = false;
   let perContactAccessible = false;
 
-  for (const catalogUri of catalogUris) {
+  for (const [index, catalogUri] of catalogUris.entries()) {
     try {
       const parsed = await readVisibleCatalog(catalogUri, solidFetch);
       if (!parsed) continue;
       perContactAccessible = true;
-      if (parsed.length > 0) {
-        foundShared = parsed;
-        foundCatalogUri = catalogUri;
+      if (parsed.length > 0 || index === 0) {
+        if (parsed.length > 0) {
+          foundShared = parsed;
+          foundCatalogUri = catalogUri;
+        }
+        foundUnderOldName = index > 0;
         break;
       }
     } catch {
@@ -111,10 +123,12 @@ async function loadSharedCatalog(
         accessible: await hasAccess(entry.uri, solidFetch),
       })),
     );
+    const listedChecks = foundUnderOldName ? perViewerChecks.filter(({ accessible }) => accessible) : perViewerChecks;
+    const listed = listedChecks.map(({ entry }) => entry);
 
     const accessibleShared: CatalogEntry[] = [];
     const browsable: CatalogEntry[] = [];
-    for (const { entry, accessible } of perViewerChecks) {
+    for (const { entry, accessible } of listedChecks) {
       if (accessible) accessibleShared.push(entry);
       else browsable.push(entry);
     }
@@ -124,7 +138,7 @@ async function loadSharedCatalog(
       try {
         const allMainEntries = await readVisibleCatalog(mainCatalogUri, solidFetch);
         if (allMainEntries) {
-          const sharedUris = new Set(foundShared.map((entry) => entry.uri));
+          const sharedUris = new Set(listed.map((entry) => entry.uri));
           const notYetShared = allMainEntries.filter((entry) => !sharedUris.has(entry.uri));
 
           const accessChecks = await Promise.all(
@@ -146,7 +160,7 @@ async function loadSharedCatalog(
 
     return {
       sharedEntries: [...accessibleShared, ...extraAccessible],
-      grantedEntries: foundShared,
+      grantedEntries: listed,
       typeGroups: bucketByClass(browsable),
       resolvedCatalogUri: foundCatalogUri,
       catalogAccessible: true,
@@ -189,7 +203,8 @@ async function loadSharedCatalog(
  * Resolves which files a contact has shared with the current user.
  *
  * @remarks
- * Tries per-viewer shared catalogs first, then falls back to the
+ * Tries the per-viewer shared catalog first, under its current name and
+ * then under the names of earlier versions, then falls back to the
  * contact's main catalog and probes file accessibility.
  *
  * Where the contact's storage and catalog are is read from the contact's

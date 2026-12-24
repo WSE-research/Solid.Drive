@@ -10,7 +10,7 @@ import { removeFromCatalog } from "@/infrastructure/solid/catalog";
 import { checkItemRow, containerHoldsOnlyTheFile, isTargetContainer, resolveCatalogRowTarget } from "@/infrastructure/solid/catalogRowTarget";
 import type { RowTarget, RowTargetProblem } from "@/infrastructure/solid/catalogRowTarget";
 import { getSharedCatalogUri } from "@/infrastructure/solid/sharedCatalog";
-import { syncSharedCatalog } from "@/features/sharing/services/sharedCatalogWriter";
+import { carryOverOldSharedCatalogs, syncSharedCatalog } from "@/features/sharing/services/sharedCatalogWriter";
 import { notifyAclChanged } from "@/shared/hooks/useAclVersion";
 import { notifySharedCatalogsChanged } from "@/shared/hooks/useSharedCatalogVersion";
 import type { FetchFn, SharedEntry } from "@/types";
@@ -276,6 +276,9 @@ export function useAclManager(
       setGrantees(newGrantees);
       notifyAclChanged(containerUri);
       try {
+        // Carried over after the access rule changed, so an old catalog
+        // cannot bring the revoked file back into the new one (#273).
+        await carryOverOldSharedCatalogs({ appContainerUri, contactWebId, ownerWebId, fetch: solidFetch });
         const sharedCatalogUri = getSharedCatalogUri(appContainerUri, contactWebId);
         await removeFromCatalog(sharedCatalogUri, sharedEntry.metadataUri, solidFetch);
         notifySharedCatalogsChanged();
