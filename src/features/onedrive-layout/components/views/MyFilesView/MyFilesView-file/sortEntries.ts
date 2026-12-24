@@ -2,7 +2,7 @@
  * Pure helper that sorts the catalog/folder entries fed into MyFilesTable.
  *
  * Folders always come before files. Within each group, entries are sorted
- * by the active key, then reversed when the direction is desc.
+ * by the active key; descending flips the comparison (ties keep input order).
  *
  * The `sharing` key is a no-op for now: a row's sharing kind requires an
  * async WAC lookup (see useSharingLabel), so at table-build time we don't
@@ -26,9 +26,6 @@ export interface SortableEntry {
   catalogEntry: CatalogEntry | undefined;
 }
 
-const compareStrings = (left: string, right: string): number =>
-  left.localeCompare(right, undefined, { sensitivity: 'base' });
-
 const compareWithMissingLast = (
   left: number | undefined,
   right: number | undefined,
@@ -41,7 +38,9 @@ const compareWithMissingLast = (
 
 const modifiedTime = (entry: SortableEntry): number | undefined => {
   const modified = entry.catalogEntry?.modified;
-  return modified ? new Date(modified).getTime() : undefined;
+  if (!modified) return undefined;
+  const time = new Date(modified).getTime();
+  return Number.isNaN(time) ? undefined : time;
 };
 
 const byteSize = (entry: SortableEntry): number | undefined =>
@@ -51,9 +50,10 @@ const compareEntries = (
   left: SortableEntry,
   right: SortableEntry,
   state: SortState,
+  collator: Intl.Collator,
 ): number => {
   if (state.key === 'name') {
-    return compareStrings(left.displayName, right.displayName);
+    return collator.compare(left.displayName, right.displayName);
   }
   if (state.key === 'modified') {
     return compareWithMissingLast(modifiedTime(left), modifiedTime(right));
@@ -65,16 +65,24 @@ const compareEntries = (
   return 0;
 };
 
+/**
+ * Sorts folders and files by `state`. Folders stay grouped before files in
+ * both directions. Names compare naturally (`file2` before `file10`) and
+ * case and accent insensitively using `locale` (the app language). Entries
+ * without a value sort after the others when ascending, so they lead when
+ * descending. Descending negates the comparator instead of reversing the
+ * result, which keeps equal entries in input order in both directions.
+ */
 export function sortEntries(
   entries: readonly SortableEntry[],
   state: SortState,
+  locale?: string,
 ): SortableEntry[] {
+  const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+  const sign = state.direction === 'desc' ? -1 : 1;
   const compare = (left: SortableEntry, right: SortableEntry): number =>
-    compareEntries(left, right, state);
-  const folders = [...entries.filter((entry) => entry.kind === 'folder')].sort(compare);
-  const files = [...entries.filter((entry) => entry.kind === 'file')].sort(compare);
-  if (state.direction === 'desc') {
-    return [...folders.reverse(), ...files.reverse()];
-  }
+    sign * compareEntries(left, right, state, collator);
+  const folders = entries.filter((entry) => entry.kind === 'folder').sort(compare);
+  const files = entries.filter((entry) => entry.kind === 'file').sort(compare);
   return [...folders, ...files];
 }

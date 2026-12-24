@@ -96,6 +96,7 @@ interface MyFilesTableProps {
   //Folder container URI.
   folderTitles?: Map<string, string>;
   sort: SortState;
+  onSortChange?: (next: SortState) => void;
   selectedUri?: string;
   onNavigate: (uri: string, label: string) => void;
   onSelect: (resource: NonNullable<SelectedResource>) => void;
@@ -362,12 +363,15 @@ export const MyFilesTable: FunctionComponent<MyFilesTableProps> = ({
   catalogContainerUris,
   folderTitles = new Map(),
   sort,
+  onSortChange,
   selectedUri,
   onNavigate,
   onSelect,
   onFolderDrop,
   onFolderDragOverChange,
 }) => {
+  const [, i18n] = useTranslation();
+  const locale = i18n?.language;
   const catalogByContainer = useMemo(() => {
     const map = new Map<string, CatalogEntry>();
     for (const entry of catalogEntries) {
@@ -395,14 +399,14 @@ export const MyFilesTable: FunctionComponent<MyFilesTableProps> = ({
         catalogEntry,
       };
     });
-    const sorted = sortEntries(sortable, sort);
+    const sorted = sortEntries(sortable, sort, locale);
     const byUri = new Map<string, SolidContainer>(
       folderEntries.map((entry) => [entry.uri, entry]),
     );
     return sorted
       .map((item) => byUri.get(item.uri))
       .filter((entry): entry is SolidContainer => entry !== undefined);
-  }, [folderEntries, catalogByContainer, catalogContainerUris, folderTitles, sort]);
+  }, [folderEntries, catalogByContainer, catalogContainerUris, folderTitles, sort, locale]);
 
   // Leaf files are always 'file' kind. We have no catalog metadata for
   // these so only the name sort produces a meaningful order; other keys
@@ -414,18 +418,18 @@ export const MyFilesTable: FunctionComponent<MyFilesTableProps> = ({
       displayName: decodeURIComponent(entry.uri.split('/').pop() ?? ''),
       catalogEntry: undefined,
     }));
-    const sorted = sortEntries(sortable, sort);
+    const sorted = sortEntries(sortable, sort, locale);
     const byUri = new Map<string, SolidLeaf>(
       leafEntries.map((entry) => [entry.uri, entry]),
     );
     return sorted
       .map((item) => byUri.get(item.uri))
       .filter((entry): entry is SolidLeaf => entry !== undefined);
-  }, [leafEntries, sort]);
+  }, [leafEntries, sort, locale]);
 
   return (
     <div className="odl-files-table" role="table">
-      <MyFilesTableHead />
+      <MyFilesTableHead sort={sort} onSortChange={onSortChange} />
       <div className="odl-files-table__body">
         {sortedFolderEntries.map((entry) => (
           <FolderRow

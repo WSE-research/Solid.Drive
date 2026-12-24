@@ -49,6 +49,8 @@ import { decodeUriTail } from '@/features/onedrive-layout/formatting';
 interface MyFilesViewProps {
   searchValue: string;
   sort: SortState;
+  /** Called when a column header changes the sort. Without it the headers are plain labels. */
+  onSortChange?: (next: SortState) => void;
   showNewFolder: boolean;
   showUpload: boolean;
   pickedFile?: File;
@@ -72,6 +74,7 @@ interface MyFilesViewProps {
 export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
   searchValue,
   sort,
+  onSortChange,
   showNewFolder,
   showUpload,
   pickedFile,
@@ -391,6 +394,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
             catalogContainerUris={catalogContainerUris}
             folderTitles={folderTitles}
             sort={sort}
+            onSortChange={onSortChange}
             selectedUri={selectedUri}
             onNavigate={navigateToFolder}
             onSelect={onSelect}

@@ -453,3 +453,34 @@ describe('MyFilesTable — row checkbox selection', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('MyFilesTable — column sorting', () => {
+  beforeEach(() => {
+    mockChildrenByUri.clear();
+    vi.clearAllMocks();
+  });
+
+  const leaves = [
+    makeLeaf('https://pod/app/file10.txt'),
+    makeLeaf('https://pod/app/file2.txt'),
+    makeLeaf('https://pod/app/file1.txt'),
+  ];
+  const renderedNames = () =>
+    screen.getAllByText(/^file\d+\.txt$/).map((node) => node.textContent);
+
+  it('orders leaf names naturally when ascending', () => {
+    render(<MyFilesTable {...baseProps} leafEntries={leaves} />);
+    expect(renderedNames()).toEqual(['file1.txt', 'file2.txt', 'file10.txt']);
+  });
+
+  it('reverses leaf rows when the sort is descending', () => {
+    render(
+      <MyFilesTable
+        {...baseProps}
+        leafEntries={leaves}
+        sort={{ key: 'name', direction: 'desc' }}
+      />,
+    );
+    expect(renderedNames()).toEqual(['file10.txt', 'file2.txt', 'file1.txt']);
+  });
+});

@@ -20,6 +20,7 @@ The page heading and the Sort and Details toggle live in `OneDriveLayout`'s page
 
 | `searchValue` | Current top bar search query
 | `sort` | Sort state from link:../../../hooks/useMyFilesSort/[useMyFilesSort]
+| `onSortChange` | Fired when a column header changes the sort. The shell passes the `setSort` of `useMyFilesSort`, so the headers and the toolbar Sort menu drive the same state. Without it the headers are plain labels
 | `showNewFolder` | Whether the NewFolderDialog should be open
 | `showUpload` | Whether the inline upload form should be mounted
 | `pickedFile` | File picked via the rail's Create menu, used to prefill the upload form
@@ -35,6 +36,14 @@ The page heading and the Sort and Details toggle live in `OneDriveLayout`'s page
 * `MyFilesTable` renders folder and file rows with selection, the sharing column, and drag and drop targets.
 * `MyFilesSearchTable` renders the flat search results table. Every hit looks like a file, but a hit whose row stands for a folder (a container URI, or the folder class) is selected as a folder, so that Move to bin moves the folder.
 * `MyFilesTableHead`, `SharingCell`, `myFilesColumns`, and `sortEntries` carry the column definitions, the sharing column renderer, and the pure sort helper.
+
+== Column sorting
+
+In the browse table the Name, Modified, and File size headers are real buttons inside the column header. Activating one sorts by that column, activating it again reverses the direction. The column header carries `aria-sort` (`ascending`, `descending`, or `none`) and only the active column shows the direction arrow. Sharing is not sortable because its value resolves asynchronously per row. The search results table passes no sort props, so its headers stay plain labels and hits keep their search order.
+
+`sortEntries` keeps folders before files in both directions, compares names naturally and case and accent insensitively with `Intl.Collator` in the app language (`file2` before `file10`), and puts entries without a size or modified date after the others when ascending. Descending negates the comparison, so equal entries keep their input order. The sort state is not reset when the user opens another folder; it lasts for the browser tab session (see link:../../../hooks/useMyFilesSort/[useMyFilesSort]). The initial state is Name ascending, as before.
+
+The button's accessible name is the column label alone (`Name`), because screen readers repeat the column header name for every cell; the sort state is announced through `aria-sort` on the header. The styling uses only the layout tokens, so the OneDrive, Dropbox, and Google Drive styles pick it up without extra rules.
 
 == Navigation
 
