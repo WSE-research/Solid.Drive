@@ -373,6 +373,9 @@
     },
     "ownerMe": "Me",
     "styleLabels": {
+      "onedrive": {
+        "myFiles": "My files"
+      },
       "gdrive": {
         "create": "New",
         "createOrUpload": "New",
@@ -567,11 +570,6 @@
       "unknown": "Unknown",
       "keepBoth": "Keep both",
       "replace": "Replace current version"
-    },
-    "styleLabels": {
-      "onedrive": {
-        "myFiles": "My files"
-      }
     }
   },
   "auth": {
