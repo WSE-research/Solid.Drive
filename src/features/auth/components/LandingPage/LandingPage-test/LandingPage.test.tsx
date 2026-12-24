@@ -55,7 +55,7 @@ vi.mock('@/features/onedrive-layout', async () => {
     useStylePreference: () => [currentStyle, styleSetter],
     useAppearancePreference: () => [currentAppearance, appearanceSetter],
     APPEARANCES: ['system', 'light', 'dark'],
-    hasDarkVariant: (style: string) => style === 'onedrive',
+    hasDarkVariant: (style: string) => style !== 'dropbox',
     STYLES: ['onedrive', 'dropbox', 'gdrive'],
     InstallAppButton: () => null,
   };
@@ -378,6 +378,13 @@ describe('LandingPage — appearance picker', () => {
     renderWithRouter(<LandingPage />);
     expect(screen.getByText('landing.layoutPicker.appearance.darkUnavailable')).toBeInTheDocument();
     expect(getAppearance('dark')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows no note for Google Drive with Dark', () => {
+    currentStyle = 'gdrive';
+    currentAppearance = 'dark';
+    renderWithRouter(<LandingPage />);
+    expect(screen.queryByText('landing.layoutPicker.appearance.darkUnavailable')).toBeNull();
   });
 
   it('shows no note for OneDrive with Dark, nor for Dropbox with System', () => {

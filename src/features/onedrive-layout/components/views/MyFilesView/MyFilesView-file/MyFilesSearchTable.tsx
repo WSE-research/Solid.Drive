@@ -18,6 +18,7 @@ import type { CatalogEntry } from '@/types';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import { SharingCell } from './SharingCell';
 import { MyFilesTableHead } from './MyFilesTableHead';
+import { MyFilesCells } from './MyFilesCells';
 import {
   containerUriFromCatalogUri,
   formatCatalogSize,
@@ -100,15 +101,9 @@ export const MyFilesSearchTable: FunctionComponent<MyFilesSearchTableProps> = ({
                 </span>
                 <span className="odl-files-row__title">{entry.title}</span>
               </span>
-              <span role="cell" className="odl-files-cell">
-                {modified}
-              </span>
-              <span role="cell" className="odl-files-cell">
-                {size}
-              </span>
-              <span role="cell" className="odl-files-cell">
-                <SharingCell uri={containerUri} />
-              </span>
+              <MyFilesCells
+                cells={{ modified, size, sharing: <SharingCell uri={containerUri} /> }}
+              />
             </div>
           );
         })}

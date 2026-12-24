@@ -22,6 +22,7 @@ import { SharingCell } from './SharingCell';
 import { sortEntries } from './sortEntries';
 import type { SortableEntry } from './sortEntries';
 import { MyFilesTableHead } from './MyFilesTableHead';
+import { MyFilesCells } from './MyFilesCells';
 import {
   EMPTY_CELL,
   containerUriFromCatalogUri,
@@ -175,15 +176,9 @@ const CatalogFileRow = memo<CatalogFileRowProps>(({
         <RowIcon Icon={fileIcon.Icon} />
         <span className="odl-files-row__title">{title}</span>
       </span>
-      <span role="cell" className="odl-files-cell">
-        {modified}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {size}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        <SharingCell uri={uri} />
-      </span>
+      <MyFilesCells
+        cells={{ modified, size, sharing: <SharingCell uri={uri} /> }}
+      />
     </div>
   );
 });
@@ -285,17 +280,15 @@ const FolderRow = memo<FolderRowProps>(({
         <RowIcon Icon={folderIcon.Icon} />
         <span className="odl-files-row__title">{name}</span>
       </span>
-      <span role="cell" className="odl-files-cell">
-        {formatModifiedDate(folderModified)}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {translate('oneDriveLayout.itemCount', '{{count}} items', {
-          count: itemCount,
-        })}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        <SharingCell uri={entry.uri} />
-      </span>
+      <MyFilesCells
+        cells={{
+          modified: formatModifiedDate(folderModified),
+          size: translate('oneDriveLayout.itemCount', '{{count}} items', {
+            count: itemCount,
+          }),
+          sharing: <SharingCell uri={entry.uri} />,
+        }}
+      />
     </div>
   );
 });
@@ -335,15 +328,9 @@ const LeafRow = memo<LeafRowProps>(({ entry, selected, onSelect }) => {
         <RowIcon Icon={fileIcon.Icon} />
         <span className="odl-files-row__title">{name}</span>
       </span>
-      <span role="cell" className="odl-files-cell">
-        {EMPTY_CELL}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {EMPTY_CELL}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {EMPTY_CELL}
-      </span>
+      <MyFilesCells
+        cells={{ modified: EMPTY_CELL, size: EMPTY_CELL, sharing: EMPTY_CELL }}
+      />
     </div>
   );
 });

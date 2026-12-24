@@ -1,5 +1,6 @@
 /*
- * Google-Drive-inspired theme: overrides keyed off data-theme="gdrive".
+ * Google-Drive-inspired theme: overrides keyed off data-theme="gdrive", in a
+ * light and a dark variant (data-appearance="light" | "dark").
  *
  * Load order matters, and this file must load after OneDriveLayout.css,
  * OneDriveLayout.light.css and OneDriveLayout.schemes.css, for the same
@@ -10,37 +11,59 @@
  *
  * Aligned with the current (2026) Google Drive web app. The values are not
  * guessed: they were sampled from the computed styles of the live app
- * (drive.google.com, 2026-08, logged in, read-only). What that design does,
- * distilled:
+ * (drive.google.com, 2026-08 and again 2026-12, logged in, read-only, in the
+ * light and the dark appearance). What that design does, distilled:
  *
  *   - White content cards floating on a barely-tinted near-white chrome
  *     (#f8fafd) — which is exactly the base layout's own float pattern, so
  *     unlike the Dropbox theme this one KEEPS the base geometry: 16px
  *     panels, pill-shaped inputs, floating main card. Most of this file is
- *     palette, not shape.
- *   - One light-blue tonal surface (#c2e7ff) does all the state work: the
- *     active navigation pill and the selected row are the same colour, with
- *     near-black text on it, not accent-coloured text.
- *   - The accent is Google's link blue #0b57d0. The primary "New" button is
- *     NOT accent-coloured: it is a white 16px-radius button with a Material
- *     elevation shadow and a dark glyph.
+ *     palette, not shape. Dark: #1b1b1b chrome around a #131314 list surface.
+ *   - One tonal blue (#c2e7ff light, #004a77 dark) does all the state work:
+ *     the active navigation pill and the selected row are the same colour.
+ *     The selected row's text and its focus ring are the deep blue #004a77
+ *     (dark: text #e3e3e3, ring #c2e7ff).
+ *   - The accent is Google's link blue #0b57d0 (dark #a8c7fa). The primary
+ *     "New" button is NOT accent-coloured: it is a 56px-high white (dark
+ *     #37393b) 16px-radius button with a Material elevation shadow.
+ *   - Filter chips are outlined 8px-radius, 32px-high chips; the My Files
+ *     columns are Name, Owner, Date modified and File size, and the sorted
+ *     column shows its direction in a round 24px button next to the label.
  *   - The search field is a borderless #e9eef6 pill that turns white and
  *     gains elevation on focus.
- *   - Navigation items are full pills; menus are square-ish (4px); rows are
- *     48px with #c7c7c7 hairlines.
+ *   - Navigation items are full 32px pills; menus are square-ish (4px); rows
+ *     are 48px with hairlines (#c4c7c5 light, #444746 dark).
+ *
+ * The words (My Drive, Shared with me, Trash, New, Date modified) come from
+ * the per-style label overrides `oneDriveLayout.styleLabels.gdrive.*`, not
+ * from this file. The Owner column and its "me" are rendered by the table
+ * when the style is Google Drive (see myFilesColumns.ts).
+ *
+ * Values that were NOT measured, only derived from the measured ones:
+ *   - dark hover wash, dark menu and dialog surface, dark search pill, dark
+ *     hover of the New button, dark avatar placeholder;
+ *   - the 28px dialog radius (the documented Material 3 value).
  *
  * Deliberately NOT done:
  *
- *   - No Google or Drive logo, glyph or proprietary typeface is used or
- *     imitated (the measured app renders in Google Sans; this theme keeps
- *     the inherited system stack). The Solid.drive brand mark is untouched.
+ *   - No Google or Drive logo, glyph, icon set or proprietary typeface is
+ *     used or imitated (the measured app renders in Google Sans; this theme
+ *     keeps DM Sans and only tunes the body to Drive's 14px/20px rhythm). The
+ *     Solid.drive brand mark is untouched.
+ *   - No Source chip, no Ask chip (Solid.Drive has neither), and no
+ *     Recent/Starred sidebar destinations (tracked in issues #279, #278).
  *   - Solid-specific surfaces with no Drive counterpart — the access
  *     Requests view, WebID and Pod fields, the notification bell — inherit
  *     the palette and nothing more.
  */
 
+/* ── tokens of this theme ───────────────────────────────────────────────────
+   --gd-* are private to this file: the colours that differ between the
+   light and the dark variant and are used by more than one rule. The light
+   values are the defaults; the dark block below overrides them. */
+
 :root[data-theme="gdrive"] {
-  /* ── surfaces ──────────────────────────────────────────────────────────
+  /* ── surfaces ────────────────────────────────────────────────────────
      The page is Drive's near-white chrome tint; panels are pure white.
      The base layout already floats white panels on the page colour, which
      is precisely Drive's structure — no un-floating needed. The hover wash
@@ -50,23 +73,75 @@
   --odl-bg-elevated:   #ffffff;
   --odl-bg-hover:      #f0f4f9;
   --odl-border:        #dadce0;
-  --odl-divider:       #eef1f4;
+  --odl-divider:       #c4c7c5;
 
-  /* ── text ──────────────────────────────────────────────────────────────
-     #1f1f1f body and #444746 secondary are the measured values (8.7:1 on
-     white — Drive's secondary grey is already comfortably AA, unlike
-     Dropbox's). #5f6368 is the faint tier, 5.0:1 on white and 4.5:1 on the
-     hover wash, which every ::placeholder in the layout inherits. */
+  /* ── text ────────────────────────────────────────────────────────────
+     #1f1f1f body and #444746 secondary are the measured values (16.5:1 and
+     9.4:1 on white). #5f6368 is the faint tier, 6.1:1 on white and 5.5:1 on
+     the hover wash, which every ::placeholder in the layout inherits. */
   --odl-text:          #1f1f1f;
   --odl-text-muted:    #444746;
   --odl-text-faint:    #5f6368;
 
-  /* ── layout dimensions ─────────────────────────────────────────────────
+  /* ── layout dimensions ───────────────────────────────────────────────
      Shorter chrome and 48px rows (measured). Radii are NOT overridden:
      the base 16px panels, pill inputs and 8px chips already are the
-     Material shapes Drive uses. */
+     Material shapes Drive uses. The collapsed rail is wide enough for the
+     56px New button. */
   --odl-topbar-height: 64px;
   --odl-row-height:    48px;
+  --odl-rail-width-collapsed: 80px;
+
+  /* ── private tokens, light ───────────────────────────────────────────
+     Selected row, focus ring on a selected row, filter chips, column
+     headers, the sort button, the New button, the search pill. */
+  --gd-selected-text:  var(--odl-text);
+  --gd-ring:           var(--odl-accent);
+  --gd-chip-border:    #747775;
+  --gd-chip-text:      #444746;
+  --gd-chip-bg:        #ffffff;
+  --gd-head-name:      #1f1f1f;
+  --gd-head-other:     #444746;
+  --gd-sort-bg:        #c2e7ff;
+  --gd-sort-arrow:     #004a77;
+  --gd-search-bg:      #e9eef6;
+  --gd-check-mark:     #ffffff;
+  --gd-avatar-bg:      #dde3ea;
+  --gd-shadow-key:     rgba(0, 0, 0, 0.30);
+  --gd-shadow-ambient: rgba(0, 0, 0, 0.15);
+}
+
+/* ── dark variant ───────────────────────────────────────────────────────────
+   Measured from the live app in its dark appearance: chrome #1b1b1b around
+   a #131314 list surface, text #e3e3e3, secondary #c4c7c5, divider #444746,
+   tonal blue #004a77, link/ring blue #a8c7fa, New button #37393b. The hover
+   wash, menu surface and search pill are derived (see the header). */
+
+:root[data-theme="gdrive"][data-appearance="dark"] {
+  --odl-bg-page:       #1b1b1b;
+  --odl-bg-panel:      #131314;
+  --odl-bg-elevated:   #282a2c;
+  --odl-bg-hover:      #2a2c2e;
+  --odl-border:        #444746;
+  --odl-divider:       #444746;
+
+  --odl-text:          #e3e3e3;
+  --odl-text-muted:    #c4c7c5;
+  /* 8.0:1 on the panel, 6.1:1 on the hover wash. */
+  --odl-text-faint:    #a8abad;
+
+  --gd-chip-border:    #8e918f;
+  --gd-chip-text:      #c4c7c5;
+  --gd-chip-bg:        #131314;
+  --gd-head-name:      #e3e3e3;
+  --gd-head-other:     #c4c7c5;
+  --gd-sort-bg:        #004a77;
+  --gd-sort-arrow:     #c2e7ff;
+  --gd-search-bg:      #282a2c;
+  --gd-check-mark:     #041e49;
+  --gd-avatar-bg:      #444746;
+  --gd-shadow-key:     rgba(0, 0, 0, 0.30);
+  --gd-shadow-ambient: rgba(0, 0, 0, 0.15);
 }
 
 /* ── accent ─────────────────────────────────────────────────────────────────
@@ -95,30 +170,70 @@
   --odl-brand-soft:           rgba(60, 64, 67, 0.15);
   --odl-brand-gradient:       linear-gradient(#ffffff, #ffffff);
   --odl-brand-gradient-hover: linear-gradient(#f0f4f9, #f0f4f9);
+
+  /* The selected row's text and the ring on it are the deep blue. */
+  --gd-selected-text:  #004a77;
+  --gd-ring:           #004a77;
+}
+
+:root[data-theme="gdrive"][data-appearance="dark"]:not([data-scheme]),
+:root[data-theme="gdrive"][data-appearance="dark"][data-scheme="indigo"] {
+  --odl-accent:        #a8c7fa;
+  --odl-accent-strong: #d3e3fd;
+  --odl-accent-soft:   #004a77;
+
+  --odl-brand:                #a8c7fa;
+  --odl-brand-strong:         #d3e3fd;
+  --odl-brand-soft:           rgba(0, 0, 0, 0.30);
+  --odl-brand-gradient:       linear-gradient(#37393b, #37393b);
+  --odl-brand-gradient-hover: linear-gradient(#414446, #414446);
+
+  --gd-selected-text:  #e3e3e3;
+  --gd-ring:           #c2e7ff;
 }
 
 /* The other schemes keep their hue but need light-surface "soft" alphas,
-   as in the light and dropbox themes. */
-:root[data-theme="gdrive"][data-scheme="emerald"] {
+   as in the light and dropbox themes. In the dark appearance the scheme
+   files' own alphas apply. */
+:root[data-theme="gdrive"][data-appearance="light"][data-scheme="emerald"] {
   --odl-accent-soft: rgba(16, 138, 95, 0.12);
   --odl-brand-soft:  rgba(16, 185, 129, 0.18);
 }
-:root[data-theme="gdrive"][data-scheme="amber"] {
+:root[data-theme="gdrive"][data-appearance="light"][data-scheme="amber"] {
   --odl-accent-soft: rgba(184, 115, 15, 0.12);
   --odl-brand-soft:  rgba(245, 158, 11, 0.18);
 }
-:root[data-theme="gdrive"][data-scheme="rose"] {
+:root[data-theme="gdrive"][data-appearance="light"][data-scheme="rose"] {
   --odl-accent-soft: rgba(190, 18, 60, 0.12);
   --odl-brand-soft:  rgba(244, 63, 94, 0.18);
 }
 
+/* ── typography ─────────────────────────────────────────────────────────────
+   DM Sans stays; only the rhythm is Drive's: 14px text on a 20px line. */
+
+:root[data-theme="gdrive"] onedrive-layout {
+  font-size: 14px;
+  line-height: 20px;
+}
+
 /* ── navigation ─────────────────────────────────────────────────────────────
-   Drive's navigation items are full pills, and the active pill carries
-   near-black text on the tonal blue — not accent-on-tint. The weight is
-   500, Google's medium. */
+   Drive's navigation items are full 32px pills, and the active pill carries
+   the tonal blue — dark #004a77 with #e3e3e3 text in the dark variant. The
+   weight is 500, Google's medium. */
+
+:root[data-theme="gdrive"] .rail-item,
+:root[data-theme="gdrive"] nav-rail[data-expanded="true"] .rail-item {
+  height: 32px;
+  border-radius: 999px;
+}
 
 :root[data-theme="gdrive"] .rail-item {
-  border-radius: 999px;
+  width: 32px;
+}
+
+:root[data-theme="gdrive"] nav-rail[data-expanded="true"] .rail-item {
+  width: 100%;
+  font-weight: 500;
 }
 
 :root[data-theme="gdrive"] .rail-item--active {
@@ -137,30 +252,67 @@
   content: none;
 }
 
-/* Same dark-text treatment for the selected file row: the base sets the name
-   cell to the accent colour on the tinted background, Drive keeps it dark. */
-:root[data-theme="gdrive"] .odl-files-row--active .odl-files-cell--name,
-:root[data-theme="gdrive"] .odl-files-row[aria-selected="true"] .odl-files-cell--name {
+/* Drive centres the icons of the collapsed rail under the New button. */
+:root[data-theme="gdrive"] nav-rail[data-expanded="false"] {
+  align-items: center;
+  padding-left: 0;
+}
+
+/* Requests and People follow after a divider; Drive has no group heading
+   there, so the collapsible heading is a hairline with a quiet caption. */
+:root[data-theme="gdrive"] .rail-browse-header {
+  margin-top: var(--odl-space-3);
+  border-top: 1px solid var(--odl-divider);
+  border-radius: 0;
+  height: 36px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--odl-text-muted);
+}
+
+:root[data-theme="gdrive"] .rail-browse-header:hover {
   color: var(--odl-text);
+}
+
+/* ── focus ──────────────────────────────────────────────────────────────────
+   The base 2px accent outline stays (6.4:1 on white, 6.1:1 on the page tint,
+   10.8:1 on the dark panel). On the tonal blue of a selected row the ring is
+   the deep blue instead (see the selection block). */
+
+/* ── primary action ─────────────────────────────────────────────────────────
+   The measured "New" button: 56px high, white (dark #37393b), 16px corners,
+   Material elevation, glyph and label in the text colour, hover deepens the
+   shadow in place (no lift, no colour flip). The face comes from the brand
+   gradient tokens above; the text colour is scheme-scoped alongside them,
+   because a scheme user keeps a coloured button whose white glyph must stay
+   white. It stays at the top of the sidebar. */
+
+:root[data-theme="gdrive"] .rail-create {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px var(--gd-shadow-key), 0 1px 3px 1px var(--gd-shadow-ambient);
   font-weight: 500;
 }
 
-/* ── primary action ─────────────────────────────────────────────────────────
-   The measured "New" button: white, 16px corners, Material elevation, dark
-   glyph, hover deepens the shadow in place (no lift, no colour flip). The
-   white face comes from the brand gradient tokens above; the dark glyph is
-   scheme-scoped alongside them, because a scheme user keeps a coloured
-   button whose white glyph must stay white. */
-
-:root[data-theme="gdrive"] .rail-create {
-  border-radius: 16px;
-  box-shadow: 0 1px 2px rgba(60, 64, 67, 0.30), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+:root[data-theme="gdrive"] .rail-create--expanded {
+  width: auto;
+  height: 56px;
+  padding: 0 24px 0 16px;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 500;
 }
 
 :root[data-theme="gdrive"] .rail-create:hover {
   transform: none;
-  box-shadow: 0 1px 3px rgba(60, 64, 67, 0.30), 0 4px 8px 3px rgba(60, 64, 67, 0.15);
+  box-shadow: 0 1px 3px var(--gd-shadow-key), 0 4px 8px 3px var(--gd-shadow-ambient);
+}
+
+/* The plus does not turn when the pane opens: Drive's does not. */
+:root[data-theme="gdrive"] nav-rail[data-expanded="true"] .rail-create svg {
+  transform: none;
 }
 
 :root[data-theme="gdrive"]:not([data-scheme]) .rail-create,
@@ -168,12 +320,49 @@
   color: var(--odl-text);
 }
 
+/* ── filter chips ───────────────────────────────────────────────────────────
+   Outlined chips: 8px corners, 32px high, 14px/500, a hairline border in the
+   grey of the measured chip (#747775, dark #8e918f). The one chip that opens
+   a menu (the collapsed type filter) keeps its caret; the toggling chips
+   have none because they do not open anything. An active chip takes the
+   tonal blue and the selected text colour. */
+
+:root[data-theme="gdrive"] .odl-filter-chip {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border-color: var(--gd-chip-border);
+  background: var(--gd-chip-bg);
+  color: var(--gd-chip-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+}
+
+:root[data-theme="gdrive"] .odl-filter-chip:hover {
+  background: var(--odl-bg-hover);
+  border-color: var(--gd-chip-border);
+}
+
+:root[data-theme="gdrive"] .odl-filter-chip--active,
+:root[data-theme="gdrive"] .odl-filter-chip[aria-pressed="true"] {
+  background: var(--odl-accent-soft);
+  border-color: transparent;
+  color: var(--gd-selected-text);
+}
+
+:root[data-theme="gdrive"] .odl-filter-chip--active:hover,
+:root[data-theme="gdrive"] .odl-filter-chip[aria-pressed="true"]:hover {
+  background: var(--odl-accent-soft);
+  border-color: transparent;
+}
+
 /* ── search ─────────────────────────────────────────────────────────────────
    A borderless #e9eef6 pill (the base input radius is already a pill) that
    turns white and gains elevation on focus — measured behaviour. */
 
 :root[data-theme="gdrive"] .topbar-search {
-  background: #e9eef6;
+  background: var(--gd-search-bg);
   border-color: transparent;
 }
 
@@ -184,16 +373,118 @@
 }
 
 /* ── file list ──────────────────────────────────────────────────────────────
-   48px rows divided by hairlines. #c7c7c7 is the measured row rule — darker
-   than the general border token, and using the token here would make the
-   grid noticeably fainter than Drive's. */
+   48px rows divided by hairlines (#c4c7c5, dark #444746). The header is
+   14px/500 sentence case: the Name header in the text colour, the others in
+   the secondary colour. The columns are Name, Owner, Date modified and File
+   size (the table renders them for this style only). */
+
+:root[data-theme="gdrive"] .odl-files-table__head,
+:root[data-theme="gdrive"] .odl-files-row {
+  grid-template-columns:
+    minmax(200px, 3fr)
+    minmax(110px, 1.2fr)
+    minmax(130px, 1.2fr)
+    minmax(90px, 1fr);
+}
 
 :root[data-theme="gdrive"] .odl-files-table__head {
-  border-bottom: 1px solid #c7c7c7;
+  border-bottom: 1px solid var(--odl-divider);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--gd-head-other);
+}
+
+:root[data-theme="gdrive"] .odl-files-table__head [role="columnheader"]:first-child {
+  color: var(--gd-head-name);
 }
 
 :root[data-theme="gdrive"] .odl-files-row {
-  border-bottom: 1px solid #c7c7c7;
+  border-bottom: 1px solid var(--odl-divider);
+  line-height: 20px;
+}
+
+/* The sort cue: Drive's round button next to the label. The base draws a
+   bare arrow after the label of the sorted column; here that arrow sits in
+   a 24px circle (light #c2e7ff with #004a77, dark #004a77 with #c2e7ff). */
+:root[data-theme="gdrive"] .odl-files-table__sort {
+  gap: 8px;
+  color: inherit;
+}
+
+:root[data-theme="gdrive"] .odl-files-table__sort:hover,
+:root[data-theme="gdrive"] [role="columnheader"][aria-sort="ascending"] .odl-files-table__sort,
+:root[data-theme="gdrive"] [role="columnheader"][aria-sort="descending"] .odl-files-table__sort {
+  color: inherit;
+}
+
+:root[data-theme="gdrive"] .odl-files-table__sort-arrow {
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--gd-sort-bg);
+  color: var(--gd-sort-arrow);
+}
+
+/* The owner cell: a small avatar and "me". */
+:root[data-theme="gdrive"] .odl-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+:root[data-theme="gdrive"] .odl-owner .avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+:root[data-theme="gdrive"] .odl-owner .avatar--placeholder {
+  background: var(--gd-avatar-bg);
+  color: var(--odl-text);
+}
+
+/* ── selection ──────────────────────────────────────────────────────────────
+   The selected row is the tonal blue with the deep-blue text of the pairing
+   (dark: #004a77 with #e3e3e3), in every cell, and keeps that colour under
+   the pointer. Its focus ring is the deep blue (dark #c2e7ff), 7.2:1 on the
+   tint. Rows that are not selected use the accent ring (base rule). */
+
+:root[data-theme="gdrive"] .odl-files-row--active,
+:root[data-theme="gdrive"] .odl-files-row[aria-selected="true"] {
+  color: var(--gd-selected-text);
+}
+
+:root[data-theme="gdrive"] .odl-files-row--active:hover,
+:root[data-theme="gdrive"] .odl-files-row[aria-selected="true"]:hover {
+  background: var(--odl-accent-soft);
+}
+
+:root[data-theme="gdrive"] .odl-files-row--active .odl-files-cell,
+:root[data-theme="gdrive"] .odl-files-row[aria-selected="true"] .odl-files-cell {
+  color: var(--gd-selected-text);
+}
+
+/* Drive keeps the name dark on the tint, not accent-coloured as the base
+   does; the weight is 500. */
+:root[data-theme="gdrive"] .odl-files-row--active .odl-files-cell--name,
+:root[data-theme="gdrive"] .odl-files-row[aria-selected="true"] .odl-files-cell--name {
+  color: var(--gd-selected-text);
+  font-weight: 500;
+}
+
+:root[data-theme="gdrive"] .odl-files-row--active:focus-visible,
+:root[data-theme="gdrive"] .odl-files-row[aria-selected="true"]:focus-visible {
+  outline-color: var(--gd-ring);
+}
+
+:root[data-theme="gdrive"] .odl-row-checkbox--checked {
+  color: var(--gd-check-mark);
 }
 
 /* ── menus and dialogs ──────────────────────────────────────────────────────
@@ -219,4 +510,19 @@
 :root[data-theme="gdrive"] .rail-tooltip {
   border-radius: 4px;
   box-shadow: 0 1px 2px rgba(60, 64, 67, 0.30), 0 1px 3px 1px rgba(60, 64, 67, 0.15);
+}
+
+/* On the dark surfaces the grey shadows would not show; black ones do. */
+:root[data-theme="gdrive"][data-appearance="dark"] .topbar-menu,
+:root[data-theme="gdrive"][data-appearance="dark"] .theme-toggle__content {
+  box-shadow: 0 2px 6px 2px rgba(0, 0, 0, 0.30), 0 1px 2px rgba(0, 0, 0, 0.60);
+}
+
+:root[data-theme="gdrive"][data-appearance="dark"] .odl-dialog,
+:root[data-theme="gdrive"][data-appearance="dark"] .odl-dialog-content {
+  box-shadow: 0 4px 8px 3px rgba(0, 0, 0, 0.30), 0 1px 3px rgba(0, 0, 0, 0.60);
+}
+
+:root[data-theme="gdrive"][data-appearance="dark"] .rail-tooltip {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.60), 0 1px 3px 1px rgba(0, 0, 0, 0.30);
 }

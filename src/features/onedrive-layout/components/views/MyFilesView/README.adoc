@@ -10,6 +10,8 @@ Owns:
 * A local `prefilledFile` that is handed to the upload form when the user drops a single file on the panel or picks one from the rail's Create menu.
 * Switching between the browse table `MyFilesTable` and the search results table `MyFilesSearchTable`.
 
+The table header and the row cells follow the style's column set (`columnsForStyle`): Name, Modified, File size and Sharing, or Name, Owner, Date modified and File size in the Google Drive style (`MyFilesCells` renders the cells after Name, including the Owner cell with the user's avatar and "me").
+
 The page heading and the Sort and Details toggle live in `OneDriveLayout`'s page header, not in this component.
 
 == Props

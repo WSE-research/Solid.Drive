@@ -53,20 +53,20 @@
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog__overlay,
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog-overlay,
 :root[data-theme="dropbox"] .odl-dialog__overlay,
-:root[data-theme="gdrive"] .odl-dialog__overlay,
+:root[data-theme="gdrive"][data-appearance="light"] .odl-dialog__overlay,
 :root[data-theme="dropbox"] .odl-dialog-overlay,
-:root[data-theme="gdrive"] .odl-dialog-overlay {
+:root[data-theme="gdrive"][data-appearance="light"] .odl-dialog-overlay {
   background: rgba(15, 23, 42, 0.40);
 }
 
 :root[data-theme="onedrive"][data-appearance="light"] .topbar-menu__item--destructive,
 :root[data-theme="dropbox"] .topbar-menu__item--destructive,
-:root[data-theme="gdrive"] .topbar-menu__item--destructive {
+:root[data-theme="gdrive"][data-appearance="light"] .topbar-menu__item--destructive {
   color: #a4262c;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .topbar-menu__item--destructive[data-highlighted],
 :root[data-theme="dropbox"] .topbar-menu__item--destructive[data-highlighted],
-:root[data-theme="gdrive"] .topbar-menu__item--destructive[data-highlighted] {
+:root[data-theme="gdrive"][data-appearance="light"] .topbar-menu__item--destructive[data-highlighted] {
   background: rgba(164, 38, 44, 0.10);
 }
 :root[data-theme="onedrive"][data-appearance="light"] .new-folder-input__error,
@@ -74,13 +74,13 @@
 :root[data-theme="onedrive"][data-appearance="light"] .odl-requests-list__error,
 :root[data-theme="onedrive"][data-appearance="light"] .odl-request-card__invalid,
 :root[data-theme="dropbox"] .new-folder-input__error,
-:root[data-theme="gdrive"] .new-folder-input__error,
+:root[data-theme="gdrive"][data-appearance="light"] .new-folder-input__error,
 :root[data-theme="dropbox"] .odl-dialog__error,
-:root[data-theme="gdrive"] .odl-dialog__error,
+:root[data-theme="gdrive"][data-appearance="light"] .odl-dialog__error,
 :root[data-theme="dropbox"] .odl-requests-list__error,
-:root[data-theme="gdrive"] .odl-requests-list__error,
+:root[data-theme="gdrive"][data-appearance="light"] .odl-requests-list__error,
 :root[data-theme="dropbox"] .odl-request-card__invalid,
-:root[data-theme="gdrive"] .odl-request-card__invalid {
+:root[data-theme="gdrive"][data-appearance="light"] .odl-request-card__invalid {
   color: #a4262c;
 }
 /* The text preview is a sandboxed frame that the app cannot style from
@@ -89,30 +89,30 @@
    has to be light as well. */
 :root[data-theme="onedrive"][data-appearance="light"] file-preview-body .file-card__preview--text,
 :root[data-theme="dropbox"] file-preview-body .file-card__preview--text,
-:root[data-theme="gdrive"] file-preview-body .file-card__preview--text {
+:root[data-theme="gdrive"][data-appearance="light"] file-preview-body .file-card__preview--text {
   color-scheme: light;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-people-row__action--remove:hover:not(:disabled),
 :root[data-theme="dropbox"] .odl-people-row__action--remove:hover:not(:disabled),
-:root[data-theme="gdrive"] .odl-people-row__action--remove:hover:not(:disabled) {
+:root[data-theme="gdrive"][data-appearance="light"] .odl-people-row__action--remove:hover:not(:disabled) {
   background: rgba(164, 38, 44, 0.10);
   color: #a4262c;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete,
 :root[data-theme="dropbox"] .odl-dialog-content share-panel-row .btn--delete,
-:root[data-theme="gdrive"] .odl-dialog-content share-panel-row .btn--delete {
+:root[data-theme="gdrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete {
   color: #a4262c;
   border-color: rgba(164, 38, 44, 0.45);
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled),
 :root[data-theme="dropbox"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled),
-:root[data-theme="gdrive"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled) {
+:root[data-theme="gdrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled) {
   background: rgba(164, 38, 44, 0.10);
   border-color: #a4262c;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-request-card__action--deny:hover:not(:disabled),
 :root[data-theme="dropbox"] .odl-request-card__action--deny:hover:not(:disabled),
-:root[data-theme="gdrive"] .odl-request-card__action--deny:hover:not(:disabled) {
+:root[data-theme="gdrive"][data-appearance="light"] .odl-request-card__action--deny:hover:not(:disabled) {
   background: rgba(164, 38, 44, 0.10);
   border-color: rgba(164, 38, 44, 0.45);
   color: #a4262c;
@@ -122,6 +122,6 @@
    the --odl-* tokens via App.css's body:has(onedrive-layout) rules. */
 :root[data-theme="onedrive"][data-appearance="light"] body:has(onedrive-layout) confirm-overlay,
 :root[data-theme="dropbox"] body:has(onedrive-layout) confirm-overlay,
-:root[data-theme="gdrive"] body:has(onedrive-layout) confirm-overlay {
+:root[data-theme="gdrive"][data-appearance="light"] body:has(onedrive-layout) confirm-overlay {
   background: rgba(15, 23, 42, 0.40);
 }
