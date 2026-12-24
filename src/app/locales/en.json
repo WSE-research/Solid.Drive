@@ -364,14 +364,6 @@
     "viewProfile": "View profile",
     "signedIn": "Signed in",
     "breadcrumb": "Breadcrumb",
-    "viewTitle": {
-      "recent": "Home",
-      "myFiles": "My Files",
-      "shared": "Shared",
-      "requests": "Requests",
-      "people": "People",
-      "trash": "Recycle bin"
-    },
     "column": {
       "name": "Name",
       "modified": "Modified",

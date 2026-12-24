@@ -10,7 +10,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useSolidAuth } from '@ldo/solid-react';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
@@ -23,7 +23,7 @@ import { RequestsList } from './RequestsList';
  * @public
  */
 export const RequestsView: FunctionComponent = () => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { session } = useSolidAuth();
   const { storageRootUri } = useDriveInitialization();
   const profile = useProfileFacts(session.webId);

@@ -51,6 +51,40 @@ Its accent block is deliberately scoped to `:not([data-scheme])` and `[data-sche
 
 No Dropbox logo, wordmark or proprietary typeface is used or imitated, and Solid-specific surfaces with no Dropbox counterpart (the Requests view, WebID and Pod fields, the notification bell) inherit the palette but are not restructured.
 
+== Style-specific labels
+
+Each style may call the same Solid.Drive view or action by its product's own word (for example "My Drive" for My Files in the Google Drive style).
+A style adds such a word as an override of an existing translation key; every text without an override keeps Solid.Drive's word, and the classic layout never uses overrides.
+
+The override of `oneDriveLayout.<path>` for the style `<style>` (`onedrive`, `dropbox` or `gdrive`, the `data-theme` values) is stored at `oneDriveLayout.styleLabels.<style>.<path>`.
+The lookup order is the override, then the default key, then the fallback text given in the code.
+A missing override produces no missing-key warning and never shows a raw key.
+
+To add words for a style, add the key under `oneDriveLayout.styleLabels.<style>` in both `src/app/locales/en.json` and `src/app/locales/de.json`:
+
+[source,json]
+----
+{
+  "oneDriveLayout": {
+    "styleLabels": {
+      "gdrive": {
+        "myFiles": "My Drive",
+        "trash": "Trash",
+        "createOrUpload": "New"
+      }
+    }
+  }
+}
+----
+
+Rules:
+
+* Components translate through `useStyleLabel()` from link:hooks/useStyleLabel/[useStyleLabel] instead of `useTranslation()`. It takes the same arguments as `t` and reads the current style from `useStylePreference`.
+* Only `oneDriveLayout.*` keys can be overridden. Keys of other namespaces (such as `fileExplorer.*`) are returned unchanged.
+* A text that appears in several places uses one key (the rail item, the page heading and the Shared tab list all use `oneDriveLayout.myFiles`, `oneDriveLayout.shared` and so on), so one override renames all of them. Reuse that key when a new place names a destination.
+* Override a whole text, not a word: a sentence that names the destination, such as `trashView.confirm.emptyTrash`, is overridden as a full sentence with the same `{{placeholders}}`.
+* The English and German files must hold the same overrides, each for a key that exists as a default, and only for known styles. A unit test checks this.
+
 == Public exports
 
 `InstallAppButton` is re-exported from the barrel (`index.ts`) so that `auth/Header` (classic shell) can mount it alongside `ExperienceSwitcher` and `NotificationBell` without importing from a deep path.

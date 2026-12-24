@@ -16,7 +16,7 @@
 
 import { useCallback, useState } from 'react';
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useSolidAuth } from '@ldo/solid-react';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
@@ -43,7 +43,7 @@ import { RecentFilesTable } from './RecentFilesTable';
  * @public
  */
 export const RecentView: FunctionComponent = () => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { session, fetch: solidFetch } = useSolidAuth();
   const { storageRootUri } = useDriveInitialization();
   const profile = useProfileFacts(session.webId);

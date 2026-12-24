@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import type { ComponentType, FunctionComponent, SVGProps } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import {
   HomeIcon,
   MyFilesIcon,
@@ -164,7 +164,7 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
   onFilesPicked,
   accountName,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const [view, setView] = useViewParam();
   const [expanded, setExpanded] = useNavRailExpanded();
   const [browseOpen, setBrowseOpen] = useState(true);

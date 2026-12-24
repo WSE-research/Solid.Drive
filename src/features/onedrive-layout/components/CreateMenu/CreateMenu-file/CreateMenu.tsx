@@ -7,7 +7,7 @@
 
 import { useRef, type ChangeEvent, type FunctionComponent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { PlusIcon } from '@/features/onedrive-layout/icons';
 
 interface CreateMenuProps {
@@ -36,7 +36,7 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
   labelShort,
   labelLong,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const shortLabel = labelShort ?? translate('oneDriveLayout.create', 'Create');
