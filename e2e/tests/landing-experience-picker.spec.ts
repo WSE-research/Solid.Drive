@@ -152,13 +152,12 @@ test("the landing page offers System, Light and Dark as a separate appearance se
     "dark",
   );
 
-  // Dropbox has no dark variant: its light variant is shown, the choice is kept,
-  // and the user is told.
+  // Dropbox has a dark variant too: the choice is shown, with no note.
   await page.getByRole("radio", { name: CARD_NAMES.dropbox }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light", {
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark", {
     timeout: UI_TIMEOUTS.short,
   });
-  await expect(page.getByText(/no dark variant yet|noch keine dunkle Variante/i)).toBeVisible();
+  await expect(page.getByText(/no dark variant yet|noch keine dunkle Variante/i)).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), STORAGE_KEYS.appearance)).toBe(
     "dark",
   );

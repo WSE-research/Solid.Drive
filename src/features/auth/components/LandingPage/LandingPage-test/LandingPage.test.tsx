@@ -29,6 +29,9 @@ const styleSetter = vi.fn();
 let currentStyle: 'onedrive' | 'dropbox' | 'gdrive' = 'onedrive';
 const appearanceSetter = vi.fn();
 let currentAppearance: 'system' | 'light' | 'dark' = 'system';
+// Every shipped style has a dark variant; the note is driven by hasDarkVariant,
+// so a test marks a style as having none.
+const noDarkVariantStyles: string[] = [];
 
 // The two preferences are mocked at their own module paths, so the real
 // useExperiencePreference below runs its translation rule against them: the
@@ -55,7 +58,7 @@ vi.mock('@/features/onedrive-layout', async () => {
     useStylePreference: () => [currentStyle, styleSetter],
     useAppearancePreference: () => [currentAppearance, appearanceSetter],
     APPEARANCES: ['system', 'light', 'dark'],
-    hasDarkVariant: (style: string) => style !== 'dropbox',
+    hasDarkVariant: (style: string) => !noDarkVariantStyles.includes(style),
     STYLES: ['onedrive', 'dropbox', 'gdrive'],
     InstallAppButton: () => null,
   };
@@ -127,6 +130,7 @@ beforeEach(() => {
   currentLayout = 'classic';
   currentStyle = 'onedrive';
   currentAppearance = 'system';
+  noDarkVariantStyles.length = 0;
   observedWidth = 0;
   (useSolidAuth as ReturnType<typeof vi.fn>).mockReturnValue({
     session: { isActive: false, webId: undefined },
@@ -373,11 +377,19 @@ describe('LandingPage — appearance picker', () => {
   });
 
   it('tells the user when the style has no dark variant and Dark is chosen', () => {
+    noDarkVariantStyles.push('dropbox');
     currentStyle = 'dropbox';
     currentAppearance = 'dark';
     renderWithRouter(<LandingPage />);
     expect(screen.getByText('landing.layoutPicker.appearance.darkUnavailable')).toBeInTheDocument();
     expect(getAppearance('dark')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('shows no note for Dropbox with Dark, now that it has a dark variant', () => {
+    currentStyle = 'dropbox';
+    currentAppearance = 'dark';
+    renderWithRouter(<LandingPage />);
+    expect(screen.queryByText('landing.layoutPicker.appearance.darkUnavailable')).toBeNull();
   });
 
   it('shows no note for Google Drive with Dark', () => {
@@ -392,6 +404,7 @@ describe('LandingPage — appearance picker', () => {
     const { unmount } = renderWithRouter(<LandingPage />);
     expect(screen.queryByText('landing.layoutPicker.appearance.darkUnavailable')).toBeNull();
     unmount();
+    noDarkVariantStyles.push('dropbox');
     currentStyle = 'dropbox';
     currentAppearance = 'system';
     renderWithRouter(<LandingPage />);

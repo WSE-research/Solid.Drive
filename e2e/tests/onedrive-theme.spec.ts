@@ -209,7 +209,7 @@ test("the OneDrive style renders the measured Fluent values in dark and light", 
   await close();
 });
 
-test("a style without a dark variant shows light and keeps the Dark choice", async ({
+test("every style has a dark variant, so no style shows the no-dark-variant note", async ({
   browser,
   parni,
 }) => {
@@ -234,10 +234,10 @@ test("a style without a dark variant shows light and keeps the Dark choice", asy
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dropbox", {
     timeout: UI_TIMEOUTS.short,
   });
-  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light");
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
   expect(await readStored(page, STORAGE_KEYS.appearance)).toBe("dark");
   await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await expect(page.getByText(/no dark variant yet/i)).toBeVisible();
+  await expect(page.getByText(/no dark variant yet/i)).toHaveCount(0);
 
   await close();
 });
@@ -282,23 +282,23 @@ test("the settings menu switches to the Dropbox theme and actually restyles the 
       rowHeight: styles.getPropertyValue("--odl-row-height").trim(),
     };
   });
-  // The 2025/2026 Dropbox design is white-on-white with hairline separation;
-  // blue survives as the selection/focus accent only (primary buttons are
-  // near-black via --odl-brand, asserted through the rendered chrome below).
+  // The Dropbox design is a white page with a light-grey top bar and rail and
+  // hairline separation; blue survives as the selection/focus accent only
+  // (primary buttons are near-black via --odl-brand).
   expect(tokens.page).toBe("#ffffff");
-  expect(tokens.accent).toBe("#0061ff");
-  expect(tokens.text).toBe("#1a1918");
+  expect(tokens.accent).toBe("#0061fe");
+  expect(tokens.text).toBe("#050505");
   expect(tokens.rowHeight).toBe("48px");
 
   // And that the tokens reach the rendered chrome rather than only :root.
-  await expect(page.locator("top-bar")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(page.locator("top-bar")).toHaveCSS("background-color", "rgb(243, 244, 245)");
 
-  // Primary actions are near-black in the 2025/2026 design. The Create button
-  // renders through --odl-brand-gradient, so the flat colour shows up as a
-  // one-stop gradient in the computed background-image.
-  await expect(page.locator(".rail-create")).toHaveCSS(
-    "background-image",
-    "linear-gradient(rgb(26, 25, 24), rgb(26, 25, 24))",
+  // The create control is the near-black "New" button in the top bar; the
+  // rail has none.
+  await expect(page.locator("nav-rail .rail-create")).toHaveCount(0);
+  await expect(page.locator("top-bar .odl-create-button")).toHaveCSS(
+    "background-color",
+    "rgb(5, 5, 5)",
   );
 
   // --odl-detail-width has to be declared on `onedrive-layout`, because the
@@ -519,6 +519,108 @@ for (const appearance of ["light", "dark"] as const) {
     );
 
     await shot(page, `gdrive my files ${appearance}`);
+    await close();
+  });
+}
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`the Dropbox style shows Dropbox's words, action bar and ${appearance} colours in My Files`, async ({
+    browser,
+    peach,
+  }) => {
+    test.setTimeout(TEST_TIMEOUTS.short);
+
+    const { page, close } = await freshLogin(browser, peach);
+    await expect(page.locator("auth-logged-in")).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await setStyleAndAppearance(page, "dropbox", appearance);
+    await openMyFiles(page);
+    await expect(page.locator("html")).toHaveAttribute("data-appearance", appearance);
+    const light = appearance === "light";
+
+    // Dropbox's words and order; Requests keeps Solid.Drive's own name.
+    const rail = page.locator("nav-rail");
+    await expect(rail.locator(".rail-item")).toHaveText([
+      "Home",
+      "All files",
+      "Shared",
+      "Deleted files",
+      "Requests",
+      "People",
+    ]);
+    await expect(page.getByRole("heading", { level: 1, name: "All files" })).toBeVisible();
+    await expect(page.getByRole("columnheader")).toHaveText([
+      "Name",
+      "Modified",
+      "Size",
+      "Access",
+    ]);
+
+    // The New button in the top bar, left of the search field.
+    const create = page.locator("top-bar").getByRole("button", { name: "New", exact: true });
+    await expect(create).toHaveCSS("background-color", light ? "rgb(5, 5, 5)" : "rgb(247, 245, 242)");
+    await expect(create).toHaveCSS("color", light ? "rgb(247, 245, 242)" : "rgb(30, 25, 25)");
+    await expect(create).toHaveCSS("height", "32px");
+    await expect(create).toHaveCSS("border-radius", "12px");
+    const createBox = await create.boundingBox();
+    const searchBox = await page.locator(".topbar-search").boundingBox();
+    expect(createBox!.x + createBox!.width).toBeLessThanOrEqual(searchBox!.x);
+
+    // The action bar on the title row: Upload and New folder, tinted 8px buttons.
+    const actionBar = page.locator("page-header action-bar");
+    await expect(actionBar.getByRole("button")).toHaveText(["Upload", "New folder"]);
+    await expect(actionBar.getByRole("button", { name: "Upload" })).toHaveCSS("height", "32px");
+    await expect(actionBar.getByRole("button", { name: "Upload" })).toHaveCSS("border-radius", "8px");
+    await expect(page.locator(".odl-page-title")).toHaveCSS("font-size", "22px");
+    await expect(page.locator(".odl-page-title")).toHaveCSS("font-weight", "500");
+
+    // The action bar's New folder opens the same dialog as the create menu.
+    await actionBar.getByRole("button", { name: "New folder" }).click();
+    const dialog = page.locator(".odl-dialog--new-folder");
+    await expect(dialog).toBeVisible({ timeout: UI_TIMEOUTS.short });
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+
+    // List: 48px rows, hairline divider, header 14px/500 in the secondary colour.
+    const folderRow = page.locator(".odl-files-row--folder").filter({ hasText: "inbox" });
+    await expect(folderRow).toBeVisible();
+    await expect(folderRow).toHaveCSS("height", "48px");
+    await expect(folderRow).toHaveCSS(
+      "border-bottom-color",
+      light ? "rgba(0, 0, 0, 0.14)" : "rgba(255, 255, 255, 0.14)",
+    );
+    const head = page.locator(".odl-files-table__head");
+    await expect(head).toHaveCSS("font-size", "14px");
+    await expect(head).toHaveCSS("font-weight", "500");
+    await expect(head).toHaveCSS("color", light ? "rgb(101, 105, 110)" : "rgb(176, 180, 186)");
+
+    // The sorted column shows its arrow right after the label.
+    const nameSort = page.getByRole("columnheader", { name: "Name" }).locator("button");
+    await expect(nameSort.locator(".odl-files-table__sort-arrow")).toBeVisible();
+
+    // Selection: tinted row, readable text and a filled checkbox.
+    await folderRow.locator(".odl-row-checkbox").click({ force: true });
+    await expect(folderRow).toHaveAttribute("aria-selected", "true");
+    await expect(folderRow).toHaveCSS("background-color", light ? "rgb(222, 235, 255)" : "rgb(0, 50, 128)");
+    await expect(folderRow).toHaveCSS("color", light ? "rgb(5, 5, 5)" : "rgb(255, 255, 255)");
+    await expect(folderRow.locator(".odl-row-checkbox")).toHaveCSS(
+      "background-color",
+      light ? "rgb(0, 97, 254)" : "rgb(95, 157, 255)",
+    );
+    // The action bar gives way to the selection actions.
+    await expect(page.locator("action-bar")).toHaveCount(0);
+
+    // Focus: 3px solid ring with a 1px offset.
+    await page.keyboard.press("Tab");
+    const ring = await page.evaluate(() => {
+      const style = getComputedStyle(document.activeElement as Element);
+      return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor };
+    });
+    expect(ring.style).toBe("solid");
+    expect(ring.width).toBe("3px");
+
+    // The screenshot for the docs shows the unselected list.
+    await page.locator("page-header").getByRole("button", { name: /clear selection/i }).click();
+    await shot(page, `dropbox my files ${appearance}`);
     await close();
   });
 }

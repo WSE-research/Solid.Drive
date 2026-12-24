@@ -62,11 +62,11 @@ describe('NavRail with style-specific labels', () => {
   });
 
   it('keeps the default words for another style', async () => {
-    localStorage.setItem('solid-drive.style', 'dropbox');
+    // A style without an override of its own for these keys.
+    localStorage.setItem('solid-drive.style', 'onedrive');
     await renderWith(<NavRail accountName="A" onNewFolder={() => undefined} onFilesPicked={() => undefined} />);
     expect(screen.getByRole('button', { name: 'My Files' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Recycle bin' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create or upload' })).toBeInTheDocument();
   });
 
   it('applies the override to the disabled create button too', async () => {

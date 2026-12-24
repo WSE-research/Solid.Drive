@@ -59,11 +59,11 @@ describe('sidebar words and order in the Google Drive style', () => {
   });
 
   it('keeps Solid.Drive words for the other styles', async () => {
-    // Dropbox: the OneDrive style words My files differently and draws the create control on the title row.
-    localStorage.setItem('solid-drive.style', 'dropbox');
+    // The OneDrive style words My files differently and draws the create control on the title row.
+    localStorage.setItem('solid-drive.style', 'onedrive');
     await renderRail('en');
     const labels = railLabels();
-    expect(labels).toEqual(expect.arrayContaining(['Create or upload', 'My Files', 'Shared', 'Recycle bin']));
+    expect(labels).toEqual(expect.arrayContaining(['My files', 'Shared', 'Recycle bin']));
     expect(labels).not.toContain('My Drive');
   });
 });

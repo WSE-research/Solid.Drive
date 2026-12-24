@@ -114,10 +114,22 @@ describe('MyFilesTableHead per style', () => {
     expect(headers()).toEqual(['Name', 'Eigentümer', 'Änderungsdatum', 'Dateigröße']);
   });
 
-  it.each(['onedrive', 'dropbox'] as const)('lists Name, Modified, File size, Sharing for %s', async (style) => {
-    localStorage.setItem('solid-drive.style', style);
+  it('lists Name, Modified, File size, Sharing for OneDrive', async () => {
+    localStorage.setItem('solid-drive.style', 'onedrive');
     await renderWith(<MyFilesTableHead />);
     expect(headers()).toEqual(['Name', 'Modified', 'File size', 'Sharing']);
+  });
+
+  it('lists Name, Modified, Size, Access for Dropbox', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    await renderWith(<MyFilesTableHead />);
+    expect(headers()).toEqual(['Name', 'Modified', 'Size', 'Access']);
+  });
+
+  it('lists Name, Zuletzt geändert, Größe, Zugriff for Dropbox in German', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    await renderWith(<MyFilesTableHead />, 'de');
+    expect(headers()).toEqual(['Name', 'Zuletzt geändert', 'Größe', 'Zugriff']);
   });
 
   it('puts the sort button on the sorted Google Drive column and none on Owner', async () => {

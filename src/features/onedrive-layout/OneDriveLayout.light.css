@@ -6,10 +6,10 @@
  * the token map alone cannot retheme.
  *
  * The destructive-accent and scrim rules are shared with data-theme="dropbox"
- * and data-theme="gdrive", which are also light-on-white themes and need
- * exactly the same treatment. All selectors are listed together rather than
+ * and data-theme="gdrive" in their light appearance, which are also
+ * light-on-white and need exactly the same treatment. All selectors are listed together rather than
  * duplicating the rules, so a fix to one cannot silently miss the others.
- * The token block and the shadows stay light-only: the Dropbox and Google
+ * The token block and the shadows stay OneDrive-only: the Dropbox and Google
  * Drive themes bring their own palettes and shadows in DropboxTheme.css and
  * GoogleDriveTheme.css.
  */
@@ -52,20 +52,20 @@
 
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog__overlay,
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog-overlay,
-:root[data-theme="dropbox"] .odl-dialog__overlay,
+:root[data-theme="dropbox"][data-appearance="light"] .odl-dialog__overlay,
 :root[data-theme="gdrive"][data-appearance="light"] .odl-dialog__overlay,
-:root[data-theme="dropbox"] .odl-dialog-overlay,
+:root[data-theme="dropbox"][data-appearance="light"] .odl-dialog-overlay,
 :root[data-theme="gdrive"][data-appearance="light"] .odl-dialog-overlay {
   background: rgba(15, 23, 42, 0.40);
 }
 
 :root[data-theme="onedrive"][data-appearance="light"] .topbar-menu__item--destructive,
-:root[data-theme="dropbox"] .topbar-menu__item--destructive,
+:root[data-theme="dropbox"][data-appearance="light"] .topbar-menu__item--destructive,
 :root[data-theme="gdrive"][data-appearance="light"] .topbar-menu__item--destructive {
   color: #a4262c;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .topbar-menu__item--destructive[data-highlighted],
-:root[data-theme="dropbox"] .topbar-menu__item--destructive[data-highlighted],
+:root[data-theme="dropbox"][data-appearance="light"] .topbar-menu__item--destructive[data-highlighted],
 :root[data-theme="gdrive"][data-appearance="light"] .topbar-menu__item--destructive[data-highlighted] {
   background: rgba(164, 38, 44, 0.10);
 }
@@ -73,13 +73,13 @@
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog__error,
 :root[data-theme="onedrive"][data-appearance="light"] .odl-requests-list__error,
 :root[data-theme="onedrive"][data-appearance="light"] .odl-request-card__invalid,
-:root[data-theme="dropbox"] .new-folder-input__error,
+:root[data-theme="dropbox"][data-appearance="light"] .new-folder-input__error,
 :root[data-theme="gdrive"][data-appearance="light"] .new-folder-input__error,
-:root[data-theme="dropbox"] .odl-dialog__error,
+:root[data-theme="dropbox"][data-appearance="light"] .odl-dialog__error,
 :root[data-theme="gdrive"][data-appearance="light"] .odl-dialog__error,
-:root[data-theme="dropbox"] .odl-requests-list__error,
+:root[data-theme="dropbox"][data-appearance="light"] .odl-requests-list__error,
 :root[data-theme="gdrive"][data-appearance="light"] .odl-requests-list__error,
-:root[data-theme="dropbox"] .odl-request-card__invalid,
+:root[data-theme="dropbox"][data-appearance="light"] .odl-request-card__invalid,
 :root[data-theme="gdrive"][data-appearance="light"] .odl-request-card__invalid {
   color: #a4262c;
 }
@@ -88,30 +88,30 @@
    text in the frame's own color scheme, so on a light surface the frame
    has to be light as well. */
 :root[data-theme="onedrive"][data-appearance="light"] file-preview-body .file-card__preview--text,
-:root[data-theme="dropbox"] file-preview-body .file-card__preview--text,
+:root[data-theme="dropbox"][data-appearance="light"] file-preview-body .file-card__preview--text,
 :root[data-theme="gdrive"][data-appearance="light"] file-preview-body .file-card__preview--text {
   color-scheme: light;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-people-row__action--remove:hover:not(:disabled),
-:root[data-theme="dropbox"] .odl-people-row__action--remove:hover:not(:disabled),
+:root[data-theme="dropbox"][data-appearance="light"] .odl-people-row__action--remove:hover:not(:disabled),
 :root[data-theme="gdrive"][data-appearance="light"] .odl-people-row__action--remove:hover:not(:disabled) {
   background: rgba(164, 38, 44, 0.10);
   color: #a4262c;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete,
-:root[data-theme="dropbox"] .odl-dialog-content share-panel-row .btn--delete,
+:root[data-theme="dropbox"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete,
 :root[data-theme="gdrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete {
   color: #a4262c;
   border-color: rgba(164, 38, 44, 0.45);
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled),
-:root[data-theme="dropbox"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled),
+:root[data-theme="dropbox"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled),
 :root[data-theme="gdrive"][data-appearance="light"] .odl-dialog-content share-panel-row .btn--delete:hover:not(:disabled) {
   background: rgba(164, 38, 44, 0.10);
   border-color: #a4262c;
 }
 :root[data-theme="onedrive"][data-appearance="light"] .odl-request-card__action--deny:hover:not(:disabled),
-:root[data-theme="dropbox"] .odl-request-card__action--deny:hover:not(:disabled),
+:root[data-theme="dropbox"][data-appearance="light"] .odl-request-card__action--deny:hover:not(:disabled),
 :root[data-theme="gdrive"][data-appearance="light"] .odl-request-card__action--deny:hover:not(:disabled) {
   background: rgba(164, 38, 44, 0.10);
   border-color: rgba(164, 38, 44, 0.45);
@@ -121,7 +121,7 @@
 /* Confirm-dialog scrim only: surface/text colors already flow through
    the --odl-* tokens via App.css's body:has(onedrive-layout) rules. */
 :root[data-theme="onedrive"][data-appearance="light"] body:has(onedrive-layout) confirm-overlay,
-:root[data-theme="dropbox"] body:has(onedrive-layout) confirm-overlay,
+:root[data-theme="dropbox"][data-appearance="light"] body:has(onedrive-layout) confirm-overlay,
 :root[data-theme="gdrive"][data-appearance="light"] body:has(onedrive-layout) confirm-overlay {
   background: rgba(15, 23, 42, 0.40);
 }

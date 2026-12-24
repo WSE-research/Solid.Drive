@@ -376,6 +376,21 @@
       "onedrive": {
         "myFiles": "Eigene Dateien"
       },
+      "dropbox": {
+        "myFiles": "Alle Dateien",
+        "shared": "Freigegeben",
+        "trash": "Gelöschte Dateien",
+        "create": "Neu",
+        "createOrUpload": "Neu",
+        "createMenu": {
+          "uploadFiles": "Hochladen"
+        },
+        "column": {
+          "modified": "Zuletzt geändert",
+          "size": "Größe",
+          "sharing": "Zugriff"
+        }
+      },
       "gdrive": {
         "create": "Neu",
         "createOrUpload": "Neu",
