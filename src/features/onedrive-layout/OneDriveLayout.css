@@ -1106,6 +1106,35 @@ selection-actions-kebab {
   letter-spacing: 0.04em;
   border-bottom: 1px solid var(--odl-divider);
 }
+.odl-files-table__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--odl-space-1);
+  max-width: 100%;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.odl-files-table__sort:hover,
+.odl-files-table__sort:focus-visible,
+[role="columnheader"][aria-sort="ascending"] .odl-files-table__sort,
+[role="columnheader"][aria-sort="descending"] .odl-files-table__sort {
+  color: var(--odl-text);
+}
+.odl-files-table__sort:hover { background: var(--odl-bg-hover); }
+.odl-files-table__sort:focus-visible {
+  outline: 2px solid var(--odl-accent);
+  outline-offset: 1px;
+}
+.odl-files-table__sort-arrow { flex: none; }
+.odl-files-table__sort-arrow[data-direction="desc"] { transform: rotate(180deg); }
 .odl-files-table__body {
   display: flex;
   flex-direction: column;

@@ -14,6 +14,7 @@ rail | main | detail
 
 The `topbar` slot hosts the global pod search.
 The `toolbar` slot is owned by each view: My Files renders the page header + sort/details toggle, Shared/Recent/People/Requests render their own toolbars in this slot.
+The My Files table headers (Name, Modified, File size) are sort buttons that use the same sort state as the toolbar Sort menu; see link:components/views/MyFilesView/[MyFilesView].
 The `main` slot holds the active view.
 The `detail` slot is rendered only on the My Files view; it slides in/out via `aria-hidden` + a CSS width transition.
 

@@ -301,6 +301,7 @@ export const OneDriveLayout: FunctionComponent = () => {
               <MyFilesView
                 searchValue={searchValue}
                 sort={sort}
+                onSortChange={setSort}
                 showNewFolder={showNewFolder}
                 showUpload={showUpload}
                 pickedFile={pickedFile}
