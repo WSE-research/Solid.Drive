@@ -18,6 +18,7 @@ import type { CatalogEntry } from '@/types';
 import type { SolidContainer, SolidLeaf } from '@ldo/connected-solid';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import type { SortState } from '@/features/onedrive-layout/hooks/useMyFilesSort';
+import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 import { SharingCell } from './SharingCell';
 import { sortEntries } from './sortEntries';
 import type { SortableEntry } from './sortEntries';
@@ -175,6 +176,7 @@ const CatalogFileRow = memo<CatalogFileRowProps>(({
         />
         <RowIcon Icon={fileIcon.Icon} />
         <span className="odl-files-row__title">{title}</span>
+        <StarMark itemUri={uri} />
       </span>
       <MyFilesCells
         cells={{ modified, size, sharing: <SharingCell uri={uri} /> }}
@@ -279,6 +281,7 @@ const FolderRow = memo<FolderRowProps>(({
         />
         <RowIcon Icon={folderIcon.Icon} />
         <span className="odl-files-row__title">{name}</span>
+        <StarMark itemUri={entry.uri} />
       </span>
       <MyFilesCells
         cells={{
@@ -327,6 +330,7 @@ const LeafRow = memo<LeafRowProps>(({ entry, selected, onSelect }) => {
         />
         <RowIcon Icon={fileIcon.Icon} />
         <span className="odl-files-row__title">{name}</span>
+        <StarMark itemUri={entry.uri} />
       </span>
       <MyFilesCells
         cells={{ modified: EMPTY_CELL, size: EMPTY_CELL, sharing: EMPTY_CELL }}

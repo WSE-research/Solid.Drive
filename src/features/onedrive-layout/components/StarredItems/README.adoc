@@ -1,0 +1,24 @@
+= StarredItems
+
+Turns the user's stars into the items a starred list shows, and opens them. link:../views/StarredView/[StarredView] (Google Drive and OneDrive styles) and the Dropbox style's Quick access group in link:../NavRail/[NavRail] both use it.
+
+== Pieces
+
+`resolveStarredItems`:: A pure function from the stars to the items to list, newest star first.
+* An own item (inside the user's storage root) is listed while the user's catalog has a row for it: a file row stands for the file's container, a folder row for the folder. An item in the Recycle bin has no row, so it is not listed, and it is listed again once restored. Nothing inside the Recycle bin's own container is listed.
+* An own item that Solid.Drive did not catalog (a plain file or folder of the Pod) is listed when a `HEAD` request found it. Until it has been checked it is reported as unchecked.
+* An item a contact shares is listed while that contact's catalog offers it to the user and the user can open it (the shared catalog leaves out what the user can no longer read). An item the user lost access to, or that was deleted, is left out; its star is kept.
+`StarredItemsSource`:: A render-prop component that gathers what `resolveStarredItems` needs: the stars from link:../../contexts/StarredContext/[StarredContext], the user's catalog (`useCatalog`), the contacts' shared catalogs (`useSharedCatalog`, read only while an item of someone else is starred), and the `HEAD` checks of own items outside the catalog. A check answered with 401, 403, 404 or 410 counts as not there; a network error or another status keeps what the last check found, and never touches a star. It reports `loading` until the stars and the catalog have been read and every own item has been checked once. Outside a provider it gives no items and reads nothing.
+`useStarredItemOpener`:: Opens an item the way the neighbouring views do. An own folder opens in My Files; a folder a contact shares opens the Shared view. A file opens in the preview dialog: an own catalogued file only through the binary its row names, under the same rules as Home and My Files (link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]), with a message naming the reason when the row is refused; a plain own file through its address; a shared file through the address the contact's catalog names.
+`StarredItemPreview`, `StarredItemIcon`:: The preview dialog of an opener, and the icon of an item (folder icon, or the file type's icon).
+
+== Navigation
+
+.Parent
+link:../[onedrive-layout/components]
+
+.Uses
+* link:../../contexts/StarredContext/[StarredContext]
+* link:../../../file-explorer/hooks/useCatalog/[useCatalog]
+* link:../../../file-explorer/hooks/useSharedCatalog/[useSharedCatalog]
+* link:../FilePreviewDialog/[FilePreviewDialog]

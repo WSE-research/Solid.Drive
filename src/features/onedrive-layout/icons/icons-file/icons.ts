@@ -43,6 +43,8 @@ export {
   BinRecycleRegular         as TrashIcon,
   ArrowUndoRegular          as RestoreIcon,
   DeleteDismissRegular      as PurgeIcon,
+  StarRegular               as StarIcon,
+  StarOffRegular            as UnstarIcon,
 } from '@fluentui/react-icons';
 
 export {
@@ -53,4 +55,5 @@ export {
   PersonFilled     as PeopleIconActive,
   AlertFilled      as BellIconActive,
   BinRecycleFilled as TrashIconActive,
+  StarFilled       as StarIconActive,
 } from '@fluentui/react-icons';

@@ -12,11 +12,13 @@ import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import type { CatalogEntry } from '@/types';
 import { pickFileIcon } from '@/features/onedrive-layout/formatting';
 import {
+  containerUriFromCatalogUri,
   formatRowDate,
   isActivationKey,
   parentFolderLabel,
   safeDecodeUriTail,
 } from '@/features/onedrive-layout/formatting';
+import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 
 interface RecentRowProps {
   entry: CatalogEntry;
@@ -61,6 +63,7 @@ const RecentRow: FunctionComponent<RecentRowProps> = ({ entry, ownerName, onOpen
             <span className="odl-recent-row__parent">{parent}</span>
           )}
         </recent-files-name>
+        <StarMark itemUri={containerUriFromCatalogUri(entry.uri)} />
       </recent-files-cell>
       <recent-files-cell>
         <span className="odl-recent-row__date">{formatOpened(entry.modified)}</span>

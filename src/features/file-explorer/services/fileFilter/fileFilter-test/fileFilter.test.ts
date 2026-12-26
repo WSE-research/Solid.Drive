@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { SolidContainer, SolidLeaf } from '@ldo/connected-solid';
-import { isVisibleContainer, isVisibleContainerUri, isVisibleLeaf, isVisibleResourceUri } from '../fileFilter-file/fileFilter';
+import { isVisibleContainer, isVisibleContainerUri, isVisibleLeaf, isVisibleLeafOfPod, isVisibleResourceUri } from '../fileFilter-file/fileFilter';
 
 // Mock dependencies
 vi.mock('@/infrastructure/solid/sharedCatalog', () => ({
   isSharedCatalogFile: (name: string) => name.startsWith('.shared-'),
+}));
+
+vi.mock('@/infrastructure/solid/starredItems', () => ({
+  isStarredDocumentUri: (uri: string, root: string) => uri === `${root}my-solid-app/starred.ttl`,
 }));
 
 vi.mock('@/config/constants', () => ({
@@ -98,6 +102,25 @@ describe('isVisibleResourceUri', () => {
 
   it('returns false for a system file', () => {
     expect(isVisibleResourceUri('https://pod.example/my-solid-app/catalog.ttl')).toBe(false);
+  });
+});
+
+describe('isVisibleLeafOfPod', () => {
+  it('hides the private starred document of the Pod by its exact address', () => {
+    expect(isVisibleLeafOfPod(makeLeaf('https://pod.example/my-solid-app/starred.ttl'), storageRootUri)).toBe(false);
+  });
+
+  it('keeps a user file called starred.ttl anywhere else', () => {
+    expect(isVisibleLeafOfPod(makeLeaf('https://pod.example/notes/starred.ttl'), storageRootUri)).toBe(true);
+  });
+
+  it('hides what isVisibleLeaf hides and keeps a normal file', () => {
+    expect(isVisibleLeafOfPod(makeLeaf('https://pod.example/my-solid-app/catalog.ttl'), storageRootUri)).toBe(false);
+    expect(isVisibleLeafOfPod(makeLeaf('https://pod.example/files/photo.jpg'), storageRootUri)).toBe(true);
+  });
+
+  it('applies only isVisibleLeaf while the storage root is unknown', () => {
+    expect(isVisibleLeafOfPod(makeLeaf('https://pod.example/my-solid-app/starred.ttl'), undefined)).toBe(true);
   });
 });
 

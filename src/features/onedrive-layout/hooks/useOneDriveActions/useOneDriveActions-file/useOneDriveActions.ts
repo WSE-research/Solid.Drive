@@ -25,6 +25,7 @@ import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 import { useGuardedSoftDelete } from '@/features/file-explorer/hooks/useGuardedSoftDelete';
 import { copyToClipboard } from '@/shared/utils/copyToClipboard';
+import { forgetDeletedStars } from '@/features/file-explorer/services/forgetDeletedStars';
 import { deleteResource } from '@/features/file-explorer/services/deleteResource';
 import { softDeleteFile } from '@/features/file-explorer/services/softDeleteFile';
 import { softDeleteFolder } from '@/features/file-explorer/services/softDeleteFolder';
@@ -258,6 +259,10 @@ export function useOneDriveActions({
           protect: { storageRootUri, webId: ownerWebId, catalogUri },
           // A file row stands for one file; a folder that only looks like one is not deleted for good as a file.
           singleFileOnly: !isFolder,
+        }).then(async (result) => {
+          // Deleted for good: so are its stars, and those of what was inside it.
+          if (result.ok) await forgetDeletedStars(storageRootUri, selected.uri, solidFetch);
+          return result;
         });
       },
     });

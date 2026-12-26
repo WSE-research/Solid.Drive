@@ -23,11 +23,11 @@ Render them with PlantUML (the `plantuml.jar` at the project root) or any compat
 === google-drive/
 
 The Google Drive inspired mockup overview and the Drive reference screenshots.
-The current look of the Google Drive style is shown by `images/solid-drive-gdrive-myfiles-light.png` and `images/solid-drive-gdrive-myfiles-dark.png`, captured from the end-to-end suite with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Google Drive style").
+The current look of the Google Drive style is shown by `images/solid-drive-gdrive-myfiles-light.png` and `images/solid-drive-gdrive-myfiles-dark.png`, captured from the end-to-end suite with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Google Drive style"). `images/solid-drive-gdrive-starred-light.png` shows the Starred destination with a starred file and folder (issue #278), from `e2e/tests/starred.spec.ts`.
 
 === dropbox/
 
-`images/solid-drive-dropbox-myfiles-light.png` and `images/solid-drive-dropbox-myfiles-dark.png` show My Files in the Dropbox style as aligned with the Dropbox web app (issue #183), taken from the end-to-end run with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Themes").
+`images/solid-drive-dropbox-myfiles-light.png` and `images/solid-drive-dropbox-myfiles-dark.png` show My Files in the Dropbox style as aligned with the Dropbox web app (issue #183), taken from the end-to-end run with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Themes"). `images/solid-drive-dropbox-starred-light.png` shows the Starred group under Quick access in the sidebar, with a file a contact shares starred in the Shared view (issue #278), from `e2e/tests/starred.spec.ts`.
 
 === poster/
 
@@ -35,7 +35,7 @@ LSWT 2026 conference poster (PDF) and a README pointing to the diagrams and scre
 
 === onedrive/
 
-Mock-ups and screenshots of the OneDrive style (`MOCKUP_OVERVIEW.adoc`, `images/`). `images/solid-drive-onedrive-myfiles-light.png` and `images/solid-drive-onedrive-myfiles-dark.png` show My Files in the style aligned with OneDrive on the web and Fluent 2 (issue #184), taken from the end-to-end run with the seeded test Pod.
+Mock-ups and screenshots of the OneDrive style (`MOCKUP_OVERVIEW.adoc`, `images/`). `images/solid-drive-onedrive-myfiles-light.png` and `images/solid-drive-onedrive-myfiles-dark.png` show My Files in the style aligned with OneDrive on the web and Fluent 2 (issue #184), taken from the end-to-end run with the seeded test Pod. `images/solid-drive-onedrive-favorites-light.png` shows the Favorites destination (issue #278), from `e2e/tests/starred.spec.ts`.
 
 == Navigation
 

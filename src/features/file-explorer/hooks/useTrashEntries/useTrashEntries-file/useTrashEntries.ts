@@ -16,6 +16,7 @@ import { readTrashFolderContents, type TrashFolderContents } from "@/infrastruct
 import { isExpired, readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, type DeleteResourceResult } from "@/features/file-explorer/services/deleteResource";
+import { forgetDeletedStars } from "@/features/file-explorer/services/forgetDeletedStars";
 import { NOT_A_TRASH_ENTRY, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
 import { restoreTrashedFile, type RestoreResolution, type RestoreTrashedFileResult } from "@/features/file-explorer/services/restoreTrashedFile";
 import { restoreTrashedFolder, type RestoreTrashedFolderResult } from "@/features/file-explorer/services/restoreTrashedFolder";
@@ -149,9 +150,13 @@ export function useTrashEntries(storageRootUri: string | undefined, catalogUri: 
 
         const expired = resolved.filter(({ tombstone }) => tombstone !== null && isExpired(tombstone));
         const purgeResults = await Promise.all(
-          expired.map(({ containerUri, row }) =>
+          expired.map(({ containerUri, row, tombstone }) =>
             deleteResource({ containerUri, fetch: solidFetch, catalogUri: trashCatalogUri, metadataUri: row.uri }).then(
-              (result) => ({ row, result }),
+              async (result) => {
+                // Gone for good: so are its stars, and those of what was inside it.
+                if (result.ok) await forgetDeletedStars(storageRootUri, tombstone?.originalContainerUri, solidFetch);
+                return { row, result };
+              },
             ),
           ),
         );
@@ -228,6 +233,12 @@ export function useTrashEntries(storageRootUri: string | undefined, catalogUri: 
         fetch: solidFetch,
         catalogUri: trashCatalogUri,
         metadataUri: item.entry.metadataUri,
+      }).then(async (result) => {
+        // Gone for good: so are its stars, and those of what was inside it.
+        // The star stays under the item's original address, which the
+        // tombstone names; without one, nothing says which star it was.
+        if (result.ok) await forgetDeletedStars(storageRootUri, item.tombstone?.originalContainerUri, solidFetch);
+        return result;
       });
     },
     [solidFetch, trashCatalogUri, storageRootUri],

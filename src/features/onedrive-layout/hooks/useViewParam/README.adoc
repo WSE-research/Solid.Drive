@@ -12,7 +12,7 @@ Defaults to `'recent'` when the param is missing or unrecognised.
 
 A tuple `[view, setView]`.
 
-* `view` is one of `'recent'`, `'my-files'`, `'shared'`, `'requests'`, `'people'`.
+* `view` is one of `'recent'`, `'my-files'`, `'shared'`, `'starred'`, `'requests'`, `'people'`, `'trash'`. The Dropbox style has no `'starred'` view (its starred items are a group in the sidebar), so `OneDriveLayout` and `NavRail` show Home for it there.
 * `setView(next)` writes the param, dispatches the change event, and re renders every subscribed component.
 
 == Navigation

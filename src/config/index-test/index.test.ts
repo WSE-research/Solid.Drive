@@ -24,6 +24,7 @@ describe("config/index exports", () => {
     "APP_CONTAINER_PATH",
     "SHARED_CATALOG_PREFIX",
     "DEFAULT_CATALOG_FILENAME",
+    "STARRED_DOCUMENT_FILENAME",
     "SOLID_DRIVE_SPECIFICATION_URI",
     "SYSTEM_FILES",
     "AVATAR_UPLOAD_PATH",
@@ -72,7 +73,7 @@ describe("config/index exports", () => {
   });
 
   it("exports exactly the expected number of runtime values", () => {
-    // 57 constants + ENV
-    expect(Object.keys(Config)).toHaveLength(58);
+    // 58 constants + ENV
+    expect(Object.keys(Config)).toHaveLength(59);
   });
 });

@@ -16,6 +16,8 @@ Rows whose tombstone has passed `expiresAt` are purged before they're ever expos
 
 `restore(item)` delegates to `restoreTrashedFile` for a file and `restoreTrashedFolder` for a folder, and passes them `catalogUri`, the hook's second argument: the signed-in user's own catalog, into which the restored rows go. Until it is known, `restore` answers `{ ok: false, reason: "failed" }` without a request rather than falling back to the catalog that a tombstone names. `restoreTrashedFolder` is called without checking who's logged in; it gets the session's WebID when there is one, which it needs to replace a conflicting folder and to restore a saved ACL. `purge(item)` skips a dedicated service and calls `deleteResource` directly, uniformly for both kinds: permanently deleting a trashed item is just `deleteResource({ containerUri: item.containerUri, catalogUri: <trash catalog>, metadataUri: item.entry.metadataUri, fetch })`, which recursively wipes a folder's whole trash payload the same way it wipes a single file's.
 
+An item deleted for good, by `purge` or by the lazy expiry purge, loses its stars: after a successful delete the hook calls link:../../services/forgetDeletedStars/[forgetDeletedStars] with the address the tombstone names (`originalContainerUri`), the address the item was starred under. It removes the stars of the item and of everything that was in it, best effort; a row without a readable tombstone has no known original address, so its stars stay. Moving an item to the Recycle bin and restoring it leave the stars alone.
+
 The container of a row comes from the trash catalog, which is data on the Pod that another client can write. A row that names anything but a container directly below `trash/` is not an entry (`isTrashEntryContainer` in link:../../services/resourceBoundaries/[resourceBoundaries]): its tombstone and contents are not read, the lazy purge skips it, and `purge` answers `{ ok: false, reason: NOT_A_TRASH_ENTRY }` without a request, so a row cannot make the Recycle bin delete a user's file or read from another server.
 
 == Returns
@@ -47,4 +49,5 @@ link:../[file-explorer/hooks]
 * link:../../services/restoreTrashedFile/[restoreTrashedFile]
 * link:../../services/restoreTrashedFolder/[restoreTrashedFolder]
 * link:../../services/deleteResource/[deleteResource]
+* link:../../services/forgetDeletedStars/[forgetDeletedStars]
 * link:../../../../shared/hooks/useCatalogVersion/[useCatalogVersion]

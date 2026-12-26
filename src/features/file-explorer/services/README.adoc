@@ -14,6 +14,7 @@ link:dragAndDrop/[dragAndDrop]:: Helpers around the HTML5 drag and drop API, inc
 link:driveUrl/[driveUrl]:: Encode and decode the `?folder=` URL search param used for deep links and breadcrumbs.
 link:resourceBoundaries/[resourceBoundaries]:: Checks what a tombstone, a trash catalog row, or a catalog row names before it decides where something is written or deleted: a trash entry is a container directly below `trash/`, a restore writes only below the storage root, outside the Recycle bin, and not into a protected container, and a file's binary lies directly in the file's container.
 link:fileFilter/[fileFilter]:: `isVisibleLeaf(entry)`. Filters out system files and per contact shared catalogs.
+link:forgetDeletedStars/[forgetDeletedStars]:: After an item was deleted for good, removes its star and the stars of everything inside it from the owner's private starred document.
 link:previewSource/[previewSource]:: Decides how a file may be shown inside the app and builds the object URL for it, with a media type the app chooses.
 link:uploadErrorMessage/[uploadErrorMessage]:: The message for an upload whose file name is taken or cannot be stored, shared by the upload form and the upload tray.
 

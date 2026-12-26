@@ -21,11 +21,13 @@ import {
   type FilterChipDef,
 } from '@/features/onedrive-layout/components/filters/TypeFilterChips/TypeFilterChips-file/chipCatalog';
 import {
+  containerUriFromCatalogUri,
   formatRowDate,
   isActivationKey,
   parentFolderLabel,
   safeDecodeUriTail,
 } from '@/features/onedrive-layout/formatting';
+import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 import type { SharedFilters } from '@/features/onedrive-layout/hooks/useSharedFilters';
 import type { SharedSelection } from './useSharedSelection';
 
@@ -191,6 +193,7 @@ const ContactSharedRows: FunctionComponent<{
                 <span className="odl-shared-row__title">{displayTitle}</span>
                 <span className="odl-shared-row__parent">{parentFolderLabel(entry.uri)}</span>
               </shared-files-name>
+              <StarMark itemUri={containerUriFromCatalogUri(entry.uri)} />
             </shared-files-cell>
             <shared-files-cell>
               <span className="odl-shared-row__date">{formatDate(entry.modified)}</span>

@@ -353,6 +353,9 @@
     "recent": "Home",
     "myFiles": "My Files",
     "shared": "Shared",
+    "starred": "Starred",
+    "quickAccess": "Quick access",
+    "quickAccessStarredEmpty": "Star files and folders to see them here.",
     "requests": "Requests",
     "people": "People",
     "trash": "Recycle bin",
@@ -372,9 +375,25 @@
       "owner": "Owner"
     },
     "ownerMe": "Me",
+    "starMark": "Starred",
     "styleLabels": {
       "onedrive": {
-        "myFiles": "My files"
+        "myFiles": "My files",
+        "starred": "Favorites",
+        "starMark": "Favorite",
+        "action": {
+          "star": "Favorite",
+          "unstar": "Remove from favorites"
+        },
+        "starredView": {
+          "empty": "No favorites yet. Mark files and folders as favorites to find them here quickly.",
+          "loading": "Loading favorites…",
+          "readFailed": "Your favorites could not be loaded. The list shows what was loaded before."
+        },
+        "toast": {
+          "starFail": "Could not add \"{{name}}\" to favorites",
+          "unstarFail": "Could not remove \"{{name}}\" from favorites"
+        }
       },
       "dropbox": {
         "myFiles": "All files",
@@ -389,6 +408,16 @@
           "modified": "Modified",
           "size": "Size",
           "sharing": "Access"
+        },
+        "starred": "Starred",
+        "starMark": "Starred",
+        "action": {
+          "star": "Star",
+          "unstar": "Unstar"
+        },
+        "toast": {
+          "starFail": "Could not star \"{{name}}\"",
+          "unstarFail": "Could not unstar \"{{name}}\""
         }
       },
       "gdrive": {
@@ -449,6 +478,8 @@
       "delete": "Delete",
       "moveToTrash": "Move to bin",
       "download": "Download",
+      "star": "Add to starred",
+      "unstar": "Remove from starred",
       "open": "Open",
       "moveTo": "Move to",
       "rename": "Rename",
@@ -468,7 +499,9 @@
       "deleteConfirmPermanent": "Delete \"{{name}}\"? This cannot be undone.",
       "deleteSuccess": "\"{{name}}\" moved to the Recycle bin",
       "deleteSuccessPermanent": "\"{{name}}\" deleted",
-      "deleteFail": "Delete failed"
+      "deleteFail": "Delete failed",
+      "starFail": "Could not add \"{{name}}\" to Starred",
+      "unstarFail": "Could not remove \"{{name}}\" from Starred"
     },
     "preview": {
       "loading": "Loading preview…",
@@ -523,6 +556,11 @@
         "opened": "Opened",
         "owner": "Owner"
       }
+    },
+    "starredView": {
+      "empty": "Nothing is starred yet. Star files and folders to find them here quickly.",
+      "loading": "Loading starred items…",
+      "readFailed": "The starred items could not be loaded. The list shows what was loaded before."
     },
     "peopleView": {
       "heading": "People",

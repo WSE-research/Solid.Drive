@@ -427,11 +427,13 @@ test("the settings menu switches to the Google Drive theme and actually restyles
     "Home",
     "My Drive",
     "Shared with me",
+    "Starred",
     "Trash",
     "Requests",
     "People",
   ]);
-  await expect(rail.getByRole("button", { name: /Recent|Starred/ })).toHaveCount(0);
+  // Recent becomes a destination of its own with #279.
+  await expect(rail.getByRole("button", { name: /Recent/ })).toHaveCount(0);
 
   await shot(page, "gdrive-theme-shell");
 
@@ -607,14 +609,17 @@ for (const appearance of ["light", "dark"] as const) {
       light ? "rgb(0, 97, 254)" : "rgb(95, 157, 255)",
     );
     // The action bar gives way to the selection actions, which keep the whole
-    // row: every action stays inline, nothing hides in the overflow menu.
+    // row: every action that works stays inline, and only the placeholders
+    // of actions still to come (Move to, Rename) may go to the overflow menu.
     await expect(page.locator("action-bar")).toHaveCount(0);
     const strip = page.locator("selection-actions");
     await expect(strip).toBeVisible();
-    await expect(strip.getByRole("button", { name: "More actions" })).toHaveCount(0);
-    for (const action of ["Share", "Copy link", "Move to bin"]) {
+    for (const action of ["Share", "Copy link", "Move to bin", "Download", "Star"]) {
       await expect(strip.getByRole("button", { name: action, exact: true })).toBeVisible();
     }
+    // Seven actions in all, so at most the last two are in the menu.
+    const more = strip.getByRole("button", { name: "More actions" });
+    if (await more.count()) await expect(more).toHaveAttribute("data-overflow-count", /^[12]$/);
 
     // Focus: 3px solid ring with a 1px offset.
     await page.keyboard.press("Tab");

@@ -141,6 +141,7 @@ declare module "react" {
       "nav-rail": El;
       "rail-account-header": El;
       "rail-bottom-panel": El;
+      "rail-quick-access": El;
       "top-bar": El;
       "topbar-brand": El;
       "topbar-actions": El;

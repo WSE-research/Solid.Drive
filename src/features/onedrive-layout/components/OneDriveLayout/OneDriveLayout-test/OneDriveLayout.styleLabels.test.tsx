@@ -224,7 +224,8 @@ const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => 
   () => 'https://pod/catalog',
 );
 const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
-vi.mock('@/infrastructure/solid/catalog', () => ({
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  isFolderEntry: (await importOriginal<typeof import('@/infrastructure/solid/catalog')>()).isFolderEntry,
   resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
   removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
 }));

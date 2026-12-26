@@ -26,6 +26,7 @@ import {
   isActivationKey,
   pickFileIcon,
 } from '@/features/onedrive-layout/formatting';
+import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 
 interface MyFilesSearchTableProps {
   query: string;
@@ -100,6 +101,7 @@ export const MyFilesSearchTable: FunctionComponent<MyFilesSearchTableProps> = ({
                   <fileIcon.Icon width={24} height={24} />
                 </span>
                 <span className="odl-files-row__title">{entry.title}</span>
+                <StarMark itemUri={containerUri} />
               </span>
               <MyFilesCells
                 cells={{ modified, size, sharing: <SharingCell uri={containerUri} /> }}

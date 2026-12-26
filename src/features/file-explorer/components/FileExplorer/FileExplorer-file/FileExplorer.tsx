@@ -12,7 +12,7 @@ import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { isSolidContainer, isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { SharedWithMeSection } from "@/features/file-explorer/components/SharedWithMeSection";
 import { FileUpload } from "@/features/file-explorer/components/FileUpload";
-import { isVisibleContainer, isVisibleLeaf } from "@/features/file-explorer/services/fileFilter";
+import { isVisibleContainer, isVisibleLeafOfPod } from "@/features/file-explorer/services/fileFilter";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { STORAGE_RETRY_DELAY_MS } from "@/config";
 import { useDriveInitialization } from "@/features/file-explorer/hooks/useDriveInitialization";
@@ -283,7 +283,9 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
   const folderEntries = entries
     .filter(isSolidContainer)
     .filter((entry) => isVisibleContainer(entry, storageRootUri ?? ""));
-  const leafEntries = entries.filter((entry) => !isSolidContainer(entry)).filter(isVisibleLeaf) as SolidLeaf[];
+  const leafEntries = entries
+    .filter((entry) => !isSolidContainer(entry))
+    .filter((entry) => isVisibleLeafOfPod(entry as SolidLeaf, storageRootUri)) as SolidLeaf[];
 
   return (
     <main

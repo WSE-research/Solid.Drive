@@ -90,7 +90,8 @@ toc::[]
 * *Inline preview:* images, videos, audio, PDFs, and text files preview directly in the browser, no request leaves the browser after the file is fetched. A preview never runs code from a file: HTML and other markup is shown as plain text, and SVG files are offered for download only
 * *Download:* triggers a browser native download from the blob URL
 * *File info:* a toggle on each file card shows type, size, upload date, modified date, and publisher name resolved from their Solid profile
-* *Selection actions:* the OneDrive shell shows Share, Copy link, Delete, and Download in the page header, plus Move to and Rename stubs. Actions that no longer fit inline spill into a kebab dropdown at narrow viewports.
+* *Selection actions:* the OneDrive shell shows Share, Copy link, Delete, Download, and Star in the page header, plus Move to and Rename stubs. Actions that no longer fit inline spill into a kebab dropdown at narrow viewports.
+* *Starred items:* in the OneDrive, Dropbox and Google Drive styles, own files and folders and those contacts share can be starred ("Favorite" in the OneDrive style); a filled star marks them in every list. Google Drive lists them under "Starred", OneDrive under "Favorites", and Dropbox in a "Starred" group under "Quick access" in the sidebar. The stars are kept privately in the user's Pod (see <<Starred items>>); the classic layout has no stars.
 * *Delete:* removes the binary, `index.ttl`, the container, and the catalog entry; no orphaned resources remain
 
 === Linked data
@@ -211,10 +212,31 @@ Pod storage root/
 |-- catalog.ttl                  <- DCAT catalog: one entry per file
 `-- my-solid-app/
     |-- .shared-<webid-key>.ttl  <- per-contact shared catalog, named after the full WebID
+    |-- starred.ttl              <- the user's starred items, readable by the owner only
+    |-- starred.ttl.acl          <- its own access rule: the owner only
     `-- photo-2024-01-01/        <- one container per uploaded file
         |-- photo.jpg            <- the binary
         `-- index.ttl            <- schema.org metadata
 ----
+
+=== Starred items
+
+The stars live in `my-solid-app/starred.ttl`, a document of their own with its own access rule (`starred.ttl.acl`) that grants the owner `acl:Read`, `acl:Write` and `acl:Control` and nobody else, so they stay private even when the catalog is shared with contacts. Solid.Drive creates the document and its rule with the first star, and hides the document from its file lists. Starring changes nothing else: no catalog entry and no `index.ttl`.
+
+Each star is a bookmark of the W3C bookmark vocabulary that recalls the starred item and says when it was starred. The item is named by its address: the container of an uploaded file, a folder, or a plain file (a contact's address for an item they share).
+
+[source,turtle]
+----
+@prefix bookm: <http://www.w3.org/2002/01/bookmark#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<#star-6f1c0d2e> a bookm:Bookmark ;
+  bookm:recalls <https://alice.example/my-solid-app/photo-2024-01-01/> ;
+  dcterms:created "2026-12-26T10:00:00.000Z"^^xsd:dateTime .
+----
+
+A star follows its item: an item in the Recycle bin is not listed and comes back with a restore, and deleting it for good removes its star and the stars of everything in it. An item a contact no longer shares is not listed, and its star is kept. Moving and renaming are not built yet (issue #36); they will have to rewrite the stars of the item and of everything in a folder.
 
 === Upload sequence
 

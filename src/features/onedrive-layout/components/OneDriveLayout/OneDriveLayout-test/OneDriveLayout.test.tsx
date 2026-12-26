@@ -222,12 +222,13 @@ vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOrigi
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 
+const mockSetCurrentUri = vi.fn();
 vi.mock('@/features/file-explorer/hooks/useDriveInitialization', () => ({
   useDriveInitialization: () => ({
     storageRootUri: 'https://pod/',
     appContainerUri: 'https://pod/app/',
     currentUri: 'https://pod/app/',
-    setCurrentUri: vi.fn(),
+    setCurrentUri: mockSetCurrentUri,
     breadcrumbs: [],
     setBreadcrumbs: vi.fn(),
     noStorageDetected: false,
@@ -275,7 +276,8 @@ const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => 
   () => 'https://pod/catalog',
 );
 const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
-vi.mock('@/infrastructure/solid/catalog', () => ({
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  isFolderEntry: (await importOriginal<typeof import('@/infrastructure/solid/catalog')>()).isFolderEntry,
   resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
   removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
 }));
@@ -339,6 +341,16 @@ vi.mock('@/features/file-explorer/services/downloadResource', () => ({
 vi.mock('@/features/onedrive-layout/components/ShareDialog', () => ({
   ShareDialog: ({ open }: { open: boolean }) =>
     open ? <div data-testid="mock-share-dialog" /> : null,
+}));
+
+vi.mock('@/features/onedrive-layout/components/views/StarredView', () => ({
+  StarredView: ({ onOpenFolder }: { onOpenFolder: (uri: string) => void }) => (
+    <onedrive-view data-view-id="starred">
+      <button type="button" data-testid="open-starred-folder" onClick={() => onOpenFolder('https://pod/app/holidays/')}>
+        open
+      </button>
+    </onedrive-view>
+  ),
 }));
 
 describe('OneDriveLayout', () => {
@@ -1123,5 +1135,39 @@ describe('OneDriveLayout — view change clears the active selection', () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
     rerender(<OneDriveLayout />);
     expect(mockClear).toHaveBeenCalled();
+  });
+});
+
+describe('OneDriveLayout — starred items', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    mockSetCurrentUri.mockClear();
+  });
+
+  it.each(['gdrive', 'onedrive'])('shows the starred list as a view of its own in the %s style', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    window.history.replaceState({}, '', '/?view=starred');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="starred"]')).not.toBeNull();
+    expect(container.querySelector('page-header h1')).not.toBeNull();
+  });
+
+  it('opens Home instead in the Dropbox style, which lists starred items in the sidebar', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=starred');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="starred"]')).toBeNull();
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).not.toBeNull();
+  });
+
+  it('opens a starred folder in My Files', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    window.history.replaceState({}, '', '/?view=starred');
+    render(<OneDriveLayout />);
+    await user.click(screen.getByTestId('open-starred-folder'));
+    expect(mockSetCurrentUri).toHaveBeenCalledWith('https://pod/app/holidays/');
+    expect(screen.getByTestId('view-my-files')).toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useViewParam } from '../useViewParam-file/useViewParam';
+import { useViewParam, viewForStyle } from '../useViewParam-file/useViewParam';
 
 const setUrl = (search: string) => window.history.replaceState({}, '', search);
 
@@ -19,7 +19,7 @@ describe('useViewParam', () => {
   });
 
   it('reads each known view id from the URL', () => {
-    const ids = ['recent', 'my-files', 'shared', 'requests', 'people', 'trash'] as const;
+    const ids = ['recent', 'my-files', 'shared', 'starred', 'requests', 'people', 'trash'] as const;
     for (const id of ids) {
       setUrl(`/?view=${id}`);
       const { result } = renderHook(() => useViewParam());
@@ -82,5 +82,18 @@ describe('useViewParam', () => {
     act(() => b.current[1]('shared'));
     expect(a.current[0]).toBe('shared');
     expect(b.current[0]).toBe('shared');
+  });
+});
+
+describe('viewForStyle', () => {
+  it('opens Home for Starred in the Dropbox style, which lists starred items in the sidebar', () => {
+    expect(viewForStyle('starred', 'dropbox')).toBe('recent');
+  });
+
+  it('keeps Starred in the Google Drive and OneDrive styles, and every other view in every style', () => {
+    expect(viewForStyle('starred', 'gdrive')).toBe('starred');
+    expect(viewForStyle('starred', 'onedrive')).toBe('starred');
+    expect(viewForStyle('shared', 'dropbox')).toBe('shared');
+    expect(viewForStyle('trash', 'gdrive')).toBe('trash');
   });
 });

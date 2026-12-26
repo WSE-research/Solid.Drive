@@ -457,6 +457,148 @@ rail-bottom-panel {
   display: contents;
 }
 
+/* ─── Quick access (Dropbox style) ────────────────────────────────────────
+   "Quick access" folds a "Starred" sub-group that lists the starred items
+   themselves. The heading reuses the "Browse files by" look; the list is
+   capped at about ten rows and scrolls inside the group. In the icon-only
+   rail a star button opens the same list in a popover. */
+
+rail-quick-access {
+  display: contents;
+}
+
+.rail-quick-access-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rail-starred-header {
+  display: flex;
+  align-items: center;
+  gap: var(--odl-space-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--odl-space-3) 0 8px;
+  border: 0;
+  border-radius: var(--odl-radius-card);
+  background: transparent;
+  color: var(--odl-text);
+  font: inherit;
+  font-size: var(--odl-font-size-md);
+  cursor: pointer;
+}
+.rail-starred-header:hover { background: var(--odl-bg-hover); }
+.rail-starred-header:focus-visible {
+  outline: 2px solid var(--odl-accent);
+  outline-offset: 2px;
+}
+.rail-starred-header svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--odl-text-muted);
+}
+
+.rail-starred-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.rail-starred-item {
+  display: flex;
+  align-items: center;
+  gap: var(--odl-space-2);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--odl-space-3) 0 32px;
+  border: 0;
+  border-radius: var(--odl-radius-card);
+  background: transparent;
+  color: var(--odl-text);
+  font: inherit;
+  font-size: var(--odl-font-size-md);
+  text-align: left;
+  cursor: pointer;
+}
+.rail-starred-item:hover { background: var(--odl-bg-hover); }
+.rail-starred-item:focus-visible {
+  outline: 2px solid var(--odl-accent);
+  outline-offset: -2px;
+}
+.rail-starred-item svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.rail-starred-item__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.rail-starred-empty {
+  margin: 0;
+  padding: var(--odl-space-1) var(--odl-space-3) var(--odl-space-2) 32px;
+  color: var(--odl-text-muted);
+  font-size: var(--odl-font-size-sm);
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.rail-quick-access-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--odl-radius-card);
+  background: transparent;
+  color: var(--odl-text-muted);
+  cursor: pointer;
+}
+.rail-quick-access-toggle:hover { background: var(--odl-bg-hover); color: var(--odl-text); }
+.rail-quick-access-toggle:focus-visible {
+  outline: 2px solid var(--odl-accent);
+  outline-offset: 2px;
+}
+.rail-quick-access-toggle svg {
+  width: var(--odl-icon-size);
+  height: var(--odl-icon-size);
+}
+
+.rail-starred-popover {
+  z-index: 200;
+  width: 280px;
+  max-height: 400px;
+  overflow-y: auto;
+  padding: var(--odl-space-2);
+  border: 1px solid var(--odl-border);
+  border-radius: var(--odl-radius-card);
+  background: var(--odl-bg-elevated);
+  color: var(--odl-text);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+.rail-starred-popover__title {
+  margin: 0;
+  padding: var(--odl-space-2) var(--odl-space-3);
+  font-weight: 600;
+  font-size: var(--odl-font-size-md);
+}
+.rail-starred-popover .rail-starred-item,
+.rail-starred-popover .rail-starred-empty {
+  padding-left: var(--odl-space-3);
+}
+.rail-starred-popover .rail-starred-list {
+  max-height: none;
+}
+
 /* ─── Tooltip (Radix) ─────────────────────────────────────────────────── */
 
 .rail-tooltip {
@@ -1238,6 +1380,92 @@ selection-actions-kebab {
   padding: var(--odl-space-8) var(--odl-space-4);
   text-align: center;
   color: var(--odl-text-muted);
+}
+
+/* ─── Stars ───────────────────────────────────────────────────────────────
+   The filled star after the name of a starred item, in every list. Its
+   colour is the style's secondary text colour (at least 3:1 on every
+   surface of every style, light and dark); on a selected row it takes the
+   row's text colour. */
+
+.odl-star-mark {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  color: var(--odl-text-muted);
+}
+.odl-files-row[aria-selected="true"] .odl-star-mark,
+shared-files-row[aria-selected="true"] .odl-star-mark {
+  color: inherit;
+}
+.odl-star-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The starred list (Starred, Favorites) reuses the My Files table. Its
+   columns are Name, Owner, Modified and a narrow one for the button that
+   removes the star; the selector outranks the styles' My Files columns. */
+:root .odl-starred-table .odl-files-table__head.odl-starred-head,
+:root .odl-starred-table .odl-files-row.odl-starred-row {
+  grid-template-columns:
+    minmax(200px, 3fr)
+    minmax(120px, 1.2fr)
+    minmax(120px, 1fr)
+    40px;
+}
+/* The owner cell: a small avatar and "Me" or the contact's name on one
+   line. Only the Google Drive style styles the owner cell of My Files, so
+   the starred list brings its own; the Google Drive rule wins there. */
+.odl-starred-row .odl-owner {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--odl-space-2);
+  min-width: 0;
+}
+.odl-starred-row .odl-owner__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.odl-starred-row__actions {
+  display: flex;
+  justify-content: flex-end;
+  overflow: visible;
+}
+.odl-starred-row__unstar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--odl-text-muted);
+  cursor: pointer;
+}
+.odl-starred-row__unstar:hover {
+  background: var(--odl-bg-hover);
+  color: var(--odl-text);
+}
+.odl-starred-row__unstar:focus-visible {
+  outline: 2px solid var(--odl-accent);
+  outline-offset: 1px;
+}
+.odl-starred-row__unstar svg {
+  width: 18px;
+  height: 18px;
+}
+.odl-starred-empty,
+.odl-starred-problem {
+  margin: var(--odl-space-3) 0 0;
+  padding: var(--odl-space-6) var(--odl-space-4);
+  text-align: center;
+  color: var(--odl-text-muted);
+}
+.odl-starred-problem {
+  padding: var(--odl-space-3) var(--odl-space-4);
 }
 
 /* ─── FileUpload + NewFolderInput dark-theme overrides ────────────────── */

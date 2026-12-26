@@ -10,6 +10,7 @@
 import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { SYSTEM_FILES } from "@/config/constants";
 import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
+import { isStarredDocumentUri } from "@/infrastructure/solid/starredItems";
 import type { SolidContainer, SolidLeaf } from "@ldo/connected-solid";
 
 /**
@@ -39,6 +40,26 @@ export function isVisibleResourceUri(uri: string): boolean {
  */
 export function isVisibleLeaf(entry: SolidLeaf): boolean {
   return isVisibleResourceUri(entry.uri);
+}
+
+/**
+ * Checks if a leaf entry of the Pod with this storage root should be shown
+ * to the user.
+ *
+ * @remarks
+ * Hides what {@link isVisibleLeaf} hides, and the user's private starred
+ * document (`my-solid-app/starred.ttl`), by its exact address: a user's
+ * own file of that name anywhere else stays visible.
+ *
+ * @param entry - The leaf resource to check
+ * @param storageRootUri - The Pod's storage root; while it is unknown, only {@link isVisibleLeaf} applies
+ * @returns True if the file should be visible
+ *
+ * @public
+ */
+export function isVisibleLeafOfPod(entry: SolidLeaf, storageRootUri: string | undefined): boolean {
+  if (!isVisibleLeaf(entry)) return false;
+  return !storageRootUri || !isStarredDocumentUri(entry.uri, storageRootUri);
 }
 
 /**

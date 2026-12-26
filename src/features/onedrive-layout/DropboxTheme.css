@@ -397,6 +397,20 @@
   color: var(--odl-text);
 }
 
+/* Quick access: its starred items are rows like the destinations above,
+   with the same 12px pill and neutral tint under the pointer. */
+:root[data-theme="dropbox"] .rail-starred-header,
+:root[data-theme="dropbox"] .rail-starred-item,
+:root[data-theme="dropbox"] .rail-quick-access-toggle {
+  border-radius: 12px;
+}
+
+:root[data-theme="dropbox"] .rail-starred-header:hover,
+:root[data-theme="dropbox"] .rail-starred-item:hover,
+:root[data-theme="dropbox"] .rail-quick-access-toggle:hover {
+  background: var(--db-tint);
+}
+
 /* ── create control and action bar ──────────────────────────────────────────
    The create placement of this style is `top-bar`: the near-black "New"
    button (12px radius, 32px high, 13px) is at the left of the top bar, left

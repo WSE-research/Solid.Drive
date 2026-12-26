@@ -16,10 +16,12 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/features/onedrive-layout/icons', () => {
   const Stub = () => <span />;
-  return { OpenIcon: Stub, DownloadIcon: Stub, CloseIcon: Stub };
+  return { OpenIcon: Stub, DownloadIcon: Stub, CloseIcon: Stub, StarIcon: Stub, UnstarIcon: Stub };
 });
 
 import { SharedSelectionToolbar } from '../SharedView-file/SharedSelectionToolbar';
+import { StarredContext } from '@/features/onedrive-layout/contexts/StarredContext/StarredContext-file/starredContextValue';
+import { starredValue } from '@/features/onedrive-layout/components/StarredItems/StarredItems-test/starredTestContext';
 
 describe('SharedSelectionToolbar', () => {
   it('renders Open, Download, and the selection-count badge with a clear control', () => {
@@ -79,5 +81,50 @@ describe('SharedSelectionToolbar', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SharedSelectionToolbar star action', () => {
+  const ITEM = 'https://bob.example/my-solid-app/menu.png/';
+  const renderToolbar = (value = starredValue(), starUri: string | null = ITEM) =>
+    render(
+      <StarredContext.Provider value={value}>
+        <SharedSelectionToolbar count={1} onOpen={vi.fn()} onDownload={vi.fn()} onClear={vi.fn()} starUri={starUri ?? undefined} starName="Menu" />
+      </StarredContext.Provider>,
+    );
+
+  it('stars the selected item after Open and Download', () => {
+    const value = starredValue();
+    renderToolbar(value);
+    const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label') ?? button.textContent);
+    expect(names.slice(0, 3)).toEqual(['Open', 'Download', 'Add to starred']);
+    fireEvent.click(screen.getByRole('button', { name: 'Add to starred' }));
+    expect(value.setStarred).toHaveBeenCalledWith(ITEM, true, 'Menu');
+  });
+
+  it('removes the star of a starred item', () => {
+    const value = starredValue({ isStarred: () => true });
+    renderToolbar(value);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from starred' }));
+    expect(value.setStarred).toHaveBeenCalledWith(ITEM, false, 'Menu');
+  });
+
+  it('offers no star action without an address, or for one that cannot be starred', () => {
+    const { unmount } = renderToolbar(starredValue(), null);
+    expect(screen.queryByRole('button', { name: 'Add to starred' })).toBeNull();
+    unmount();
+    renderToolbar(starredValue({ canStar: () => false }));
+    expect(screen.queryByRole('button', { name: 'Add to starred' })).toBeNull();
+  });
+
+  it('names no item when it is given no name', () => {
+    const value = starredValue();
+    render(
+      <StarredContext.Provider value={value}>
+        <SharedSelectionToolbar count={1} onOpen={vi.fn()} onDownload={vi.fn()} onClear={vi.fn()} starUri={ITEM} />
+      </StarredContext.Provider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Add to starred' }));
+    expect(value.setStarred).toHaveBeenCalledWith(ITEM, true, '');
   });
 });

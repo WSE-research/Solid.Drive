@@ -1,0 +1,26 @@
+= StarredView
+
+The starred list as a destination of its own: "Starred" ("Markiert") in the Google Drive style, after "Shared with me", and "Favorites" ("Favoriten") in the OneDrive style, after "Shared" (issue #278). The Dropbox style lists starred items in its sidebar instead, so `?view=starred` opens Home there.
+
+It lists the user's starred files and folders, their own and those contacts share with them, newest star first, in the look of the My Files table: Name (icon, name and the star mark), Owner ("Me" with the user's avatar, or the contact who shares it), Modified, and a button that removes the star (`Remove from starred: <name>`). A click, Enter or Space opens the row: a folder in My Files, a file in the preview dialog (see link:../../StarredItems/[StarredItems] for the rules).
+
+While the first items are not known it shows a loading text; with nothing starred, a short text says how to star. When the starred document cannot be read, a status line says so and the list keeps what was read before.
+
+== Props
+
+[cols="1,3", options="header"]
+|===
+| Prop | Description
+
+| `onOpenFolder` | Opens an own folder in My Files. `OneDriveLayout` sets the folder and switches to My Files.
+|===
+
+== Navigation
+
+.Parent
+link:../[onedrive-layout/components/views]
+
+.Uses
+* link:../../StarredItems/[StarredItems]
+* link:../../StarMark/[StarMark]
+* link:../../../contexts/StarredContext/[StarredContext]

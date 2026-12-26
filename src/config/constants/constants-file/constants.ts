@@ -178,6 +178,20 @@ export const SHARED_CATALOG_PREFIX = ".shared-";
 export const DEFAULT_CATALOG_FILENAME = "catalog.ttl";
 
 /**
+ * Name of the document in the app container that holds the user's
+ * starred items: `<storage root>my-solid-app/starred.ttl`.
+ *
+ * @remarks
+ * The document has an access rule of its own that lets only the owner read
+ * it, so the stars stay private even when the catalog is shared. It is
+ * hidden from file lists by its exact address, not by this name: a user's
+ * own file called `starred.ttl` elsewhere stays visible.
+ *
+ * @public
+ */
+export const STARRED_DOCUMENT_FILENAME = "starred.ttl";
+
+/**
  * The Solid.Drive specification, as the marker of a catalog names it:
  * `<catalog> dcterms:conformsTo <https://purl.org/solid-drive/spec>`.
  *
@@ -279,6 +293,8 @@ export const SHORT_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
 export const RDF_NAMESPACES = {
   /** Web Access Control namespace */
   ACL: "http://www.w3.org/ns/auth/acl#",
+  /** W3C bookmark vocabulary, as SolidOS uses it: a starred item is a `bookm:Bookmark` that `bookm:recalls` the item */
+  BOOKMARK: "http://www.w3.org/2002/01/bookmark#",
   /** Activity Streams 2.0 namespace (W3C Recommendation) — reused for `Tombstone`, `formerType`, `deleted` */
   ACTIVITY_STREAMS: "https://www.w3.org/ns/activitystreams#",
   /** Dublin Core Terms namespace */

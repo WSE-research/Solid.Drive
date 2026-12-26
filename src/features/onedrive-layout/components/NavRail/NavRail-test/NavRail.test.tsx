@@ -19,6 +19,8 @@ vi.mock('react-i18next', () => ({
         'oneDriveLayout.requests': 'Requests',
         'oneDriveLayout.people': 'People',
         'oneDriveLayout.trash': 'Recycle bin',
+        'oneDriveLayout.starred': 'Starred',
+        'oneDriveLayout.quickAccess': 'Quick access',
       };
       return map[key] ?? fallback ?? key;
     },
@@ -192,5 +194,45 @@ describe('NavRail (shared behavior)', () => {
     expect(
       screen.getByRole('menuitem', { name: /upload files/i }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('NavRail (starred items)', () => {
+  beforeEach(resetState);
+
+  const railItemLabels = (container: HTMLElement) =>
+    [...container.querySelectorAll('button.rail-item')].map((button) => button.getAttribute('aria-label'));
+
+  it.each(['gdrive', 'onedrive'])('offers Starred as a destination after Shared in the %s style', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    const { container } = render(<NavRail accountName="Parnian" />);
+    expect(railItemLabels(container)).toEqual(['Home', 'My Files', 'Shared', 'Starred', 'Recycle bin', 'Requests', 'People']);
+    expect(screen.queryByRole('button', { name: 'Quick access' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Starred' }));
+    expect(window.location.search).toContain('view=starred');
+    expect(screen.getByRole('button', { name: 'Starred' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('lists starred items under Quick access in the Dropbox style, with no destination of their own', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=starred');
+    const { container } = render(<NavRail accountName="Parnian" />);
+    expect(railItemLabels(container)).toEqual(['Home', 'My Files', 'Shared', 'Recycle bin', 'Requests', 'People']);
+    // A Starred address from another style opens Home.
+    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
+    const quickAccess = screen.getByRole('button', { name: 'Quick access' });
+    expect(quickAccess).toHaveAttribute('aria-expanded', 'true');
+    expect(container.querySelector('rail-quick-access')).not.toBeNull();
+    // Quick access comes before the divider and the Requests and People destinations.
+    const order = [...container.querySelectorAll('button')].map((button) => button.getAttribute('aria-label') ?? button.textContent);
+    expect(order.indexOf('Recycle bin')).toBeLessThan(order.indexOf('Quick access'));
+    expect(order.indexOf('Quick access')).toBeLessThan(order.indexOf('Requests'));
+  });
+
+  it('shows the Dropbox star button in the icon-only rail', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    localStorage.setItem('solid-drive.navRailExpanded', 'false');
+    const { container } = render(<NavRail accountName="Parnian" />);
+    expect(container.querySelector('button.rail-quick-access-toggle')).toHaveAttribute('aria-label', 'Starred');
   });
 });

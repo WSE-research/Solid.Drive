@@ -39,6 +39,11 @@ vi.mock('@/features/file-explorer/services/deleteResource', async (importOrigina
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
 }));
 
+const mockForgetDeletedStars = vi.fn();
+vi.mock('@/features/file-explorer/services/forgetDeletedStars', () => ({
+  forgetDeletedStars: (...args: unknown[]) => mockForgetDeletedStars(...args),
+}));
+
 const mockSoftDeleteFile = vi.fn();
 vi.mock('@/features/file-explorer/services/softDeleteFile', async (importOriginal) => ({
   FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFile')>()).FILE_CHANGED_DURING_DELETE,
@@ -269,6 +274,17 @@ describe('useOneDriveActions', () => {
       });
       expect(mockShowError).toHaveBeenCalled();
       expect(onAfterDelete).not.toHaveBeenCalled();
+      expect(mockForgetDeletedStars).not.toHaveBeenCalled();
+    });
+
+    it('forgets the stars of an item it deleted for good, under the address it had', async () => {
+      const solidFetch = vi.fn() as unknown as typeof fetch;
+      const { result } = renderHook(() => useOneDriveActions(buildArgs({ solidFetch })));
+      await act(async () => {
+        await result.current.handleDelete();
+      });
+      expect(mockDeleteResource).toHaveBeenCalled();
+      expect(mockForgetDeletedStars).toHaveBeenCalledWith('https://pod.example/', fileSelection.uri, solidFetch);
     });
 
     it('is a no-op when nothing is selected', async () => {
@@ -321,6 +337,8 @@ describe('useOneDriveActions', () => {
       expect(mockDeleteResource).not.toHaveBeenCalled();
       expect(mockShowSuccess).toHaveBeenCalled();
       expect(onAfterDelete).toHaveBeenCalledTimes(1);
+      // Moved to the Recycle Bin, not gone: the star stays for a restore.
+      expect(mockForgetDeletedStars).not.toHaveBeenCalled();
     });
 
     describe('a row <folder>/index.ttl of a folder that holds more than one file', () => {
