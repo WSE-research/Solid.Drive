@@ -52,6 +52,19 @@ function buildEmptyCatalogTurtle(catalogUri: string): string {
 `;
 }
 
+/**
+ * A Turtle string literal of `text`, quotes included: backslashes, double
+ * quotes and line breaks are escaped, so any title stays one literal.
+ */
+function turtleString(text: string): string {
+  const escaped = text
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r");
+  return `"${escaped}"`;
+}
+
 const SDCAT_NAMESPACE = "https://purl.org/solid-drive/catalog#";
 const FOLDER_CLASS_URI = `${SDCAT_NAMESPACE}Folder`;
 
@@ -228,7 +241,7 @@ export async function seedFile(args: SeedFileArgs): Promise<SeededFile> {
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 <> a <${classUri}> ;
-  schema:name "${title.replace(/"/g, '\\"')}" ;
+  schema:name ${turtleString(title)} ;
   schema:encodingFormat "${mediaType}" ;
   schema:contentSize "${body.byteLength}" ;
   schema:uploadDate "${new Date().toISOString()}"^^xsd:dateTime ;
@@ -255,7 +268,7 @@ INSERT DATA {
   <${pod.catalogUri}> dcat:dataset <${instanceUri}> .
   <${instanceUri}> a dcat:Dataset ;
     dcterms:conformsTo <${classUri}> ;
-    dcterms:title "${title.replace(/"/g, '\\"')}" ;
+    dcterms:title ${turtleString(title)} ;
     dcterms:modified "${new Date().toISOString()}"^^xsd:dateTime ;
     dcterms:publisher <${pod.webId}> ;
     sd:hasParent <${pod.appContainer}> ;
@@ -315,7 +328,7 @@ export async function seedCatalogRows(
   for (const row of rows) {
     const parentUri = row.parentUri ?? pod.appContainer;
     const segment = encodeURIComponent(row.name);
-    const title = row.title.replace(/"/g, '\\"');
+    const title = turtleString(row.title);
     const modified = `"${row.modified.toISOString()}"^^xsd:dateTime`;
     if (row.folder) {
       const folderUri = `${parentUri}${segment}/`;
@@ -324,7 +337,7 @@ export async function seedCatalogRows(
       statements.push(`  <${pod.catalogUri}> dcat:dataset <${folderUri}> .
   <${folderUri}> a dcat:Dataset, sd:Folder ;
     dcterms:conformsTo <${FOLDER_CLASS_URI}> ;
-    dcterms:title "${title}" ;
+    dcterms:title ${title} ;
     dcterms:modified ${modified} ;
     dcterms:publisher <${pod.webId}> ;
     sd:hasParent <${parentUri}> .`);
@@ -336,7 +349,7 @@ export async function seedCatalogRows(
     statements.push(`  <${pod.catalogUri}> dcat:dataset <${instanceUri}> .
   <${instanceUri}> a dcat:Dataset ;
     dcterms:conformsTo <http://schema.org/DigitalDocument> ;
-    dcterms:title "${title}" ;
+    dcterms:title ${title} ;
     dcterms:modified ${modified} ;
     dcterms:publisher <${pod.webId}> ;
     sd:hasParent <${parentUri}> ;
