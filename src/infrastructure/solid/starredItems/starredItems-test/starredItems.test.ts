@@ -148,7 +148,10 @@ describe("starItem", () => {
     expect(pod.statements(ACL).filter((line) => line.includes("acl#agent>"))).toHaveLength(1);
 
     const statements = pod.statements(DOC).join("\n");
-    expect(statements).toMatch(new RegExp(`<${DOC}#star-[0-9a-f-]+> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${BOOKM}Bookmark>`));
+    const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    expect(statements).toMatch(
+      new RegExp(`${literally(`<${DOC}#star-`)}[0-9a-f-]+${literally(`> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <${BOOKM}Bookmark>`)}`),
+    );
     expect(statements).toContain(`<${BOOKM}recalls> <${REPORT}>`);
     expect(statements).toContain(`"2026-12-26T10:00:00.000Z"^^<http://www.w3.org/2001/XMLSchema#dateTime>`);
     await expect(readStars(DOC, pod.fetch)).resolves.toEqual([{ itemUri: REPORT, created: NOW.toISOString() }]);
