@@ -50,9 +50,13 @@ import { SharedView } from '@/features/onedrive-layout/components/views/SharedVi
 import { RequestsView } from '@/features/onedrive-layout/components/views/RequestsView';
 import { PeopleView } from '@/features/onedrive-layout/components/views/PeopleView';
 import { TrashView } from '@/features/onedrive-layout/components/views/TrashView';
+import { StarredView } from '@/features/onedrive-layout/components/views/StarredView';
+import { StarredProvider } from '@/features/onedrive-layout/contexts/StarredContext';
+import type { SolidContainerUri } from '@ldo/connected-solid';
 import { containerUriFromCatalogUri } from '@/features/onedrive-layout/formatting';
 import { checkItemRow } from '@/infrastructure/solid/catalogRowTarget';
-import { useViewParam, type ViewId } from '@/features/onedrive-layout/hooks/useViewParam';
+import { useViewParam, viewForStyle, type ViewId } from '@/features/onedrive-layout/hooks/useViewParam';
+import { useStylePreference } from '@/features/onedrive-layout/hooks/useThemePreference';
 import { useMyFilesSort } from '@/features/onedrive-layout/hooks/useMyFilesSort';
 import { useSelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import { useNavRailExpanded } from '@/features/onedrive-layout/hooks/useNavRailExpanded';
@@ -77,6 +81,7 @@ const VIEW_TITLE_KEYS: Record<ViewId, string> = {
   recent: 'oneDriveLayout.recent',
   'my-files': 'oneDriveLayout.myFiles',
   shared: 'oneDriveLayout.shared',
+  starred: 'oneDriveLayout.starred',
   requests: 'oneDriveLayout.requests',
   people: 'oneDriveLayout.people',
   trash: 'oneDriveLayout.trash',
@@ -89,7 +94,10 @@ const VIEW_TITLE_KEYS: Record<ViewId, string> = {
  */
 export const OneDriveLayout: FunctionComponent = () => {
   const translate = useStyleLabel();
-  const [view, setView] = useViewParam();
+  const [style] = useStylePreference();
+  const [requestedView, setView] = useViewParam();
+  // The Dropbox style has no Starred destination; it shows Home instead.
+  const view = viewForStyle(requestedView, style);
   const [navRailExpanded] = useNavRailExpanded();
   const createPlacement = useCreatePlacement();
   const [searchValue, setSearchValue] = useState('');
@@ -104,7 +112,7 @@ export const OneDriveLayout: FunctionComponent = () => {
   const { fetch: solidFetch, session } = useSolidAuth();
   void useProfileDocument(session.webId);
   const profile = useProfileFacts(session.webId);
-  const { storageRootUri } = useDriveInitialization();
+  const { storageRootUri, setCurrentUri } = useDriveInitialization();
   const contacts = useContacts();
   // Bumped after a delete or upload so the My Files view re-reads the
   // open folder. The value is unused; only that it changes.
@@ -216,6 +224,15 @@ export const OneDriveLayout: FunctionComponent = () => {
 
   const handleShare = useCallback(() => setShareOpen(true), []);
 
+  // A starred folder of the user's own opens in My Files.
+  const openStarredFolder = useCallback(
+    (uri: string) => {
+      setCurrentUri(uri as SolidContainerUri);
+      setView('my-files');
+    },
+    [setCurrentUri, setView],
+  );
+
   const handleDetailsClose = useCallback(() => {
     clear();
     setDetailsOpen(false);
@@ -238,148 +255,152 @@ export const OneDriveLayout: FunctionComponent = () => {
   const isRecentView = view === 'recent';
 
   return (
-    <onedrive-layout
-      data-testid="onedrive-layout-root"
-      data-rail-expanded={navRailExpanded ? 'true' : 'false'}
-      data-view={view}
-      data-create-placement={createPlacement}
-    >
-      <TopBar
-        searchValue={searchValue}
-        onSearchChange={setSearchValue}
-        webId={webId}
-        profileName={profileName}
-        avatarSrc={avatarSrc}
-        createControl={
-          createPlacement === 'top-bar' ? (
+    <StarredProvider storageRootUri={storageRootUri} catalogUri={catalogUri}>
+      <onedrive-layout
+        data-testid="onedrive-layout-root"
+        data-rail-expanded={navRailExpanded ? 'true' : 'false'}
+        data-view={view}
+        data-create-placement={createPlacement}
+      >
+        <TopBar
+          searchValue={searchValue}
+          onSearchChange={setSearchValue}
+          webId={webId}
+          profileName={profileName}
+          avatarSrc={avatarSrc}
+          createControl={
+            createPlacement === 'top-bar' ? (
+              <CreateMenu
+                placement="top-bar"
+                labelLong={translate('oneDriveLayout.createOrUpload', 'Create or upload')}
+                onNewFolder={requestNewFolder}
+                onFilesPicked={handleFilesPicked}
+              />
+            ) : undefined
+          }
+        />
+        <NavRail
+          onNewFolder={requestNewFolder}
+          onFilesPicked={handleFilesPicked}
+          accountName={profileName}
+          onOpenStarredFolder={openStarredFolder}
+        />
+        {/* While a My Files selection is active its action strip takes the
+            whole title row, as the other commands give way to the selection. */}
+        {createPlacement === 'title-row' && !(selected && isMyFilesView) && (
+          <create-slot>
             <CreateMenu
-              placement="top-bar"
+              placement="title-row"
               labelLong={translate('oneDriveLayout.createOrUpload', 'Create or upload')}
               onNewFolder={requestNewFolder}
               onFilesPicked={handleFilesPicked}
             />
-          ) : undefined
-        }
-      />
-      <NavRail
-        onNewFolder={requestNewFolder}
-        onFilesPicked={handleFilesPicked}
-        accountName={profileName}
-      />
-      {/* While a My Files selection is active its action strip takes the
-          whole title row, as the other commands give way to the selection. */}
-      {createPlacement === 'title-row' && !(selected && isMyFilesView) && (
-        <create-slot>
-          <CreateMenu
-            placement="title-row"
-            labelLong={translate('oneDriveLayout.createOrUpload', 'Create or upload')}
-            onNewFolder={requestNewFolder}
-            onFilesPicked={handleFilesPicked}
-          />
-        </create-slot>
-      )}
-      {isSharedView ? (
-        <SharedView />
-      ) : (
-        <>
-          {!isPeopleView && !isRecentView && (
-          <page-header
-            data-selection-active={selected && isMyFilesView ? 'true' : undefined}
-          >
-            {selected && isMyFilesView ? (
-              <SelectionActions
-                selection={selected}
-                onShare={handleShare}
-                onCopyLink={handleCopyLink}
-                onDelete={handleDelete}
-                canDelete={canDeleteSelection}
-                onDownload={handleDownload}
-                onMoveTo={NOOP}
-                onRename={NOOP}
-              />
-            ) : (
-              <h1 className="odl-page-title">{translate(VIEW_TITLE_KEYS[view])}</h1>
-            )}
-            {createPlacement === 'top-bar' && isMyFilesView && !selected && (
-              <CreateActionBar onNewFolder={requestNewFolder} onFilesPicked={handleFilesPicked} />
-            )}
-            <page-header-right>
-              {selected && isMyFilesView && (
-                <button
-                  type="button"
-                  className="odl-selection-badge"
-                  aria-label={translate(
-                    'oneDriveLayout.action.clearSelection',
-                    'Clear selection',
-                  )}
-                  onClick={clear}
-                >
-                  <CloseIcon aria-hidden focusable={false} />
-                  <span>
-                    {translate('oneDriveLayout.action.selectionCount', '{{count}} selected', {
-                      count: 1,
-                    })}
-                  </span>
-                </button>
+          </create-slot>
+        )}
+        {isSharedView ? (
+          <SharedView />
+        ) : (
+          <>
+            {!isPeopleView && !isRecentView && (
+            <page-header
+              data-selection-active={selected && isMyFilesView ? 'true' : undefined}
+            >
+              {selected && isMyFilesView ? (
+                <SelectionActions
+                  selection={selected}
+                  onShare={handleShare}
+                  onCopyLink={handleCopyLink}
+                  onDelete={handleDelete}
+                  canDelete={canDeleteSelection}
+                  onDownload={handleDownload}
+                  onMoveTo={NOOP}
+                  onRename={NOOP}
+                />
+              ) : (
+                <h1 className="odl-page-title">{translate(VIEW_TITLE_KEYS[view])}</h1>
               )}
+              {createPlacement === 'top-bar' && isMyFilesView && !selected && (
+                <CreateActionBar onNewFolder={requestNewFolder} onFilesPicked={handleFilesPicked} />
+              )}
+              <page-header-right>
+                {selected && isMyFilesView && (
+                  <button
+                    type="button"
+                    className="odl-selection-badge"
+                    aria-label={translate(
+                      'oneDriveLayout.action.clearSelection',
+                      'Clear selection',
+                    )}
+                    onClick={clear}
+                  >
+                    <CloseIcon aria-hidden focusable={false} />
+                    <span>
+                      {translate('oneDriveLayout.action.selectionCount', '{{count}} selected', {
+                        count: 1,
+                      })}
+                    </span>
+                  </button>
+                )}
+                {isMyFilesView && (
+                  <ContextualToolbar
+                    sort={sort}
+                    onSortChange={setSort}
+                    detailsOpen={detailsOpen}
+                    onToggleDetails={() => setDetailsOpen((open) => !open)}
+                  />
+                )}
+              </page-header-right>
+            </page-header>
+            )}
+            <main data-view={view} className="odl-main">
               {isMyFilesView && (
-                <ContextualToolbar
+                <MyFilesView
+                  searchValue={searchValue}
                   sort={sort}
                   onSortChange={setSort}
-                  detailsOpen={detailsOpen}
-                  onToggleDetails={() => setDetailsOpen((open) => !open)}
+                  showNewFolder={showNewFolder}
+                  showUpload={showUpload}
+                  pickedFile={pickedFile}
+                  onNewFolderDone={() => setShowNewFolder(false)}
+                  onUploadDone={handleUploadDone}
+                  onRequestUpload={() => setShowUpload(true)}
+                  selectedUri={selected?.uri}
+                  onSelect={select}
+                  refreshNonce={refreshNonce}
                 />
               )}
-            </page-header-right>
-          </page-header>
-          )}
-          <main data-view={view} className="odl-main">
-            {isMyFilesView && (
-              <MyFilesView
-                searchValue={searchValue}
-                sort={sort}
-                onSortChange={setSort}
-                showNewFolder={showNewFolder}
-                showUpload={showUpload}
-                pickedFile={pickedFile}
-                onNewFolderDone={() => setShowNewFolder(false)}
-                onUploadDone={handleUploadDone}
-                onRequestUpload={() => setShowUpload(true)}
-                selectedUri={selected?.uri}
-                onSelect={select}
-                refreshNonce={refreshNonce}
-              />
-            )}
-            {view === 'recent' && <RecentView />}
-            {view === 'requests' && <RequestsView />}
-            {view === 'people' && <PeopleView />}
-            {view === 'trash' && <TrashView catalogUri={catalogUri} />}
-          </main>
-        </>
-      )}
-      {isMyFilesView && (
-        <DetailPanel
-          open={detailsOpen}
-          selected={selected}
-          details={details}
-          catalogUri={catalogUri}
-          onClose={handleDetailsClose}
-        />
-      )}
-      {selected && catalogUri && appContainerUri && sharedEntry && (
-        <ShareDialog
-          open={shareOpen}
-          onOpenChange={setShareOpen}
-          containerUri={selected.uri}
-          catalogUri={catalogUri}
-          appContainerUri={appContainerUri}
-          contacts={contacts}
-          sharedEntry={sharedEntry}
-          storageRootUri={storageRootUri}
-          catalogRow={matchedCatalogEntry}
-          isFolder={selected.kind === 'folder'}
-        />
-      )}
-    </onedrive-layout>
+              {view === 'recent' && <RecentView />}
+              {view === 'starred' && <StarredView onOpenFolder={openStarredFolder} />}
+              {view === 'requests' && <RequestsView />}
+              {view === 'people' && <PeopleView />}
+              {view === 'trash' && <TrashView catalogUri={catalogUri} />}
+            </main>
+          </>
+        )}
+        {isMyFilesView && (
+          <DetailPanel
+            open={detailsOpen}
+            selected={selected}
+            details={details}
+            catalogUri={catalogUri}
+            onClose={handleDetailsClose}
+          />
+        )}
+        {selected && catalogUri && appContainerUri && sharedEntry && (
+          <ShareDialog
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            containerUri={selected.uri}
+            catalogUri={catalogUri}
+            appContainerUri={appContainerUri}
+            contacts={contacts}
+            sharedEntry={sharedEntry}
+            storageRootUri={storageRootUri}
+            catalogRow={matchedCatalogEntry}
+            isFolder={selected.kind === 'folder'}
+          />
+        )}
+      </onedrive-layout>
+    </StarredProvider>
   );
 };

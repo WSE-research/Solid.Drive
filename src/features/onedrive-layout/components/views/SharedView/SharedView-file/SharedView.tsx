@@ -16,6 +16,7 @@ import { useNotifications } from '@/shared/contexts/NotificationContext';
 import { notifySharedCatalogsChanged } from '@/shared/hooks/useSharedCatalogVersion';
 import { downloadResource } from '@/features/file-explorer/services/downloadResource';
 import { FilePreviewDialog } from '@/features/onedrive-layout/components/FilePreviewDialog';
+import { containerUriFromCatalogUri } from '@/features/onedrive-layout/formatting';
 import { SharedToolbar, type SharedTabId } from './SharedToolbar';
 import { SharedSelectionToolbar } from './SharedSelectionToolbar';
 import { SharedBody } from './SharedBody';
@@ -76,6 +77,8 @@ export const SharedView: FunctionComponent = () => {
           onOpen={handleOpen}
           onDownload={handleDownload}
           onClear={clearSelection}
+          starUri={containerUriFromCatalogUri(selected.entryUri)}
+          starName={selected.title}
         />
       ) : (
         <SharedToolbar

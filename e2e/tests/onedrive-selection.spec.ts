@@ -166,6 +166,13 @@ test("the folders the Pod and the app need offer no Move to bin, and a folder of
   await openMyFiles(page);
 
   const strip = page.locator("selection-actions");
+  // The actions inline plus those the overflow menu holds.
+  const countSelectionActions = async () => {
+    const inline = await strip.locator("selection-actions-inline button").count();
+    const more = strip.getByRole("button", { name: "More actions" });
+    const overflow = (await more.count()) ? Number(await more.getAttribute("data-overflow-count")) : 0;
+    return inline + overflow;
+  };
   const selectFolder = async (name: string) => {
     // A folder row opens on click, so it is selected through its checkbox.
     const row = page.locator(".odl-files-row--folder").filter({ hasText: name });
@@ -180,14 +187,14 @@ test("the folders the Pod and the app need offer no Move to bin, and a folder of
   // out of the Pod. `my-solid-app/` holds the app's own data.
   for (const name of ["profile", "my-solid-app"]) {
     await selectFolder(name);
-    // Every action of a protected folder is inline at this width, so a
-    // missing Move to bin is not merely hidden in the overflow menu. (With
-    // Move to bin, the OneDrive style's 280px sidebar leaves room for five
-    // inline actions, and Rename goes to the overflow menu.)
-    await expect(strip.getByRole("button", { name: "More actions" })).toHaveCount(0);
+    // Move to bin is neither inline nor in the overflow menu: the strip
+    // and the menu together hold six actions (Share, Copy link, Download,
+    // Favorite, and the placeholders Move to and Rename), one fewer than
+    // for a folder that may be deleted.
     await expect(strip.getByRole("button", { name: "Share", exact: true })).toBeVisible();
     await expect(strip.getByRole("button", { name: "Copy link", exact: true })).toBeVisible();
     await expect(strip.getByRole("button", { name: "Move to bin", exact: true })).toHaveCount(0);
+    expect(await countSelectionActions()).toBe(6);
     await shot(page, `${name} selected without a delete action`);
     await page.getByRole("button", { name: "Clear selection" }).click();
     await expect(strip).toHaveCount(0);
@@ -195,6 +202,7 @@ test("the folders the Pod and the app need offer no Move to bin, and a folder of
 
   await selectFolder(ownFolderName);
   await expect(strip.getByRole("button", { name: "Move to bin", exact: true })).toBeVisible();
+  expect(await countSelectionActions()).toBe(7);
   await shot(page, "own folder selected with the delete action");
   await page.getByRole("button", { name: "Clear selection" }).click();
 

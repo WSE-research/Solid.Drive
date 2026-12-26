@@ -33,29 +33,28 @@ beforeEach(() => {
 });
 
 describe('sidebar words and order in the Google Drive style', () => {
-  it('reads New, Home, My Drive, Shared with me, Trash, Requests, People in English', async () => {
+  it('reads New, Home, My Drive, Shared with me, Starred, Trash, Requests, People in English', async () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
     await renderRail('en');
     const labels = railLabels();
-    const wanted = ['New', 'Home', 'My Drive', 'Shared with me', 'Trash', 'Requests', 'People'];
+    const wanted = ['New', 'Home', 'My Drive', 'Shared with me', 'Starred', 'Trash', 'Requests', 'People'];
     expect(labels.filter((label) => wanted.includes(label))).toEqual(wanted);
   });
 
-  it('reads Neu, Startseite, Meine Ablage, Für mich freigegeben, Papierkorb in German', async () => {
+  it('reads Neu, Startseite, Meine Ablage, Für mich freigegeben, Markiert, Papierkorb in German', async () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
     await renderRail('de');
     const labels = railLabels();
-    for (const word of ['Neu', 'Startseite', 'Meine Ablage', 'Für mich freigegeben', 'Papierkorb']) {
+    for (const word of ['Neu', 'Startseite', 'Meine Ablage', 'Für mich freigegeben', 'Markiert', 'Papierkorb']) {
       expect(labels).toContain(word);
     }
   });
 
-  it('adds no Recent or Starred destination', async () => {
+  it('adds no Recent destination yet (issue #279)', async () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
     await renderRail('en');
     const labels = railLabels();
     expect(labels).not.toContain('Recent');
-    expect(labels).not.toContain('Starred');
   });
 
   it('keeps Solid.Drive words for the other styles', async () => {

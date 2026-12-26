@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import type { Style } from '@/features/onedrive-layout/hooks/useThemePreference';
 
 /**
  * Identifier for one of the OneDriveLayout views, matching the rail icons.
@@ -15,6 +16,7 @@ export type ViewId =
   | 'recent'
   | 'my-files'
   | 'shared'
+  | 'starred'
   | 'requests'
   | 'people'
   | 'trash';
@@ -23,6 +25,7 @@ const VIEW_IDS: readonly ViewId[] = [
   'recent',
   'my-files',
   'shared',
+  'starred',
   'requests',
   'people',
   'trash',
@@ -74,3 +77,13 @@ export const useViewParam = (): readonly [ViewId, (next: ViewId) => void] => {
 
   return [view, update] as const;
 };
+
+/**
+ * The view a style shows for `view`. The Dropbox style has no Starred
+ * destination (its starred items are a group in the sidebar), so a
+ * `?view=starred` there shows Home; every other view is shown as it is.
+ *
+ * @public
+ */
+export const viewForStyle = (view: ViewId, style: Style): ViewId =>
+  view === 'starred' && style === 'dropbox' ? 'recent' : view;

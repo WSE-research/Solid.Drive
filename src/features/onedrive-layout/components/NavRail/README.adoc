@@ -2,9 +2,17 @@
 
 Left navigation pane for the OneDrive layout. Two states driven by `useNavRailExpanded`:
 
-Expanded:: Wide pane. Gradient `+ Create or upload` pill, account header with the user's name and a collapse toggle, then six view rows as icon + label: Home, My Files, Shared, and Trash always visible, with Requests and People below them under a foldable "Browse files by" header.
+Expanded:: Wide pane. Gradient `+ Create or upload` pill, account header with the user's name and a collapse toggle, then the view rows as icon + label: Home, My Files, Shared, the starred list, and Trash always visible, with Requests and People below them under a foldable "Browse files by" header.
 
 Collapsed:: Icon-only rail. `+` button, expand toggle, one icon per view. Each icon has a tooltip.
+
+== Starred items
+
+Where the rail offers the user's starred items depends on the style (issue #278):
+
+Google Drive:: A "Starred" destination ("Markiert" in German) right after "Shared with me". It opens link:../views/StarredView/[StarredView].
+OneDrive:: A "Favorites" destination ("Favoriten") right after "Shared". It opens the same view.
+Dropbox:: No destination of its own. After the destinations, before the divider with Requests and People, a foldable "Quick access" group ("Schnellzugriff") holds a foldable "Starred" sub-group that lists the starred items themselves (`QuickAccessGroup`). A folder opens in All files, a file in the preview dialog. Both groups remember whether they are open (link:../../hooks/useRailGroupOpen/[useRailGroupOpen]); the list scrolls inside the group once it is longer than about ten items, and it says so when nothing is starred. In the icon-only rail a star button opens the same list in a popover. A `?view=starred` address opens Home in this style (`viewForStyle`).
 
 State persists in `localStorage`.
 Icons keep the same x-position in both states; only the labels appear or fade.
@@ -19,6 +27,7 @@ At `max-width: 960px` the rail is a fixed overlay anchored under the topbar.
 | `onNewFolder` | "New folder" handler. When omitted (together with `onFilesPicked`) the rail renders a disabled `+` button.
 | `onFilesPicked` | "Upload files" handler.
 | `accountName` | Display name shown in the account header. Hidden when collapsed.
+| `onOpenStarredFolder` | Opens an own folder of the Dropbox style's starred list in My Files.
 |===
 
 == See also
@@ -26,6 +35,8 @@ At `max-width: 960px` the rail is a fixed overlay anchored under the topbar.
 * link:../CreateMenu/[CreateMenu]
 * link:../../hooks/useViewParam/[useViewParam]
 * link:../../hooks/useNavRailExpanded/[useNavRailExpanded]
+* link:../../hooks/useRailGroupOpen/[useRailGroupOpen]
+* link:../StarredItems/[StarredItems]
 * link:../../icons/[icons]
 
 == Navigation

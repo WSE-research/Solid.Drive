@@ -1,7 +1,9 @@
 /**
  * Page-header action strip for the active selection: Share, Copy link,
- * Delete, Download, Move to (stub, #36), Rename (stub, #36). Delete is
- * left out for a selection that must not be deleted (`canDelete`).
+ * Delete, Download, Star or Unstar, Move to (stub, #36), Rename (stub,
+ * #36). Delete is left out for a selection that must not be deleted
+ * (`canDelete`). Star is offered only inside a `StarredProvider`; its
+ * words are the style's ("Add to starred", "Favorite", "Star").
  *
  * A {@link ResizeObserver} drives progressive overflow: actions that
  * don't fit inline spill into a kebab dropdown so the strip never
@@ -22,7 +24,10 @@ import {
   RenameIcon,
   MoreHorizontalIcon,
   TrashIcon,
+  StarIcon,
+  UnstarIcon,
 } from '@/features/onedrive-layout/icons';
+import { useStarred } from '@/features/onedrive-layout/contexts/StarredContext';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 
 interface SelectionActionsProps {
@@ -46,11 +51,20 @@ interface ActionDef {
   label: string;
   onClick: () => void;
   stub?: boolean;
+  /** Estimated width, when it differs much from {@link ACTION_BUTTON_WIDTH}. */
+  width?: number;
 }
 
 // Approximate width of a single action button, used to determine how many fit inline.
 const ACTION_BUTTON_WIDTH = 110;
 const KEBAB_WIDTH = 44;
+// The star action's words can be long ("Remove from starred", "Aus
+// Favoriten entfernen"), so its width is estimated from its text: an icon
+// and padding, and an average width per character.
+const ICON_AND_PADDING_WIDTH = 48;
+const LABEL_CHARACTER_WIDTH = 7.5;
+
+const widthOf = (action: ActionDef): number => action.width ?? ACTION_BUTTON_WIDTH;
 
 const ActionButton: FunctionComponent<{ action: ActionDef }> = ({ action }) => (
   <button
@@ -79,6 +93,7 @@ export const SelectionActions: FunctionComponent<SelectionActionsProps> = ({
   onRename,
 }) => {
   const translate = useStyleLabel();
+  const { canStar, isStarred, setStarred } = useStarred();
   const containerRef = useRef<HTMLElement>(null);
   // Render all items inline until the first width measurement is available,
   // then re-render with overflow handling.
@@ -100,16 +115,42 @@ export const SelectionActions: FunctionComponent<SelectionActionsProps> = ({
   // whether useOneDriveActions will end up doing a soft or hard delete.
   const deleteLabel = translate('oneDriveLayout.action.moveToTrash', 'Move to bin');
 
+  // Star sits after the actions that work and before the placeholders, so
+  // the placeholders are the first to go to the overflow menu.
+  const starUri = selection?.uri;
+  const starName = selection?.name ?? '';
+  const starrable = !!starUri && canStar(starUri);
+  const starred = !!starUri && isStarred(starUri);
+  const starText = translate('oneDriveLayout.action.star', 'Add to starred');
+  const unstarText = translate('oneDriveLayout.action.unstar', 'Remove from starred');
+  const starLabel = starred ? unstarText : starText;
+  // Estimated from the longer of both words, so starring never moves the
+  // action between the strip and the overflow menu.
+  const starWidth = Math.max(
+    ACTION_BUTTON_WIDTH,
+    Math.ceil(ICON_AND_PADDING_WIDTH + LABEL_CHARACTER_WIDTH * Math.max(starText.length, unstarText.length)),
+  );
+
   const actions = useMemo<ActionDef[]>(
     () => [
       { Icon: ShareIcon,    label: translate('oneDriveLayout.action.share',    'Share'),     onClick: onShare },
       { Icon: LinkIcon,     label: translate('oneDriveLayout.action.link',     'Copy link'), onClick: onCopyLink },
       ...(canDelete ? [{ Icon: TrashIcon, label: deleteLabel, onClick: onDelete }] : []),
       { Icon: DownloadIcon, label: translate('oneDriveLayout.action.download', 'Download'),  onClick: onDownload },
+      ...(starrable
+        ? [
+            {
+              Icon: starred ? UnstarIcon : StarIcon,
+              label: starLabel,
+              onClick: () => void setStarred(starUri, !starred, starName),
+              width: starWidth,
+            },
+          ]
+        : []),
       { Icon: MoveToIcon,   label: translate('oneDriveLayout.action.moveTo',   'Move to'),   onClick: onMoveTo,   stub: true },
       { Icon: RenameIcon,   label: translate('oneDriveLayout.action.rename',   'Rename'),    onClick: onRename,   stub: true },
     ],
-    [translate, onShare, onCopyLink, deleteLabel, onDelete, canDelete, onDownload, onMoveTo, onRename],
+    [translate, onShare, onCopyLink, deleteLabel, onDelete, canDelete, onDownload, starrable, starred, starLabel, starWidth, starUri, starName, setStarred, onMoveTo, onRename],
   );
 
   // Reserve KEBAB_WIDTH only when overflow is actually needed, so the
@@ -117,11 +158,18 @@ export const SelectionActions: FunctionComponent<SelectionActionsProps> = ({
   // wouldn't show.
   const inlineCount = useMemo(() => {
     if (containerWidth === null) return actions.length;
-    const fitsAll = containerWidth >= actions.length * ACTION_BUTTON_WIDTH;
+    const fitsAll = containerWidth >= actions.reduce((sum, action) => sum + widthOf(action), 0);
     if (fitsAll) return actions.length;
     const usable = Math.max(0, containerWidth - KEBAB_WIDTH);
-    return Math.max(0, Math.min(actions.length, Math.floor(usable / ACTION_BUTTON_WIDTH)));
-  }, [containerWidth, actions.length]);
+    let used = 0;
+    let count = 0;
+    for (const action of actions) {
+      used += widthOf(action);
+      if (used > usable) break;
+      count += 1;
+    }
+    return count;
+  }, [containerWidth, actions]);
 
   const inlineActions = actions.slice(0, inlineCount);
   const overflowActions = actions.slice(inlineCount);

@@ -14,7 +14,8 @@ Switching between With you and By you resets the chip selection and the observed
 == Internal pieces
 
 * `SharedToolbar` renders the tabs, the chip dropdown, and the person filter.
-* `SharedSelectionToolbar` replaces the toolbar while a row is selected, exposing Open and Download plus a clearable selection count.
+* `SharedSelectionToolbar` replaces the toolbar while a row is selected, exposing Open, Download and the star action (in the style's words, see link:../../SelectionActions/[SelectionActions]) plus a clearable selection count. A shared item is starred under its container's address, as the owner's catalog names it.
+* Every row shows link:../../StarMark/[StarMark] when its item is starred.
 * `SharedBody` wraps `SharedFilesTable` per tab.
 * `SharedFilesTable` renders the flat With you and By you rows.
 * `useObservedSharedTypes` collects schema.org class observations from child tables and derives the chip set.

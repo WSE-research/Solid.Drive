@@ -353,6 +353,9 @@
     "recent": "Startseite",
     "myFiles": "Meine Dateien",
     "shared": "Geteilt",
+    "starred": "Markiert",
+    "quickAccess": "Schnellzugriff",
+    "quickAccessStarredEmpty": "Füge Dateien und Ordner zu den Favoriten hinzu, damit sie hier erscheinen.",
     "requests": "Anfragen",
     "people": "Personen",
     "trash": "Papierkorb",
@@ -372,9 +375,25 @@
       "owner": "Besitzer"
     },
     "ownerMe": "Ich",
+    "starMark": "Markiert",
     "styleLabels": {
       "onedrive": {
-        "myFiles": "Eigene Dateien"
+        "myFiles": "Eigene Dateien",
+        "starred": "Favoriten",
+        "starMark": "Favorit",
+        "action": {
+          "star": "Zu Favoriten hinzufügen",
+          "unstar": "Aus Favoriten entfernen"
+        },
+        "starredView": {
+          "empty": "Noch keine Favoriten. Füge Dateien und Ordner zu den Favoriten hinzu, um sie hier schnell wiederzufinden.",
+          "loading": "Favoriten werden geladen…",
+          "readFailed": "Deine Favoriten konnten nicht geladen werden. Die Liste zeigt, was zuvor geladen wurde."
+        },
+        "toast": {
+          "starFail": "„{{name}}\" konnte nicht zu den Favoriten hinzugefügt werden",
+          "unstarFail": "„{{name}}\" konnte nicht aus den Favoriten entfernt werden"
+        }
       },
       "dropbox": {
         "myFiles": "Alle Dateien",
@@ -389,6 +408,16 @@
           "modified": "Zuletzt geändert",
           "size": "Größe",
           "sharing": "Zugriff"
+        },
+        "starred": "Favoriten",
+        "starMark": "Favorit",
+        "action": {
+          "star": "Zu Favoriten hinzufügen",
+          "unstar": "Aus Favoriten entfernen"
+        },
+        "toast": {
+          "starFail": "„{{name}}\" konnte nicht zu den Favoriten hinzugefügt werden",
+          "unstarFail": "„{{name}}\" konnte nicht aus den Favoriten entfernt werden"
         }
       },
       "gdrive": {
@@ -449,6 +478,8 @@
       "delete": "Löschen",
       "moveToTrash": "In den Papierkorb",
       "download": "Herunterladen",
+      "star": "Markieren",
+      "unstar": "Markierung entfernen",
       "open": "Öffnen",
       "moveTo": "Verschieben",
       "rename": "Umbenennen",
@@ -468,7 +499,9 @@
       "deleteConfirmPermanent": "„{{name}}\" löschen? Dies kann nicht rückgängig gemacht werden.",
       "deleteSuccess": "„{{name}}\" in den Papierkorb verschoben",
       "deleteSuccessPermanent": "„{{name}}\" gelöscht",
-      "deleteFail": "Löschen fehlgeschlagen"
+      "deleteFail": "Löschen fehlgeschlagen",
+      "starFail": "„{{name}}\" konnte nicht markiert werden",
+      "unstarFail": "Die Markierung von „{{name}}\" konnte nicht entfernt werden"
     },
     "preview": {
       "loading": "Vorschau wird geladen…",
@@ -523,6 +556,11 @@
         "opened": "Geöffnet",
         "owner": "Besitzer"
       }
+    },
+    "starredView": {
+      "empty": "Noch nichts markiert. Markiere Dateien und Ordner, um sie hier schnell wiederzufinden.",
+      "loading": "Markierte Elemente werden geladen…",
+      "readFailed": "Die markierten Elemente konnten nicht geladen werden. Die Liste zeigt, was zuvor geladen wurde."
     },
     "peopleView": {
       "heading": "Personen",

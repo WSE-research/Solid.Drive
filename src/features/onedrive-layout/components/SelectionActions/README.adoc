@@ -1,10 +1,12 @@
 = SelectionActions
 
-Action strip rendered in the page header when something is selected. Shows Share, Copy link, Delete (relabeled "Move to bin" for both files and folders), and Download, plus Move to and Rename stubs reserved for follow-up work.
+Action strip rendered in the page header when something is selected. Shows Share, Copy link, Delete (relabeled "Move to bin" for both files and folders), Download, and the star action, plus Move to and Rename stubs reserved for follow-up work.
+
+The star action stars or unstars the selection through link:../../contexts/StarredContext/[StarredContext], under the address the selection stands for: a file's container, a folder, or a plain file. Its words are the style's: "Add to starred" and "Remove from starred" in the Google Drive style ("Markieren", "Markierung entfernen"), "Favorite" and "Remove from favorites" in the OneDrive style, "Star" and "Unstar" in the Dropbox style. It is offered only inside a `StarredProvider` and for an address that can be starred, so the strip outside the layout looks as before. It sits after Download and before the stubs, so the stubs go to the overflow menu first.
 
 A single `onDelete` action covers both kinds of selection, moving whichever one is selected to the Recycle bin. The "Move to bin" label reflects the common case, not a guarantee: `useOneDriveActions` falls back to a permanent delete when soft delete's prerequisites (storage root, catalog, owner) aren't resolved yet, something this component has no way to know ahead of the click. Permanently deleting on purpose happens from the Recycle bin instead. See link:../views/TrashView/[TrashView].
 
-A `ResizeObserver` watches the strip's width, and actions that no longer fit inline spill into a kebab dropdown on the right so the row never wraps. Renders nothing when `selection` is `null`.
+A `ResizeObserver` watches the strip's width, and actions that no longer fit inline spill into a kebab dropdown on the right so the row never wraps. Every action counts as 110px, except the star action, whose width is estimated from the longer of its two labels; starring therefore never moves it between the strip and the menu. At 1280px the Google Drive and OneDrive styles put the star action in the menu, the Dropbox style keeps it inline. Renders nothing when `selection` is `null`.
 
 == Props
 
@@ -34,4 +36,5 @@ link:../[onedrive-layout/components]
 
 .Uses
 * link:../../hooks/useSelectedResource/[useSelectedResource]
+* link:../../contexts/StarredContext/[StarredContext]
 * link:../../icons/[icons]
