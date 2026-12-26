@@ -232,6 +232,7 @@ test("Google Drive: Home shows recently changed folders, items shared with the u
     { name: "Archive", title: "Archive", modified: new Date(Date.UTC(2021, 0, 15, 12)), folder: true, parentUri: parni.pod.storageRoot },
   ]);
   await addContact(parni.authedFetch, parni.pod.webId, UNREACHABLE_CONTACT);
+  let unreachableContactRemoved = false;
 
   try {
     const { page, close } = await openAs(browser, parni, "gdrive", "recent");
@@ -284,6 +285,18 @@ test("Google Drive: Home shows recently changed folders, items shared with the u
     await navigateToView(page, "Home");
     await expect(starred.locator(".odl-home-row").filter({ hasText: "Holiday Menu" })).toBeVisible({ timeout: UI_TIMEOUTS.long });
     await expect(folders.locator(".odl-home-card__name")).toHaveText(["Projects", "Archive"]);
+
+    // Without the unreachable contact the status line goes away; the
+    // documentation screenshots show Home in that normal state.
+    await removeContact(parni.authedFetch, parni.pod.webId, UNREACHABLE_CONTACT);
+    unreachableContactRemoved = true;
+    await page.reload();
+    await expect(home).toBeVisible({ timeout: UI_TIMEOUTS.long });
+    await expect(sharedRow).toBeVisible({ timeout: UI_TIMEOUTS.long });
+    await expect(starred.locator(".odl-home-row").filter({ hasText: "Holiday Menu" })).toBeVisible({ timeout: UI_TIMEOUTS.long });
+    await expect(sharedSection.getByText("Items of some contacts could not be loaded", { exact: false })).toHaveCount(0, {
+      timeout: UI_TIMEOUTS.long,
+    });
     // The cards are a tonal surface, light and dark.
     const card = folders.locator(".odl-home-card").first();
     await expect(card).toHaveCSS("background-color", "rgb(240, 244, 249)");
@@ -312,7 +325,7 @@ test("Google Drive: Home shows recently changed folders, items shared with the u
 
     await close();
   } finally {
-    await removeContact(parni.authedFetch, parni.pod.webId, UNREACHABLE_CONTACT);
+    if (!unreachableContactRemoved) await removeContact(parni.authedFetch, parni.pod.webId, UNREACHABLE_CONTACT);
   }
 });
 
