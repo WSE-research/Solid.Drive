@@ -382,6 +382,12 @@ npm run dev      # http://localhost:5173</code></pre>
       // Theme × color-scheme switcher: swap the showcase image.
       (function () {
         var state = { theme: 'dark', scheme: 'indigo' };
+        // The values a button may set. The image address is built only from
+        // these, never from the text of a button's data-value attribute.
+        var choices = {
+          theme: ['dark', 'light'],
+          scheme: ['indigo', 'emerald', 'amber', 'rose']
+        };
         var img = document.getElementById('showcase-image');
         function update() {
           img.src = 'assets/img/showcase/my-files-' + state.theme + '-' + state.scheme + '.png';
@@ -394,7 +400,10 @@ npm run dev      # http://localhost:5173</code></pre>
           group.addEventListener('click', function (event) {
             var button = event.target.closest('button[data-value]');
             if (!button) return;
-            state[axis] = button.getAttribute('data-value');
+            var allowed = Object.prototype.hasOwnProperty.call(choices, axis) ? choices[axis] : [];
+            var index = allowed.indexOf(button.getAttribute('data-value'));
+            if (index === -1) return;
+            state[axis] = allowed[index];
             group.querySelectorAll('button').forEach(function (b) {
               b.classList.toggle('is-active', b === button);
             });

@@ -237,6 +237,7 @@
     "remove": "Entfernen",
     "name": "Name",
     "avatarUploaded": "Avatar erfolgreich hochgeladen",
+    "avatarTypeUnsupported": "Wähle ein Bild im Format PNG, JPEG, GIF, WebP oder AVIF.",
     "profileSaved": "Profil erfolgreich gespeichert",
     "invalidWebId": "WebID muss eine gültige http(s)://-URL sein",
     "requestAccess": "Zugriff anfragen",

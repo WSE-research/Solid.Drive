@@ -9,7 +9,7 @@ import type { FunctionComponent } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
 import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
-import { useProfile } from "@/features/profile/hooks/useProfile";
+import { AVATAR_EXTENSIONS, UnsupportedAvatarTypeError, useProfile } from "@/features/profile/hooks/useProfile";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { getInitial } from "@/shared/utils";
 import { Avatar } from "@/shared/components/Avatar";
@@ -17,6 +17,9 @@ import { Avatar } from "@/shared/components/Avatar";
 /**
  * Props for the ProfileInput component.
  */
+/** The file picker offers only the picture formats an avatar may have. */
+const AVATAR_ACCEPT = [...AVATAR_EXTENSIONS.keys()].join(",");
+
 type ProfileInputProps = {
   label: string;
   value: string;
@@ -92,6 +95,10 @@ export const ProfileCard: FunctionComponent = () => {
       await uploadAvatar(selectedFile);
       showSuccess(translate("profileSidebar.avatarUploaded"));
     } catch (error) {
+      if (error instanceof UnsupportedAvatarTypeError) {
+        showError(translate("profileSidebar.avatarTypeUnsupported"));
+        return;
+      }
       showError(`Avatar upload failed: ${(error as Error).message}`);
     }
   };
@@ -133,7 +140,7 @@ export const ProfileCard: FunctionComponent = () => {
           <label className="avatar avatar--upload">
             <input
               type="file"
-              accept="image/*"
+              accept={AVATAR_ACCEPT}
               style={{ display: "none" }}
               disabled={isBusy}
               onChange={handleAvatarFileChange}
