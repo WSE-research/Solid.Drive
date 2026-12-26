@@ -162,12 +162,16 @@ test("Google Drive: stars a file and a folder, lists them under Starred after a 
   const catalog = await (await peach.authedFetch(peach.pod.catalogUri, { cache: "no-store" })).text();
   expect(catalog).not.toContain(BOOKMARK);
 
-  // Privacy: the document has its own rule naming only the owner, and
-  // another signed-in user cannot read it.
+  // Privacy: the document has its own rule naming only the owner. A
+  // contact the owner shares with can read the app container and its
+  // catalog (sharing grants that, with acl:default), but not the stars.
   const acl = await (await peach.authedFetch(`${peach.pod.appContainer}starred.ttl.acl`, { cache: "no-store" })).text();
   expect(acl).toContain(peach.pod.webId);
   expect(acl).not.toContain(parni.pod.webId);
   expect(acl).not.toMatch(/agentClass|acl:default|acl#default/);
+  await grantDiscoveryAccess(peach.authedFetch, peach.pod, parni.pod.webId);
+  const catalogAsParni = await parni.authedFetch(peach.pod.catalogUri, { cache: "no-store" });
+  expect(catalogAsParni.status).toBe(200);
   const asParni = await parni.authedFetch(`${peach.pod.appContainer}starred.ttl`, { cache: "no-store" });
   expect([401, 403]).toContain(asParni.status);
   await first.close();
