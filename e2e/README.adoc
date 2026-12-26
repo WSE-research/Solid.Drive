@@ -90,6 +90,7 @@ app's profile-driven UI needs (`pim:storage`, `foaf:name`,
 `ldp:inbox`, `dcat:catalog`, plus public `acl:Append` on the inbox).
 `removeProfileStorage` strips `pim:storage` back out to exercise the
 storage-discovery walk.
+`seedCatalogRows` writes many catalog rows at once with the modified dates given: file rows without a file behind them, and folder rows with their container. `removeContact` undoes `addContact`.
 
 | `e2e/helpers/ui-actions.ts`
 | UI helpers: add contact, request access, approve or deny, revoke
@@ -176,6 +177,9 @@ permanently" bypassing the Recycle bin, share dialog.
 
 | `e2e/tests/starred.spec.ts`
 | Starred items (issue #278) on CSS: in the Google Drive style a file and a folder are starred from the selection actions, marked in My Drive, kept in `my-solid-app/starred.ttl` as W3C bookmarks with an owner-only access rule (the second user gets 401 or 403 for it), and listed newest first under Starred after a new sign-in, where they open and a star is removed; in the OneDrive style Favorites follows Shared, a favorite moved to the Recycle bin is hidden with its star kept, comes back with a restore, and loses its star when deleted for good; in the Dropbox style the Quick access group lists a contact's shared file starred from the Shared view, opens it, folds away and remembers it, shows the list in the icon-only rail, and hides the item once the owner stops sharing it while its star stays.
+
+| `e2e/tests/recent-and-home.spec.ts`
+| Recent and Home (issue #279) on CSS: in the Google Drive style the sidebar reads Home, My Drive, Shared with me, Recent, Starred, Trash; Recent lists 65 catalog rows seeded with `seedCatalogRows` newest first under the Today, Yesterday and Older headings with a "Date modified" column, shows 50 and the rest after scrolling to the end, filters all of them, opens a folder row in My Drive, and comes back after a reload of its address; Home shows the recently changed folders as cards, a file a contact shares (with a status line for another contact whose Pod cannot be reached) and the starred items, each "See all" opens its destination, and a card opens its folder; the OneDrive style's Home says "No recent files yet. …" on an empty Pod, and the Dropbox style's Home keeps the recent list, also for a `?view=recently-changed` address.
 
 | `e2e/tests/trash.spec.ts`
 | The Recycle bin, picking up from a file already moved to `trash/`:

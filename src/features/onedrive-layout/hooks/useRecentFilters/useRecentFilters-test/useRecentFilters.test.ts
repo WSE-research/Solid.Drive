@@ -100,6 +100,56 @@ describe('useRecentFilters', () => {
     expect(result.current.visibleEntries[9].title).toBe('entry-5');
   });
 
+  it('returns every match, newest first, when asked for all of them', () => {
+    const entries = Array.from({ length: 120 }, (_unused, index) =>
+      makeEntry({
+        uri: `https://x/${index}/index.ttl`,
+        title: `entry-${index}`,
+        modified: new Date(2026, 0, 1, 0, index).toISOString(),
+      }),
+    );
+    const { result } = renderHook(() =>
+      useRecentFilters({ catalogEntries: entries, ownerName: 'Alice', limit: null }),
+    );
+    expect(result.current.visibleEntries).toHaveLength(120);
+    expect(result.current.visibleEntries[0].title).toBe('entry-119');
+    expect(result.current.visibleEntries[119].title).toBe('entry-0');
+  });
+
+  it('filters all entries, not only the newest, when asked for all of them', () => {
+    const entries = Array.from({ length: 120 }, (_unused, index) =>
+      makeEntry({
+        uri: `https://x/${index}/index.ttl`,
+        title: index === 0 ? 'The oldest report' : `entry-${index}`,
+        modified: new Date(2026, 0, 1, 0, index).toISOString(),
+      }),
+    );
+    const { result } = renderHook(() =>
+      useRecentFilters({ catalogEntries: entries, ownerName: 'Alice', limit: null }),
+    );
+    act(() => result.current.setQuery('oldest'));
+    expect(result.current.visibleEntries.map((entry) => entry.title)).toEqual(['The oldest report']);
+  });
+
+  it('offers one Folder chip for folder rows, not a second one for their folder class, and it keeps only those', () => {
+    const folder = makeEntry({
+      uri: 'https://x/projects/',
+      title: 'Projects',
+      conformsTo: 'https://purl.org/solid-drive/catalog#Folder',
+      mediaType: '',
+    });
+    const file = makeEntry({ uri: 'https://x/a/index.ttl', title: 'a' });
+    const { result } = renderHook(() =>
+      useRecentFilters({ catalogEntries: [folder, file], ownerName: 'Alice', limit: null }),
+    );
+    const folderChip = result.current.chips.find((chip) => chip.id === '__folder__');
+    expect(folderChip).toBeDefined();
+    expect(result.current.chips.filter((chip) => chip.label === 'Folder')).toHaveLength(1);
+    expect(result.current.chips.some((chip) => chip.id.includes('solid-drive/catalog#Folder'))).toBe(false);
+    act(() => result.current.toggleChip('__folder__'));
+    expect(result.current.visibleEntries.map((entry) => entry.title)).toEqual(['Projects']);
+  });
+
   it('derives the chip set from the catalog entries', () => {
     const a = makeEntry({ uri: 'https://x/a/index.ttl', conformsTo: 'http://schema.org/ImageObject' });
     const b = makeEntry({ uri: 'https://x/b/index.ttl', conformsTo: 'http://schema.org/VideoObject' });

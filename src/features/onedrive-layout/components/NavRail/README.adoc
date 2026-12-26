@@ -2,9 +2,13 @@
 
 Left navigation pane for the OneDrive layout. Two states driven by `useNavRailExpanded`:
 
-Expanded:: Wide pane. Gradient `+ Create or upload` pill, account header with the user's name and a collapse toggle, then the view rows as icon + label: Home, My Files, Shared, the starred list, and Trash always visible, with Requests and People below them under a foldable "Browse files by" header.
+Expanded:: Wide pane. Gradient `+ Create or upload` pill, account header with the user's name and a collapse toggle, then the view rows as icon + label: Home, My Files, Shared, Recent (Google Drive style only), the starred list, and Trash always visible, with Requests and People below them under a foldable "Browse files by" header.
 
 Collapsed:: Icon-only rail. `+` button, expand toggle, one icon per view. Each icon has a tooltip.
+
+== Recent
+
+Only the Google Drive style has a Recent destination ("Zuletzt" in German), between "Shared with me" and "Starred", so its sidebar reads Home, My Drive, Shared with me, Recent, Starred, Trash, then Requests and People after the divider (issue #279). It opens link:../views/RecentView/[RecentView] with every recently changed item (view id `recently-changed`), and uses the clock icon. The Dropbox and OneDrive styles have no Recent destination: their Home is the recent list, and a `?view=recently-changed` address opens Home there (`viewForStyle`).
 
 == Starred items
 

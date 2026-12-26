@@ -33,28 +33,36 @@ beforeEach(() => {
 });
 
 describe('sidebar words and order in the Google Drive style', () => {
-  it('reads New, Home, My Drive, Shared with me, Starred, Trash, Requests, People in English', async () => {
+  it('reads New, Home, My Drive, Shared with me, Recent, Starred, Trash, Requests, People in English', async () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
     await renderRail('en');
     const labels = railLabels();
-    const wanted = ['New', 'Home', 'My Drive', 'Shared with me', 'Starred', 'Trash', 'Requests', 'People'];
+    const wanted = ['New', 'Home', 'My Drive', 'Shared with me', 'Recent', 'Starred', 'Trash', 'Requests', 'People'];
     expect(labels.filter((label) => wanted.includes(label))).toEqual(wanted);
   });
 
-  it('reads Neu, Startseite, Meine Ablage, Für mich freigegeben, Markiert, Papierkorb in German', async () => {
+  it('reads Neu, Startseite, Meine Ablage, Für mich freigegeben, Zuletzt, Markiert, Papierkorb in German, in that order', async () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
     await renderRail('de');
     const labels = railLabels();
-    for (const word of ['Neu', 'Startseite', 'Meine Ablage', 'Für mich freigegeben', 'Markiert', 'Papierkorb']) {
-      expect(labels).toContain(word);
-    }
+    const wanted = ['Neu', 'Startseite', 'Meine Ablage', 'Für mich freigegeben', 'Zuletzt', 'Markiert', 'Papierkorb'];
+    expect(labels.filter((label) => wanted.includes(label))).toEqual(wanted);
   });
 
-  it('adds no Recent destination yet (issue #279)', async () => {
+  it('marks Recent as the current page on ?view=recently-changed', async () => {
     localStorage.setItem('solid-drive.style', 'gdrive');
+    window.history.replaceState({}, '', '/?view=recently-changed');
     await renderRail('en');
-    const labels = railLabels();
-    expect(labels).not.toContain('Recent');
+    expect(screen.getByRole('button', { name: 'Recent' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('button', { name: 'Home' })).not.toHaveAttribute('aria-current');
+  });
+
+  it.each(['dropbox', 'onedrive'])('offers no Recent destination in the %s style, and marks Home on ?view=recently-changed', async (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    window.history.replaceState({}, '', '/?view=recently-changed');
+    await renderRail('en');
+    expect(railLabels()).not.toContain('Recent');
+    expect(screen.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
   });
 
   it('keeps Solid.Drive words for the other styles', async () => {

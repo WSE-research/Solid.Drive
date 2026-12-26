@@ -2,8 +2,12 @@ import { expect, type Page } from "@playwright/test";
 import { APP_EVENTS, STORAGE_KEYS, UI_TIMEOUTS } from "../config";
 import { shot } from "./screenshots";
 
-/** One of the seven OneDriveLayout views. Mirrors `ViewId` in useViewParam. */
-export type ViewId = "recent" | "my-files" | "shared" | "starred" | "requests" | "people" | "trash";
+/**
+ * One of the eight OneDriveLayout views. Mirrors `ViewId` in useViewParam:
+ * `recent` is Home, `recently-changed` the Recent view of the Google Drive
+ * style.
+ */
+export type ViewId = "recent" | "recently-changed" | "my-files" | "shared" | "starred" | "requests" | "people" | "trash";
 
 /**
  * Switches an already-authenticated page into the OneDrive shell and

@@ -549,12 +549,39 @@
     },
     "recentView": {
       "heading": "Recent",
-      "empty": "No recent files yet, anything you open will show up here.",
+      "empty": "No recent files yet. Files you add or change will show up here.",
+      "noMatch": "No recent files match the filter.",
       "loading": "Loading recent files…",
+      "showMore": "Show more",
       "column": {
         "name": "Name",
         "opened": "Opened",
         "owner": "Owner"
+      },
+      "period": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "thisWeek": "Earlier this week",
+        "thisMonth": "Earlier this month",
+        "thisYear": "Earlier this year",
+        "older": "Older"
+      }
+    },
+    "homeView": {
+      "seeAll": "See all",
+      "sectionFailed": "This section could not be shown.",
+      "folders": {
+        "title": "Recently changed folders",
+        "empty": "Folders you create or change will show up here.",
+        "loading": "Loading folders…",
+        "failed": "Your folders could not be loaded.",
+        "changed": "Changed {{date}}"
+      },
+      "shared": {
+        "title": "Recently shared with you",
+        "empty": "Nothing has been shared with you yet.",
+        "loading": "Loading shared items…",
+        "failed": "Items of some contacts could not be loaded: their Pod could not be reached."
       }
     },
     "starredView": {

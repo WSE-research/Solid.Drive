@@ -278,6 +278,95 @@ INSERT DATA {
   return { instanceUri, binaryUri, containerUri };
 }
 
+/** One catalog row for {@link seedCatalogRows}. */
+export type CatalogRowSeed = {
+  /** The item's name; names its container, encoded as Solid.Drive stores it. */
+  name: string;
+  /** Written to `dcterms:title`. */
+  title: string;
+  /** Written to `dcterms:modified`. */
+  modified: Date;
+  /** A folder gets a folder row and an empty container; a file gets a file row only, without a file behind it. */
+  folder?: boolean;
+  /** The container the item is in; the app container when left out. */
+  parentUri?: string;
+};
+
+/**
+ * Writes many catalog rows at once, with the modified dates given, for the
+ * lists that only read the catalog (Recent, Home's folders). A file row has
+ * the shape {@link seedFile} writes, but no `index.ttl` and no binary, so it
+ * must not be opened. A folder row has the shape the app's "New folder"
+ * writes, and its container is created, so it opens in My Files.
+ *
+ * @param authedFetch - DPoP-bound fetch authenticated as the pod owner
+ * @param pod - the pod whose catalog gets the rows
+ * @param rows - the rows to write
+ * @returns the row addresses: a file's `index.ttl`, a folder's container
+ */
+export async function seedCatalogRows(
+  authedFetch: typeof fetch,
+  pod: PodIdentity,
+  rows: readonly CatalogRowSeed[],
+): Promise<string[]> {
+  await ensureCatalogExists(authedFetch, pod);
+  const statements: string[] = [];
+  const uris: string[] = [];
+  for (const row of rows) {
+    const parentUri = row.parentUri ?? pod.appContainer;
+    const segment = encodeURIComponent(row.name);
+    const title = row.title.replace(/"/g, '\\"');
+    const modified = `"${row.modified.toISOString()}"^^xsd:dateTime`;
+    if (row.folder) {
+      const folderUri = `${parentUri}${segment}/`;
+      const put = await authedFetch(folderUri, { method: "PUT", headers: { "Content-Type": TURTLE }, body: "" });
+      if (!put.ok) throw new Error(`PUT ${folderUri} returned ${put.status}`);
+      statements.push(`  <${pod.catalogUri}> dcat:dataset <${folderUri}> .
+  <${folderUri}> a dcat:Dataset, sd:Folder ;
+    dcterms:conformsTo <${FOLDER_CLASS_URI}> ;
+    dcterms:title "${title}" ;
+    dcterms:modified ${modified} ;
+    dcterms:publisher <${pod.webId}> ;
+    sd:hasParent <${parentUri}> .`);
+      uris.push(folderUri);
+      continue;
+    }
+    const instanceUri = `${parentUri}${segment}/index.ttl`;
+    const distUri = `${instanceUri}#distribution`;
+    statements.push(`  <${pod.catalogUri}> dcat:dataset <${instanceUri}> .
+  <${instanceUri}> a dcat:Dataset ;
+    dcterms:conformsTo <http://schema.org/DigitalDocument> ;
+    dcterms:title "${title}" ;
+    dcterms:modified ${modified} ;
+    dcterms:publisher <${pod.webId}> ;
+    sd:hasParent <${parentUri}> ;
+    dcat:distribution <${distUri}> .
+  <${distUri}> a dcat:Distribution ;
+    dcat:accessURL <${parentUri}${segment}/${segment}> ;
+    dcat:mediaType "application/pdf" ;
+    dcat:byteSize 0 .`);
+    uris.push(instanceUri);
+  }
+
+  const sparqlUpdate = `PREFIX dcat: <http://www.w3.org/ns/dcat#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX sd: <${SDCAT_NAMESPACE}>
+
+INSERT DATA {
+${statements.join("\n")}
+}`;
+  const response = await authedFetch(pod.catalogUri, {
+    method: "PATCH",
+    headers: { "Content-Type": SPARQL_UPDATE },
+    body: sparqlUpdate,
+  });
+  if (!response.ok) {
+    throw new Error(`PATCH ${pod.catalogUri} returned ${response.status} ${response.statusText}`);
+  }
+  return uris;
+}
+
 async function discoverAclUri(authedFetch: typeof fetch, resourceUri: string): Promise<string> {
   const head = await authedFetch(resourceUri, { method: "HEAD" });
   if (!head.ok) throw new Error(`HEAD ${resourceUri} returned ${head.status}`);
@@ -564,6 +653,35 @@ export async function addContact(
 ): Promise<void> {
   const profileDocUri = viewerWebId.split("#")[0];
   await patchProfile(authedFetch, profileDocUri, `<${viewerWebId}> foaf:knows <${contactWebId}> .`);
+}
+
+/**
+ * Removes a contact that {@link addContact} added, so a contact a test
+ * made up does not stay in the profile for the next tests.
+ *
+ * @param authedFetch - DPoP-bound fetch authenticated as the viewer
+ * @param viewerWebId - WebID of the viewer whose profile is being patched
+ * @param contactWebId - WebID being removed as a contact
+ */
+export async function removeContact(
+  authedFetch: typeof fetch,
+  viewerWebId: string,
+  contactWebId: string,
+): Promise<void> {
+  const profileDocUri = viewerWebId.split("#")[0];
+  const body = `@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix solid: <http://www.w3.org/ns/solid/terms#> .
+
+<> a solid:InsertDeletePatch;
+  solid:deletes { <${viewerWebId}> foaf:knows <${contactWebId}> . } .`;
+  const response = await authedFetch(profileDocUri, {
+    method: "PATCH",
+    headers: { "Content-Type": N3_PATCH },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`PATCH ${profileDocUri} returned ${response.status} ${response.statusText}`);
+  }
 }
 
 /**

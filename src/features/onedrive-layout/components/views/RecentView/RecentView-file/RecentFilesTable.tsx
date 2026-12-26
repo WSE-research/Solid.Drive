@@ -9,8 +9,9 @@
 
 import type { FunctionComponent } from 'react';
 import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
+import { isFolderEntry } from '@/infrastructure/solid/catalog';
 import type { CatalogEntry } from '@/types';
-import { pickFileIcon } from '@/features/onedrive-layout/formatting';
+import { pickFileIcon, pickFolderIcon } from '@/features/onedrive-layout/formatting';
 import {
   containerUriFromCatalogUri,
   formatRowDate,
@@ -20,7 +21,12 @@ import {
 } from '@/features/onedrive-layout/formatting';
 import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 
-interface RecentRowProps {
+/**
+ * Props for {@link RecentRow}.
+ *
+ * @public
+ */
+export interface RecentRowProps {
   entry: CatalogEntry;
   ownerName: string;
   onOpen: (entry: CatalogEntry) => void;
@@ -29,14 +35,22 @@ interface RecentRowProps {
 const formatOpened = (modified: string | undefined): string =>
   formatRowDate(modified, undefined, '');
 
-const RecentRow: FunctionComponent<RecentRowProps> = ({ entry, ownerName, onOpen }) => {
+/**
+ * One row of a recent list: the icon, the name with its folder, the date it
+ * was last modified, and the owner. A folder row gets the folder icon.
+ *
+ * @public
+ */
+export const RecentRow: FunctionComponent<RecentRowProps> = ({ entry, ownerName, onOpen }) => {
   const fileName = safeDecodeUriTail(entry.uri);
   const title = entry.title || fileName;
-  const { Icon } = pickFileIcon({
-    name: title,
-    mediaType: entry.mediaType,
-    conformsTo: entry.conformsTo,
-  });
+  const { Icon } = isFolderEntry(entry)
+    ? pickFolderIcon()
+    : pickFileIcon({
+        name: title,
+        mediaType: entry.mediaType,
+        conformsTo: entry.conformsTo,
+      });
   const parent = parentFolderLabel(entry.uri);
   const handleOpen = () => onOpen(entry);
   return (
@@ -104,7 +118,7 @@ export const RecentFilesTable: FunctionComponent<RecentFilesTableProps> = ({
       <p className="odl-recent-empty">
         {translate(
           'oneDriveLayout.recentView.empty',
-          'No recent files yet — anything you open will show up here.',
+          'No recent files yet. Files you add or change will show up here.',
         )}
       </p>
     );

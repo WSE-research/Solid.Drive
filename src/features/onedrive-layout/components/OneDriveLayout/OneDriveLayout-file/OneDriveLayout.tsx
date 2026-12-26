@@ -45,6 +45,7 @@ import { ShareDialog } from '@/features/onedrive-layout/components/ShareDialog';
 import { useRefreshCatalogsOnFocus } from '@/shared/hooks/useRefreshCatalogsOnFocus';
 import { CloseIcon } from '@/features/onedrive-layout/icons';
 import { RecentView } from '@/features/onedrive-layout/components/views/RecentView';
+import { HomeView } from '@/features/onedrive-layout/components/views/HomeView';
 import { MyFilesView } from '@/features/onedrive-layout/components/views/MyFilesView';
 import { SharedView } from '@/features/onedrive-layout/components/views/SharedView';
 import { RequestsView } from '@/features/onedrive-layout/components/views/RequestsView';
@@ -55,7 +56,7 @@ import { StarredProvider } from '@/features/onedrive-layout/contexts/StarredCont
 import type { SolidContainerUri } from '@ldo/connected-solid';
 import { containerUriFromCatalogUri } from '@/features/onedrive-layout/formatting';
 import { checkItemRow } from '@/infrastructure/solid/catalogRowTarget';
-import { useViewParam, viewForStyle, type ViewId } from '@/features/onedrive-layout/hooks/useViewParam';
+import { hasSeparateRecent, useViewParam, viewForStyle, type ViewId } from '@/features/onedrive-layout/hooks/useViewParam';
 import { useStylePreference } from '@/features/onedrive-layout/hooks/useThemePreference';
 import { useMyFilesSort } from '@/features/onedrive-layout/hooks/useMyFilesSort';
 import { useSelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
@@ -79,6 +80,7 @@ const NOOP = (): void => {};
 /** Same keys as the rail items, so one override renames both. */
 const VIEW_TITLE_KEYS: Record<ViewId, string> = {
   recent: 'oneDriveLayout.recent',
+  'recently-changed': 'oneDriveLayout.recentView.heading',
   'my-files': 'oneDriveLayout.myFiles',
   shared: 'oneDriveLayout.shared',
   starred: 'oneDriveLayout.starred',
@@ -96,8 +98,11 @@ export const OneDriveLayout: FunctionComponent = () => {
   const translate = useStyleLabel();
   const [style] = useStylePreference();
   const [requestedView, setView] = useViewParam();
-  // The Dropbox style has no Starred destination; it shows Home instead.
+  // A destination the style does not have (Starred in Dropbox, Recent in
+  // Dropbox and OneDrive) shows Home instead.
   const view = viewForStyle(requestedView, style);
+  // Where the product has a Recent destination, Home is an overview.
+  const homeIsOverview = hasSeparateRecent(style);
   const [navRailExpanded] = useNavRailExpanded();
   const createPlacement = useCreatePlacement();
   const [searchValue, setSearchValue] = useState('');
@@ -224,8 +229,8 @@ export const OneDriveLayout: FunctionComponent = () => {
 
   const handleShare = useCallback(() => setShareOpen(true), []);
 
-  // A starred folder of the user's own opens in My Files.
-  const openStarredFolder = useCallback(
+  // An own folder (starred, or picked on Home or in Recent) opens in My Files.
+  const openOwnFolder = useCallback(
     (uri: string) => {
       setCurrentUri(uri as SolidContainerUri);
       setView('my-files');
@@ -246,13 +251,14 @@ export const OneDriveLayout: FunctionComponent = () => {
     clear();
   }
 
-  // Shared, People, and Recent each render their own toolbar inline,
-  // so we suppress the standard page-header for those views. Shared
-  // additionally takes over the main grid slot.
+  // Shared, People, and the recent list each render their own toolbar
+  // inline, so we suppress the standard page-header for those views. Shared
+  // additionally takes over the main grid slot. Home as an overview keeps
+  // the page header with its title.
   const isMyFilesView = view === 'my-files';
   const isSharedView = view === 'shared';
   const isPeopleView = view === 'people';
-  const isRecentView = view === 'recent';
+  const isRecentView = (view === 'recent' && !homeIsOverview) || view === 'recently-changed';
 
   return (
     <StarredProvider storageRootUri={storageRootUri} catalogUri={catalogUri}>
@@ -283,7 +289,7 @@ export const OneDriveLayout: FunctionComponent = () => {
           onNewFolder={requestNewFolder}
           onFilesPicked={handleFilesPicked}
           accountName={profileName}
-          onOpenStarredFolder={openStarredFolder}
+          onOpenStarredFolder={openOwnFolder}
         />
         {/* While a My Files selection is active its action strip takes the
             whole title row, as the other commands give way to the selection. */}
@@ -369,8 +375,14 @@ export const OneDriveLayout: FunctionComponent = () => {
                   refreshNonce={refreshNonce}
                 />
               )}
-              {view === 'recent' && <RecentView />}
-              {view === 'starred' && <StarredView onOpenFolder={openStarredFolder} />}
+              {view === 'recent' &&
+                (homeIsOverview ? (
+                  <HomeView storageRootUri={storageRootUri} catalogUri={catalogUri} onOpenFolder={openOwnFolder} />
+                ) : (
+                  <RecentView />
+                ))}
+              {view === 'recently-changed' && <RecentView variant="all" onOpenFolder={openOwnFolder} />}
+              {view === 'starred' && <StarredView onOpenFolder={openOwnFolder} />}
               {view === 'requests' && <RequestsView />}
               {view === 'people' && <PeopleView />}
               {view === 'trash' && <TrashView catalogUri={catalogUri} />}

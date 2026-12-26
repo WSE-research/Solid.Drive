@@ -1,0 +1,50 @@
+= HomeView
+
+Home as an overview, in the styles whose product has a Recent destination of its own: today only the Google Drive style (issue #279). There, the recent files moved to the Recent view (link:../RecentView/[RecentView], variant `all`), and Home shows three sections instead, each with a "See all" button that opens its destination. The OneDrive and Dropbox styles keep the recent list on Home.
+
+Recently changed folders:: Up to 8 own folders as cards, newest change first. A folder's date is the newest modified date among the folder's own catalog row and the rows of the files directly in it (`sd:hasParent`), so a folder that only holds uploaded files counts too. The storage root, the Recycle bin and folders outside the storage do not count. A card shows the folder icon, the name, "Changed <date>" (the date without the time) and the star mark, and opens the folder in My Files. "See all" opens My Files (`recentFolders.ts`, `RecentFoldersSection`).
+Recently shared with you:: Up to 5 items that contacts share with the user, newest first, by the date the Shared view shows as "Date shared". Each contact's catalogs are read as the Shared view reads them (link:../../../../file-explorer/hooks/useSharedCatalog/[useSharedCatalog]), so nothing new is requested. A contact's storage root, the one folder row without a parent, is left out: it stands for the contact's whole Pod, which a Pod that lets everyone read its root would otherwise list. A row shows Name, Shared by and Date shared; a file opens in the preview dialog as in the Shared view, and a folder opens the Shared view, as a starred folder of a contact does. "See all" opens Shared with me (`SharedWithYouSection`).
+Starred:: Up to 5 starred items, newest star first, from link:../../StarredItems/[StarredItems]. A row shows Name, Owner and Date modified, and opens the item as the Starred view does: an own folder in My Files, a file in the preview dialog. "See all" opens Starred (`StarredSection`).
+
+== Loading, empty sections and errors
+
+Each section reads its own data and shows its own loading text, so one that is slow does not hold up the others.
+A section without items shows one line of text: "Folders you create or change will show up here.", "Nothing has been shared with you yet." or the Starred view's "Nothing is starred yet. …".
+A section that cannot read its data says so in a status line and leaves the others working: the own catalog that cannot be read ("Your folders could not be loaded."), a contact's Pod that cannot be reached ("Items of some contacts could not be loaded: their Pod could not be reached.", while the items of the other contacts stay listed), or the starred document that cannot be read (the Starred view's message, keeping what was read before).
+A contact counts as unreachable when the request for their catalog fails or the Pod answers with a server error (`unreachable` of useSharedCatalog); a contact who shares nothing (403, 404) is not an error.
+Each section also sits in an link:../../../../../shared/components/ErrorBoundary/[ErrorBoundary] of its own, so a section that fails to render shows "This section could not be shown." and the others stay.
+
+== Props
+
+[cols="1,3", options="header"]
+|===
+| Prop | Description
+
+| `storageRootUri` | The signed-in user's storage root, or undefined while it is not known.
+| `catalogUri` | The signed-in user's catalog, or undefined while it is not known.
+| `onOpenFolder` | Opens an own folder in My Files. `OneDriveLayout` sets the folder and switches to My Files.
+|===
+
+== Internal pieces
+
+* `HomeSection` renders a section: a region named by its `h2`, the "See all" button and the error boundary. `HomeSectionNote` is the one-line loading, empty or error text.
+* `recentFolders` picks and dates the folders (`RECENT_FOLDER_LIMIT` = 8).
+* `RECENTLY_SHARED_LIMIT` and `HOME_STARRED_LIMIT` are 5.
+
+== Navigation
+
+.Parent
+link:../[onedrive-layout/components/views]
+
+.Uses
+* link:../../../hooks/useViewParam/[useViewParam]
+* link:../../StarredItems/[StarredItems]
+* link:../../StarMark/[StarMark]
+* link:../../FilePreviewDialog/[FilePreviewDialog]
+* link:../../../contexts/StarredContext/[StarredContext]
+* link:../../../../file-explorer/hooks/useCatalog/[useCatalog]
+* link:../../../../file-explorer/hooks/useContacts/[useContacts]
+* link:../../../../file-explorer/hooks/useSharedCatalog/[useSharedCatalog]
+* link:../../../../file-explorer/services/downloadResource/[downloadResource]
+* link:../../../../../shared/components/ErrorBoundary/[ErrorBoundary]
+* link:../../../../../shared/hooks/useContactProfile/[useContactProfile]

@@ -20,6 +20,7 @@ vi.mock('react-i18next', () => ({
         'oneDriveLayout.people': 'People',
         'oneDriveLayout.trash': 'Recycle bin',
         'oneDriveLayout.starred': 'Starred',
+        'oneDriveLayout.recentView.heading': 'Recent',
         'oneDriveLayout.quickAccess': 'Quick access',
       };
       return map[key] ?? fallback ?? key;
@@ -203,10 +204,13 @@ describe('NavRail (starred items)', () => {
   const railItemLabels = (container: HTMLElement) =>
     [...container.querySelectorAll('button.rail-item')].map((button) => button.getAttribute('aria-label'));
 
-  it.each(['gdrive', 'onedrive'])('offers Starred as a destination after Shared in the %s style', (style) => {
+  it.each([
+    ['gdrive', ['Home', 'My Files', 'Shared', 'Recent', 'Starred', 'Recycle bin', 'Requests', 'People']],
+    ['onedrive', ['Home', 'My Files', 'Shared', 'Starred', 'Recycle bin', 'Requests', 'People']],
+  ])('offers Starred as a destination after Shared (and Recent) in the %s style', (style, labels) => {
     localStorage.setItem('solid-drive.style', style);
     const { container } = render(<NavRail accountName="Parnian" />);
-    expect(railItemLabels(container)).toEqual(['Home', 'My Files', 'Shared', 'Starred', 'Recycle bin', 'Requests', 'People']);
+    expect(railItemLabels(container)).toEqual(labels);
     expect(screen.queryByRole('button', { name: 'Quick access' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Starred' }));
     expect(window.location.search).toContain('view=starred');

@@ -549,12 +549,39 @@
     },
     "recentView": {
       "heading": "Zuletzt",
-      "empty": "Noch keine zuletzt geöffneten Dateien, alles, was du öffnest, erscheint hier.",
-      "loading": "Zuletzt geöffnete Dateien werden geladen…",
+      "empty": "Noch keine zuletzt geänderten Dateien. Dateien, die du hinzufügst oder änderst, erscheinen hier.",
+      "noMatch": "Keine zuletzt geänderte Datei passt zum Filter.",
+      "loading": "Zuletzt geänderte Dateien werden geladen…",
+      "showMore": "Mehr anzeigen",
       "column": {
         "name": "Name",
         "opened": "Geöffnet",
         "owner": "Besitzer"
+      },
+      "period": {
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "thisWeek": "Früher in dieser Woche",
+        "thisMonth": "Früher in diesem Monat",
+        "thisYear": "Früher in diesem Jahr",
+        "older": "Älter"
+      }
+    },
+    "homeView": {
+      "seeAll": "Alle ansehen",
+      "sectionFailed": "Dieser Bereich konnte nicht angezeigt werden.",
+      "folders": {
+        "title": "Zuletzt geänderte Ordner",
+        "empty": "Ordner, die du anlegst oder änderst, erscheinen hier.",
+        "loading": "Ordner werden geladen…",
+        "failed": "Deine Ordner konnten nicht geladen werden.",
+        "changed": "Geändert am {{date}}"
+      },
+      "shared": {
+        "title": "Kürzlich mit dir geteilt",
+        "empty": "Bisher hat niemand etwas mit dir geteilt.",
+        "loading": "Geteilte Elemente werden geladen…",
+        "failed": "Elemente einiger Kontakte konnten nicht geladen werden, weil ihr Pod nicht erreichbar war."
       }
     },
     "starredView": {

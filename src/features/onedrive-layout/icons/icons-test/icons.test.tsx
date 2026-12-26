@@ -7,7 +7,7 @@ import {
   ChevronDownIcon, PlusIcon, GearIcon, CheckmarkIcon,
   SortIcon, InfoIcon, CloseIcon, DetailsPanelIcon, DetailsPanelIconActive,
   ShareIcon, LinkIcon, DeleteIcon, DownloadIcon, MoveToIcon, RenameIcon,
-  InstallIcon, StarIcon, UnstarIcon, StarIconActive,
+  InstallIcon, StarIcon, UnstarIcon, StarIconActive, RecentIcon, RecentIconActive,
 } from '../icons-file/icons';
 
 describe('icons module', () => {
@@ -35,6 +35,7 @@ describe('icons module', () => {
     ['InstallIcon', InstallIcon],
     ['StarIcon', StarIcon],
     ['UnstarIcon', UnstarIcon],
+    ['RecentIcon', RecentIcon],
   ] as const;
 
   const filled = [
@@ -44,6 +45,7 @@ describe('icons module', () => {
     ['RequestsIconActive', RequestsIconActive],
     ['PeopleIconActive', PeopleIconActive],
     ['StarIconActive', StarIconActive],
+    ['RecentIconActive', RecentIconActive],
   ] as const;
 
   it.each(regular)('renders %s as svg', (_label, Icon) => {
