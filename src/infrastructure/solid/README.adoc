@@ -18,6 +18,7 @@ link:rdfDocumentUpdate/[rdfDocumentUpdate/]:: Update a whole RDF document (catal
 link:resourceGuards/[resourceGuards/]:: Type guard functions for LDO resource shapes
 link:resourceName/[resourceName/]:: Turn a file or folder name into its URL, and refuse names a Pod cannot hold
 link:sharedCatalog/[sharedCatalog/]:: Per-contact shared catalog naming, URI helpers, and access checks
+link:starredItems/[starredItems/]:: Keep the user's starred items in a private document of the app container: read, star, unstar, and forget the stars of deleted items
 link:storageScope/[storageScope/]:: Decide on normalised URLs whether an address lies inside a Pod storage
 
 == Navigation

@@ -11,6 +11,7 @@ Nothing here should import from a specific feature module. Hooks that belong to 
 `useDocumentFacts`:: Re-renders a component when what a resource's own document says about it changes in the LDO dataset. The machinery behind `useProfileFacts` and `useFileMetadata`.
 `useProfileDocument`:: Loads a Solid profile into the LDO dataset under the name `useProfileFacts` reads it from. The one way React code loads a profile.
 `useProfileFacts`:: Reads a Solid profile (the signed-in user's or anyone else's) from the WebID's own document only. The one way React code reads a profile.
+`useStarredVersion`:: Global pub/sub for the starred items. Whatever changes the starred document calls `notifyStarsChanged()`; readers use `useStarredVersion()` as an effect dependency to read it again.
 
 == Navigation
 

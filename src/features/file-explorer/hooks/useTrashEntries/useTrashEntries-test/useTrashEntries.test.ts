@@ -25,6 +25,11 @@ vi.mock('@/features/file-explorer/services/deleteResource', () => ({
   deleteResource: (...args: unknown[]) => mockDeleteResource(...args),
 }));
 
+const mockForgetDeletedStars = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/features/file-explorer/services/forgetDeletedStars', () => ({
+  forgetDeletedStars: (...args: unknown[]) => mockForgetDeletedStars(...args),
+}));
+
 const mockRestoreTrashedFile = vi.fn().mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: true });
 vi.mock('@/features/file-explorer/services/restoreTrashedFile', () => ({
   restoreTrashedFile: (...args: unknown[]) => mockRestoreTrashedFile(...args),
@@ -123,6 +128,7 @@ describe('useTrashEntries', () => {
     mockUseCatalog.mockReset().mockReturnValue({ entries: [], loading: false, error: null });
     mockNotifyCatalogChanged.mockClear();
     mockDeleteResource.mockClear().mockResolvedValue({ ok: true });
+    mockForgetDeletedStars.mockClear().mockResolvedValue(undefined);
     mockRestoreTrashedFile.mockClear().mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: true });
     mockRestoreTrashedFolder.mockClear().mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: true });
     mockFetch.mockReset().mockResolvedValue(new Response('', { status: 404 }));
@@ -335,6 +341,8 @@ describe('useTrashEntries', () => {
     });
     await waitFor(() => expect(result.current.entries).toEqual([]));
     expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(trashCatalogUri);
+    // Gone for good: the stars of the item, under the address it had, go too.
+    expect(mockForgetDeletedStars).toHaveBeenCalledWith(storageRootUri, tombstone.originalContainerUri, mockFetch);
   });
 
   it('triggers a single update, not one per item, after purging a batch of expired entries', async () => {
@@ -372,6 +380,7 @@ describe('useTrashEntries', () => {
 
     expect(result.current.entries).toHaveLength(1);
     expect(result.current.entries[0].containerUri).toBe('https://pod.example/trash/undeletable/');
+    expect(mockForgetDeletedStars).not.toHaveBeenCalled();
   });
 
   it('purges expired entries in parallel, not one at a time', async () => {
@@ -475,6 +484,27 @@ describe('useTrashEntries', () => {
       catalogUri: trashCatalogUri,
       metadataUri: item.entry.metadataUri,
     });
+  });
+
+  it('forgets the stars of an item deleted for good, under the address its tombstone names', async () => {
+    const { result } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
+    const tombstone = folderTombstoneFor('projects', 'https://pod.example/projects/', FUTURE_EXPIRY);
+    const item = {
+      kind: 'folder' as const,
+      entry: { metadataUri: 'https://pod.example/trash/p/', binaryUri: '', classUri: '', mediaType: '', byteSize: 0, title: '', description: '', modified: '' },
+      containerUri: 'https://pod.example/trash/p/',
+      tombstone,
+      contents: null,
+    };
+
+    await expect(result.current.purge(item)).resolves.toEqual({ ok: true });
+    expect(mockForgetDeletedStars).toHaveBeenCalledWith(storageRootUri, 'https://pod.example/projects/', mockFetch);
+
+    mockForgetDeletedStars.mockClear();
+    mockDeleteResource.mockResolvedValue({ ok: false, reason: '403 Forbidden' });
+    await expect(result.current.purge(item)).resolves.toEqual({ ok: false, reason: '403 Forbidden' });
+    // Still in the Recycle Bin: the star stays for a restore.
+    expect(mockForgetDeletedStars).not.toHaveBeenCalled();
   });
 
   it.each([
