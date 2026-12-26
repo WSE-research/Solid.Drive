@@ -1,6 +1,6 @@
 /**
  * Renders the Home view's "Recent" list as a flat table — one row per
- * catalog entry, columns Name / Opened / Owner — to match the
+ * catalog entry, columns Name / Modified / Owner — to match the
  * OneDrive reference layout. Rows are clickable, opening the file in
  * the full-screen preview modal.
  *
@@ -32,7 +32,7 @@ export interface RecentRowProps {
   onOpen: (entry: CatalogEntry) => void;
 }
 
-const formatOpened = (modified: string | undefined): string =>
+const formatModified = (modified: string | undefined): string =>
   formatRowDate(modified, undefined, '');
 
 /**
@@ -80,7 +80,7 @@ export const RecentRow: FunctionComponent<RecentRowProps> = ({ entry, ownerName,
         <StarMark itemUri={containerUriFromCatalogUri(entry.uri)} />
       </recent-files-cell>
       <recent-files-cell>
-        <span className="odl-recent-row__date">{formatOpened(entry.modified)}</span>
+        <span className="odl-recent-row__date">{formatModified(entry.modified)}</span>
       </recent-files-cell>
       <recent-files-cell>
         <span className="odl-recent-row__owner">{ownerName}</span>
@@ -134,7 +134,7 @@ export const RecentFilesTable: FunctionComponent<RecentFilesTableProps> = ({
         </recent-files-cell>
         <recent-files-cell>
           <span className="odl-recent-head__label">
-            {translate('oneDriveLayout.recentView.column.opened', 'Opened')}
+            {translate('oneDriveLayout.column.modified', 'Modified')}
           </span>
         </recent-files-cell>
         <recent-files-cell>

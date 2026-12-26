@@ -555,7 +555,6 @@
       "showMore": "Show more",
       "column": {
         "name": "Name",
-        "opened": "Opened",
         "owner": "Owner"
       },
       "period": {
