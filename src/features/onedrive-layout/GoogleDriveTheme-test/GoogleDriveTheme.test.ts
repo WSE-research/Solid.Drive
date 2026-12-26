@@ -27,6 +27,12 @@ const PAIRS: ReadonlyArray<readonly [string, string, string, number]> = [
   ['light', '#0b57d0', '#ffffff', 3],
   ['light', '#004a77', '#c2e7ff', 3], // selected row ring, sort arrow
   ['light', '#747775', '#ffffff', 3], // chip border
+  ['light', '#0b57d0', '#ffffff', 4.5], // Home's "See all" on the panel
+  ['light', '#0b57d0', '#f0f4f9', 4.5], // "See all" on hover
+  ['light', '#1f1f1f', '#f0f4f9', 4.5], // folder card name
+  ['light', '#1f1f1f', '#e9eef6', 4.5], // folder card name on hover
+  ['light', '#444746', '#e9eef6', 4.5], // folder card date on hover
+  ['light', '#0b57d0', '#f0f4f9', 3], // focus ring next to a folder card
   ['dark', '#e3e3e3', '#131314', 4.5],
   ['dark', '#c4c7c5', '#131314', 4.5],
   ['dark', '#c4c7c5', '#2a2c2e', 4.5],
@@ -41,6 +47,12 @@ const PAIRS: ReadonlyArray<readonly [string, string, string, number]> = [
   ['dark', '#a8c7fa', '#37393b', 3], // focus ring on the New button
   ['dark', '#8e918f', '#131314', 3], // chip border
   ['dark', '#041e49', '#a8c7fa', 3], // check mark on the checked box
+  ['dark', '#a8c7fa', '#131314', 4.5], // Home's "See all" on the panel
+  ['dark', '#a8c7fa', '#2a2c2e', 4.5], // "See all" on hover
+  ['dark', '#e3e3e3', '#282a2c', 4.5], // folder card name
+  ['dark', '#c4c7c5', '#282a2c', 4.5], // folder card date
+  ['dark', '#e3e3e3', '#333537', 4.5], // folder card name on hover
+  ['dark', '#c4c7c5', '#333537', 4.5], // folder card date on hover
 ];
 
 describe('Google Drive theme colours', () => {

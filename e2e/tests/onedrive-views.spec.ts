@@ -34,6 +34,10 @@ test("Recent view renders the toolbar with the empty state for a fresh pod", asy
   await expect(page.locator("recent-toolbar")).toBeVisible();
   await expect(page.getByRole("group", { name: "File type filter" })).toBeVisible();
   await expect(page.locator(".odl-filter-input")).toBeVisible();
+  await expect(page.locator(".odl-recent-empty")).toHaveText(
+    "No recent files yet. Files you add or change will show up here.",
+    { timeout: UI_TIMEOUTS.medium },
+  );
 
   await close();
 });

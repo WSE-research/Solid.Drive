@@ -24,6 +24,8 @@ import {
   TrashIconActive,
   StarIcon,
   StarIconActive,
+  RecentIcon,
+  RecentIconActive,
   ChevronDownIcon,
   ChevronUpIcon,
   PlusIcon,
@@ -31,6 +33,7 @@ import {
   NavRailExpandIcon,
 } from '@/features/onedrive-layout/icons';
 import {
+  hasSeparateRecent,
   useViewParam,
   viewForStyle,
   type ViewId,
@@ -51,21 +54,25 @@ interface RailItem {
   i18nKey: string;
 }
 
-const RECENT_ITEM: RailItem   = { id: 'recent',   Icon: HomeIcon,    ActiveIcon: HomeIconActive,    i18nKey: 'oneDriveLayout.recent' };
-const MY_FILES_ITEM: RailItem = { id: 'my-files', Icon: MyFilesIcon, ActiveIcon: MyFilesIconActive, i18nKey: 'oneDriveLayout.myFiles' };
-const SHARED_ITEM: RailItem   = { id: 'shared',   Icon: SharedIcon,  ActiveIcon: SharedIconActive,  i18nKey: 'oneDriveLayout.shared' };
-const STARRED_ITEM: RailItem  = { id: 'starred',  Icon: StarIcon,    ActiveIcon: StarIconActive,    i18nKey: 'oneDriveLayout.starred' };
-const TRASH_ITEM: RailItem    = { id: 'trash',    Icon: TrashIcon,   ActiveIcon: TrashIconActive,   i18nKey: 'oneDriveLayout.trash' };
+const HOME_ITEM: RailItem     = { id: 'recent',           Icon: HomeIcon,    ActiveIcon: HomeIconActive,    i18nKey: 'oneDriveLayout.recent' };
+const MY_FILES_ITEM: RailItem = { id: 'my-files',         Icon: MyFilesIcon, ActiveIcon: MyFilesIconActive, i18nKey: 'oneDriveLayout.myFiles' };
+const SHARED_ITEM: RailItem   = { id: 'shared',           Icon: SharedIcon,  ActiveIcon: SharedIconActive,  i18nKey: 'oneDriveLayout.shared' };
+const RECENT_ITEM: RailItem   = { id: 'recently-changed', Icon: RecentIcon,  ActiveIcon: RecentIconActive,  i18nKey: 'oneDriveLayout.recentView.heading' };
+const STARRED_ITEM: RailItem  = { id: 'starred',          Icon: StarIcon,    ActiveIcon: StarIconActive,    i18nKey: 'oneDriveLayout.starred' };
+const TRASH_ITEM: RailItem    = { id: 'trash',            Icon: TrashIcon,   ActiveIcon: TrashIconActive,   i18nKey: 'oneDriveLayout.trash' };
 
 /**
- * The destinations above "Browse files by". Google Drive ("Starred") and
- * OneDrive ("Favorites") list the starred items as a destination right
- * after Shared; Dropbox lists them in its Quick access group instead.
+ * The destinations above "Browse files by", in each product's order.
+ * Google Drive has Recent ("Zuletzt") and Starred between Shared with me
+ * and Trash; OneDrive lists its starred items as "Favorites" after Shared;
+ * Dropbox lists them in its Quick access group instead, and neither has a
+ * Recent destination (their Home is the recent list).
  */
-const topItemsForStyle = (style: Style): readonly RailItem[] =>
-  style === 'dropbox'
-    ? [RECENT_ITEM, MY_FILES_ITEM, SHARED_ITEM, TRASH_ITEM]
-    : [RECENT_ITEM, MY_FILES_ITEM, SHARED_ITEM, STARRED_ITEM, TRASH_ITEM];
+const topItemsForStyle = (style: Style): readonly RailItem[] => {
+  if (style === 'dropbox') return [HOME_ITEM, MY_FILES_ITEM, SHARED_ITEM, TRASH_ITEM];
+  if (hasSeparateRecent(style)) return [HOME_ITEM, MY_FILES_ITEM, SHARED_ITEM, RECENT_ITEM, STARRED_ITEM, TRASH_ITEM];
+  return [HOME_ITEM, MY_FILES_ITEM, SHARED_ITEM, STARRED_ITEM, TRASH_ITEM];
+};
 
 const BOTTOM_ITEMS: readonly RailItem[] = [
   { id: 'requests', Icon: RequestsIcon, ActiveIcon: RequestsIconActive, i18nKey: 'oneDriveLayout.requests' },

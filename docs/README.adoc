@@ -23,7 +23,7 @@ Render them with PlantUML (the `plantuml.jar` at the project root) or any compat
 === google-drive/
 
 The Google Drive inspired mockup overview and the Drive reference screenshots.
-The current look of the Google Drive style is shown by `images/solid-drive-gdrive-myfiles-light.png` and `images/solid-drive-gdrive-myfiles-dark.png`, captured from the end-to-end suite with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Google Drive style"). `images/solid-drive-gdrive-starred-light.png` shows the Starred destination with a starred file and folder (issue #278), from `e2e/tests/starred.spec.ts`.
+The current look of the Google Drive style is shown by `images/solid-drive-gdrive-myfiles-light.png` and `images/solid-drive-gdrive-myfiles-dark.png`, captured from the end-to-end suite with the seeded test Pod (see the link:../src/features/onedrive-layout/README.adoc[OneDrive layout README], section "Google Drive style"). `images/solid-drive-gdrive-starred-light.png` shows the Starred destination with a starred file and folder (issue #278), from `e2e/tests/starred.spec.ts`. `images/solid-drive-gdrive-home-light.png` shows Home as an overview with its three sections (recently changed folders, recently shared with you, starred), and `images/solid-drive-gdrive-recent-light.png` the Recent destination with its period headings (issue #279), both from `e2e/tests/recent-and-home.spec.ts`.
 
 === dropbox/
 

@@ -1344,6 +1344,12 @@ export interface CatalogRead {
   marked: boolean;
   /** Whether a catalog without the marker holds a comment (see {@link ParsedCatalogDocument}). */
   hasComments: boolean;
+  /**
+   * True when the catalog is `unreadable` because its Pod could not be
+   * reached: the request failed, or the server answered with a server error
+   * (5xx). Absent otherwise, also when the server refused the request.
+   */
+  unreachable?: boolean;
 }
 
 /**
@@ -1353,30 +1359,32 @@ export interface CatalogRead {
  * @remarks
  * A document that is not there (404 or 410) is a catalog without rows.
  * When the request fails or the server answers with another error, the
- * catalog is `unreadable` and has no rows. Otherwise the rows are those
- * {@link parseCatalogDocument} could read, with its `failure`; a document
- * that is not a Solid.Drive catalog has none.
+ * catalog is `unreadable` and has no rows; `unreachable` says when that is
+ * because the Pod could not be reached (the request failed, or a 5xx).
+ * Otherwise the rows are those {@link parseCatalogDocument} could read,
+ * with its `failure`; a document that is not a Solid.Drive catalog has none.
  *
  * @public
  */
 export async function readCatalog(catalogUri: string, fetch: FetchFn): Promise<CatalogRead> {
-  const unreadable = (detail: string, cause?: unknown): CatalogRead => ({
+  const unreadable = (detail: string, unreachable: boolean, cause?: unknown): CatalogRead => ({
     exists: true,
     entries: [],
     failure: "unreadable",
     error: new CatalogReadError("unreadable", catalogUri, `Could not read ${catalogUri}: ${detail}`, { cause }),
     marked: false,
     hasComments: false,
+    ...(unreachable ? { unreachable: true } : {}),
   });
   let response: Response;
   let text: string;
   try {
     response = await fetch(catalogUri, { cache: "no-store", headers: { Accept: RDF_DOCUMENT_ACCEPT } });
     if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null, marked: false, hasComments: false };
-    if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
+    if (!response.ok) return unreadable(`${response.status} ${response.statusText}`, response.status >= 500);
     text = await response.text();
   } catch (cause) {
-    return unreadable(cause instanceof Error ? cause.message : String(cause), cause);
+    return unreadable(cause instanceof Error ? cause.message : String(cause), true, cause);
   }
   const parsed = await parseCatalogDocument(text, response.headers?.get?.("Content-Type") ?? null, catalogUri);
   const entries = parsed.failure === "not-a-catalog" ? [] : entriesFromQuads(parsed.quads, catalogUri);

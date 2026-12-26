@@ -353,6 +353,16 @@ vi.mock('@/features/onedrive-layout/components/views/StarredView', () => ({
   ),
 }));
 
+vi.mock('@/features/onedrive-layout/components/views/HomeView', () => ({
+  HomeView: ({ storageRootUri, catalogUri, onOpenFolder }: { storageRootUri?: string; catalogUri?: string; onOpenFolder: (uri: string) => void }) => (
+    <onedrive-view data-view-id="home" data-storage-root={storageRootUri} data-catalog={catalogUri}>
+      <button type="button" data-testid="open-home-folder" onClick={() => onOpenFolder('https://pod/app/taxes/')}>
+        open
+      </button>
+    </onedrive-view>
+  ),
+}));
+
 describe('OneDriveLayout', () => {
   beforeEach(() => {
     localStorage.clear();
@@ -1168,6 +1178,58 @@ describe('OneDriveLayout — starred items', () => {
     render(<OneDriveLayout />);
     await user.click(screen.getByTestId('open-starred-folder'));
     expect(mockSetCurrentUri).toHaveBeenCalledWith('https://pod/app/holidays/');
+    expect(screen.getByTestId('view-my-files')).toBeInTheDocument();
+  });
+});
+
+describe('OneDriveLayout — Home and Recent', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    mockSetCurrentUri.mockClear();
+  });
+
+  it('shows Home as an overview, under its page heading, in the Google Drive style', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    const { container } = render(<OneDriveLayout />);
+    const home = container.querySelector('onedrive-view[data-view-id="home"]');
+    expect(home).not.toBeNull();
+    expect(home).toHaveAttribute('data-storage-root', 'https://pod/');
+    expect(home).toHaveAttribute('data-catalog', 'https://pod/catalog');
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).toBeNull();
+    expect(container.querySelector('page-header h1')).not.toBeNull();
+  });
+
+  it.each(['onedrive', 'dropbox'])('keeps the recent list on Home in the %s style', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).not.toBeNull();
+    expect(container.querySelector('onedrive-view[data-view-id="home"]')).toBeNull();
+    expect(container.querySelector('page-header')).toBeNull();
+  });
+
+  it('shows the Recent view of its own for ?view=recently-changed in the Google Drive style', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    window.history.replaceState({}, '', '/?view=recently-changed');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="recently-changed"]')).not.toBeNull();
+    expect(container.querySelector('page-header')).toBeNull();
+  });
+
+  it.each(['onedrive', 'dropbox'])('opens Home instead of Recent in the %s style, which has no Recent destination', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    window.history.replaceState({}, '', '/?view=recently-changed');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="recently-changed"]')).toBeNull();
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).not.toBeNull();
+  });
+
+  it('opens a folder picked on Home in My Files', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    render(<OneDriveLayout />);
+    await user.click(screen.getByTestId('open-home-folder'));
+    expect(mockSetCurrentUri).toHaveBeenCalledWith('https://pod/app/taxes/');
     expect(screen.getByTestId('view-my-files')).toBeInTheDocument();
   });
 });

@@ -128,11 +128,12 @@ test("Google Drive: stars a file and a folder, lists them under Starred after a 
   const page = first.page;
   await expect(page.locator(".odl-files-table")).toBeVisible({ timeout: UI_TIMEOUTS.long });
 
-  // The rail has Starred right after Shared with me.
+  // The rail has Starred after Shared with me and Recent.
   await expect(page.locator("nav-rail .rail-item")).toHaveText([
     "Home",
     "My Drive",
     "Shared with me",
+    "Recent",
     "Starred",
     "Trash",
     "Requests",

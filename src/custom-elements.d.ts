@@ -237,6 +237,9 @@ declare module "react" {
       "recent-files-row": El;
       "recent-files-cell": El;
       "recent-files-name": El;
+      // RecentView, the Recent view of the Google Drive style (period groups, more rows)
+      "recent-files-group": El;
+      "recent-files-sentinel": El;
       // OneDriveLayout — TrashView (Recycle bin)
       "trash-header": El;
       "trash-table": El;

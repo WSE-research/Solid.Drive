@@ -16,6 +16,8 @@ Tries per-contact shared catalogs first, then falls back to the contact's main c
 `resolvedCatalogUri`:: URI of whichever catalog was successfully read
 `catalogAccessible`:: `true` when at least one catalog was reachable
 `isProfileLoading`:: `true` while the contact's Solid profile is still loading
+`loaded`:: `true` once the contact's catalogs have been read for the current address and version; `false` while the first read, or a read after `notifySharedCatalogsChanged`, is under way (the entries of the read before stay meanwhile)
+`unreachable`:: `true` when no catalog of the contact could be read because their Pod could not be reached: a request failed, or the server answered with a server error (5xx), as `readCatalog` reports it. A contact who shares nothing with the user (404, 401 or 403) is not unreachable. The Home overview of the Google Drive style shows it as the error of its "Recently shared with you" section
 
 == See also
 

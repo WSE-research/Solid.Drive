@@ -6,7 +6,8 @@ The OneDriveLayout shell decides which view is active by reading the `?view=` UR
 
 == Contents
 
-link:RecentView/[RecentView]:: Home view. A flat catalog list sorted by `modified` desc, with type chips and a person and name filter.
+link:RecentView/[RecentView]:: The recent list: own catalog items sorted by `modified` desc, with type chips and a person and name filter. It is Home in the OneDrive and Dropbox styles (the 10 newest files) and the Recent view of its own in the Google Drive style (every file and folder, under period headings, 50 rows at a time).
+link:HomeView/[HomeView]:: Home in the Google Drive style: an overview of the recently changed folders, the items recently shared with the user, and the starred items, each with a "See all" button.
 link:MyFilesView/[MyFilesView]:: Pod file table with selection, sharing column, drag and drop upload, and a search results table.
 link:SharedView/[SharedView]:: With you and By you tabs, type filter chips, and the person filter. One row per shared entry.
 link:StarredView/[StarredView]:: The user's starred files and folders, newest star first: "Starred" in the Google Drive style, "Favorites" in the OneDrive style.

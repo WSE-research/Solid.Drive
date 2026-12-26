@@ -427,13 +427,12 @@ test("the settings menu switches to the Google Drive theme and actually restyles
     "Home",
     "My Drive",
     "Shared with me",
+    "Recent",
     "Starred",
     "Trash",
     "Requests",
     "People",
   ]);
-  // Recent becomes a destination of its own with #279.
-  await expect(rail.getByRole("button", { name: /Recent/ })).toHaveCount(0);
 
   await shot(page, "gdrive-theme-shell");
 

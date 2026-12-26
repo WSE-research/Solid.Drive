@@ -45,6 +45,7 @@ export {
   DeleteDismissRegular      as PurgeIcon,
   StarRegular               as StarIcon,
   StarOffRegular            as UnstarIcon,
+  ClockRegular              as RecentIcon,
 } from '@fluentui/react-icons';
 
 export {
@@ -56,4 +57,5 @@ export {
   AlertFilled      as BellIconActive,
   BinRecycleFilled as TrashIconActive,
   StarFilled       as StarIconActive,
+  ClockFilled      as RecentIconActive,
 } from '@fluentui/react-icons';

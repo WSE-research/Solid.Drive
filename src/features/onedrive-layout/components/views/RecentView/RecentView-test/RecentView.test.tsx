@@ -43,7 +43,8 @@ vi.mock('@/features/file-explorer/services/downloadResource', () => ({
 const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string>(
   () => 'https://owner.example/my-solid-app/catalog.ttl',
 );
-vi.mock('@/infrastructure/solid/catalog', () => ({
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  isFolderEntry: (await importOriginal<typeof import('@/infrastructure/solid/catalog')>()).isFolderEntry,
   resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
 }));
 

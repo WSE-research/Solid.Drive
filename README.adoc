@@ -78,7 +78,7 @@ toc::[]
 
 === Navigation
 
-* *OneDrive views:* Home / Recent, My Files, Shared, Requests, and People; each view has its own toolbar, type filter chips, and a person and name filter; the Shared view has With you and By you tabs
+* *OneDrive views:* Home / Recent, My Files, Shared, Starred, Requests, and People; each view has its own toolbar, type filter chips, and a person and name filter; the Shared view has With you and By you tabs. In the Google Drive style, Recent is a destination of its own that lists every own file and folder by last change under period headings, and Home is an overview of recently changed folders, items recently shared with you, and starred items
 * *Pod navigation:* browse the full Pod directory tree with breadcrumb navigation; per folder scroll position is preserved across browser back and forward
 * *URLs and history:* the open folder is reflected in the query string (`folder=…`) and the active OneDrive view in `view=…`; copy the address bar to share a deep link, and use the browser back/forward buttons to move through your navigation history
 

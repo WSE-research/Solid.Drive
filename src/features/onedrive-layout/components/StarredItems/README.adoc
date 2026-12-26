@@ -1,6 +1,6 @@
 = StarredItems
 
-Turns the user's stars into the items a starred list shows, and opens them. link:../views/StarredView/[StarredView] (Google Drive and OneDrive styles) and the Dropbox style's Quick access group in link:../NavRail/[NavRail] both use it.
+Turns the user's stars into the items a starred list shows, and opens them. link:../views/StarredView/[StarredView] (Google Drive and OneDrive styles), the Starred section of Home in the Google Drive style (link:../views/HomeView/[HomeView]) and the Dropbox style's Quick access group in link:../NavRail/[NavRail] use it.
 
 == Pieces
 

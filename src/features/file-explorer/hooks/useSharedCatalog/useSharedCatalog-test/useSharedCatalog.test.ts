@@ -29,18 +29,25 @@ const FOLDER_CLASS = 'https://purl.org/solid-drive/catalog#Folder';
 const LEGACY_FOLDER_CLASS = 'http://www.w3.org/ns/ldp#Container';
 // Stands in for `readCatalog` with the parse stubbed: the same requests
 // and outcomes (404 and 410 missing, another error or a rejected request
-// unreadable), and the rows `mockParseCatalog` gives for the body.
+// unreadable, a rejected request or a 5xx also unreachable), and the rows
+// `mockParseCatalog` gives for the body.
 const readCatalogWithStubbedParse = async (uri: string, fetch: (url: string, init?: RequestInit) => Promise<Response>) => {
   const { CatalogReadError } = await vi.importActual<typeof import('@/infrastructure/solid/catalog')>('@/infrastructure/solid/catalog');
-  const unreadable = (detail: string) => ({ exists: true, entries: [], failure: 'unreadable' as const, error: new CatalogReadError('unreadable', uri, `Could not read ${uri}: ${detail}`) });
+  const unreadable = (detail: string, unreachable: boolean) => ({
+    exists: true,
+    entries: [],
+    failure: 'unreadable' as const,
+    error: new CatalogReadError('unreadable', uri, `Could not read ${uri}: ${detail}`),
+    ...(unreachable ? { unreachable: true } : {}),
+  });
   let response: Response;
   try {
     response = await fetch(uri, { cache: 'no-store', headers: { Accept: 'text/turtle, application/ld+json;q=0.9, */*;q=0.1' } });
   } catch (cause) {
-    return unreadable(String(cause));
+    return unreadable(String(cause), true);
   }
   if (response.status === 404 || response.status === 410) return { exists: false, entries: [], failure: null, error: null };
-  if (!response.ok) return unreadable(`${response.status} ${response.statusText}`);
+  if (!response.ok) return unreadable(`${response.status} ${response.statusText}`, response.status >= 500);
   return { exists: true, entries: mockParseCatalog(await response.text(), uri), failure: null, error: null };
 };
 vi.mock('@/infrastructure/solid/catalog', () => ({
@@ -399,6 +406,76 @@ describe('useSharedCatalog', () => {
     await waitFor(() => {
       expect(result.current.sharedEntries.length).toBe(1);
     });
+  });
+
+  it('reports the contact unreachable when no catalog could be read because the requests failed', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    const { result } = renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.unreachable).toBe(true);
+    expect(result.current.catalogAccessible).toBe(false);
+    expect(result.current.sharedEntries).toEqual([]);
+  });
+
+  it('reports the contact unreachable when the server answers with a server error', async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 503, statusText: 'Service Unavailable' });
+
+    const { result } = renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.unreachable).toBe(true);
+  });
+
+  it('does not report a contact unreachable who shares nothing with the viewer', async () => {
+    mockFetch.mockImplementation((url: string) =>
+      Promise.resolve(url.includes('.shared-viewer') ? { ok: false, status: 404 } : { ok: false, status: 403, statusText: 'Forbidden' }),
+    );
+
+    const { result } = renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.unreachable).toBe(false);
+  });
+
+  it('does not report a contact unreachable whose catalog was read', async () => {
+    mockFetch.mockImplementation((url: string) =>
+      url.includes('.shared-viewer')
+        ? Promise.resolve({ ok: true, text: () => Promise.resolve('per-viewer') })
+        : Promise.reject(new TypeError('Failed to fetch')),
+    );
+    mockParseCatalog.mockReturnValue([{ uri: 'https://contact.example/files/photo/index.ttl', title: 'Photo', conformsTo: '' }]);
+    mockHasAccess.mockResolvedValue(true);
+
+    const { result } = renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    await waitFor(() => expect(result.current.sharedEntries).toHaveLength(1));
+    expect(result.current.loaded).toBe(true);
+    expect(result.current.unreachable).toBe(false);
+  });
+
+  it('is not loaded until the catalogs have been read', async () => {
+    let answer: (response: unknown) => void = () => undefined;
+    mockFetch.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+
+    const { result } = renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me')
+    );
+
+    expect(result.current.loaded).toBe(false);
+    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
+    mockFetch.mockResolvedValue({ ok: false, status: 404 });
+    answer({ ok: false, status: 404 });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
   });
 
   it('exposes isProfileLoading as a boolean derived from the profile resource state', () => {

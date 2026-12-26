@@ -50,8 +50,11 @@
  *     used or imitated (the measured app renders in Google Sans; this theme
  *     keeps DM Sans and only tunes the body to Drive's 14px/20px rhythm). The
  *     Solid.drive brand mark is untouched.
- *   - No Source chip, no Ask chip (Solid.Drive has neither), and no
- *     Recent/Starred sidebar destinations (tracked in issues #279, #278).
+ *   - No Source chip and no Ask chip (Solid.Drive has neither). The Recent
+ *     and Starred destinations exist (issues #279, #278); Home is an
+ *     overview of folder cards, recently shared and starred items, without
+ *     Drive's "Suggested files" (Solid.Drive keeps no record of opened
+ *     files).
  *   - Solid-specific surfaces with no Drive counterpart — the access
  *     Requests view, WebID and Pod fields, the notification bell — inherit
  *     the palette and nothing more.
@@ -109,6 +112,10 @@
   --gd-avatar-bg:      #dde3ea;
   --gd-shadow-key:     rgba(0, 0, 0, 0.30);
   --gd-shadow-ambient: rgba(0, 0, 0, 0.15);
+  /* Home's folder cards: a tonal surface on the white panel, darker on
+     hover (the search pill's #e9eef6). Derived, not measured. */
+  --gd-card-bg:        #f0f4f9;
+  --gd-card-hover:     #e9eef6;
 }
 
 /* ── dark variant ───────────────────────────────────────────────────────────
@@ -142,6 +149,8 @@
   --gd-avatar-bg:      #444746;
   --gd-shadow-key:     rgba(0, 0, 0, 0.30);
   --gd-shadow-ambient: rgba(0, 0, 0, 0.15);
+  --gd-card-bg:        #282a2c;
+  --gd-card-hover:     #333537;
 }
 
 /* ── accent ─────────────────────────────────────────────────────────────────
@@ -525,4 +534,31 @@
 
 :root[data-theme="gdrive"][data-appearance="dark"] .rail-tooltip {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.60), 0 1px 3px 1px rgba(0, 0, 0, 0.30);
+}
+
+/* ── Recent and Home ────────────────────────────────────────────────────────
+   Recent lists its rows 48px high with hairlines, like the file list, under
+   period headings in the text colour at 14px/500. Home's folder cards are a
+   tonal surface without a border (light #f0f4f9, dark #282a2c), one step
+   further from the panel on hover (light #e9eef6, dark #333537). The name
+   is the text colour (14.9:1, dark 11.2:1), the date the secondary colour
+   (8.5:1, dark 8.5:1); the focus ring, drawn 2px outside the card, and
+   "See all" are the accent (6.4:1 on the panel, dark 10.8:1). */
+
+:root[data-theme="gdrive"] recent-files-row {
+  height: var(--odl-row-height);
+  border-bottom-color: var(--odl-divider);
+}
+
+:root[data-theme="gdrive"] .odl-recent-group__heading {
+  font-weight: 500;
+}
+
+:root[data-theme="gdrive"] .odl-home-card {
+  border-color: transparent;
+  background: var(--gd-card-bg);
+}
+
+:root[data-theme="gdrive"] .odl-home-card:hover {
+  background: var(--gd-card-hover);
 }

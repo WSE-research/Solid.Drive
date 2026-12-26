@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useViewParam, viewForStyle } from '../useViewParam-file/useViewParam';
+import { hasSeparateRecent, useViewParam, viewForStyle } from '../useViewParam-file/useViewParam';
 
 const setUrl = (search: string) => window.history.replaceState({}, '', search);
 
@@ -19,7 +19,7 @@ describe('useViewParam', () => {
   });
 
   it('reads each known view id from the URL', () => {
-    const ids = ['recent', 'my-files', 'shared', 'starred', 'requests', 'people', 'trash'] as const;
+    const ids = ['recent', 'recently-changed', 'my-files', 'shared', 'starred', 'requests', 'people', 'trash'] as const;
     for (const id of ids) {
       setUrl(`/?view=${id}`);
       const { result } = renderHook(() => useViewParam());
@@ -95,5 +95,27 @@ describe('viewForStyle', () => {
     expect(viewForStyle('starred', 'onedrive')).toBe('starred');
     expect(viewForStyle('shared', 'dropbox')).toBe('shared');
     expect(viewForStyle('trash', 'gdrive')).toBe('trash');
+  });
+
+  it('shows the Recent view only in the Google Drive style, which has a Recent destination of its own', () => {
+    expect(viewForStyle('recently-changed', 'gdrive')).toBe('recently-changed');
+  });
+
+  it.each(['dropbox', 'onedrive'] as const)('opens Home for Recent in the %s style, whose Home is the recent list', (style) => {
+    expect(viewForStyle('recently-changed', style)).toBe('recent');
+  });
+
+  it('keeps Home as Home in every style', () => {
+    for (const style of ['gdrive', 'dropbox', 'onedrive'] as const) {
+      expect(viewForStyle('recent', style)).toBe('recent');
+    }
+  });
+});
+
+describe('hasSeparateRecent', () => {
+  it('is true for the Google Drive style only', () => {
+    expect(hasSeparateRecent('gdrive')).toBe(true);
+    expect(hasSeparateRecent('dropbox')).toBe(false);
+    expect(hasSeparateRecent('onedrive')).toBe(false);
   });
 });

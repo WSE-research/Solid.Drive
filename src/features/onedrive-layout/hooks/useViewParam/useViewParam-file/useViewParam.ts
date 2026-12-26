@@ -11,9 +11,15 @@ import type { Style } from '@/features/onedrive-layout/hooks/useThemePreference'
 
 /**
  * Identifier for one of the OneDriveLayout views, matching the rail icons.
+ *
+ * `'recent'` is Home in every style: its id predates the separate Recent
+ * view and stays, so a bookmarked `?view=recent` still opens Home.
+ * `'recently-changed'` is the Recent view of the styles whose product has
+ * one (see {@link hasSeparateRecent}).
  */
 export type ViewId =
   | 'recent'
+  | 'recently-changed'
   | 'my-files'
   | 'shared'
   | 'starred'
@@ -23,6 +29,7 @@ export type ViewId =
 
 const VIEW_IDS: readonly ViewId[] = [
   'recent',
+  'recently-changed',
   'my-files',
   'shared',
   'starred',
@@ -79,11 +86,27 @@ export const useViewParam = (): readonly [ViewId, (next: ViewId) => void] => {
 };
 
 /**
- * The view a style shows for `view`. The Dropbox style has no Starred
- * destination (its starred items are a group in the sidebar), so a
- * `?view=starred` there shows Home; every other view is shown as it is.
+ * Whether the style's product has a Recent destination of its own next to
+ * Home. Only Google Drive has one: there Home is an overview and Recent
+ * lists every recently changed item. In the other styles Home is the
+ * recent list itself.
  *
  * @public
  */
-export const viewForStyle = (view: ViewId, style: Style): ViewId =>
-  view === 'starred' && style === 'dropbox' ? 'recent' : view;
+export const hasSeparateRecent = (style: Style): boolean => style === 'gdrive';
+
+/**
+ * The view a style shows for `view`. The Dropbox style has no Starred
+ * destination (its starred items are a group in the sidebar), so a
+ * `?view=starred` there shows Home. Only the styles with a separate
+ * Recent destination ({@link hasSeparateRecent}) show
+ * `?view=recently-changed`; the others show Home, which is their recent
+ * list. Every other view is shown as it is.
+ *
+ * @public
+ */
+export const viewForStyle = (view: ViewId, style: Style): ViewId => {
+  if (view === 'starred' && style === 'dropbox') return 'recent';
+  if (view === 'recently-changed' && !hasSeparateRecent(style)) return 'recent';
+  return view;
+};

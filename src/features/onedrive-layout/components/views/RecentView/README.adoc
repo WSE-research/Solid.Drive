@@ -1,8 +1,20 @@
 = RecentView
 
-Home / Recent view for the OneDrive layout.
+The recent list of the OneDrive layout, in two variants:
 
-Reads the user's DCAT catalog, sorts entries by `modified` desc, and renders the 10 most recent in a flat Name / Opened / Owner table that mirrors the OneDrive Home recent section. Shows a spinner on the first, empty load; a background revalidation after that keeps the table showing its last-known rows (see useCatalog's stale-while-revalidate behavior).
+`home` (the default):: Home in the OneDrive and Dropbox styles (view id `recent`). Reads the user's DCAT catalog, sorts the file rows by `modified` desc, and renders the 10 most recent in a flat Name / Opened / Owner table that mirrors the OneDrive Home recent section.
+`all`:: The Recent view of its own in the Google Drive style (view id `recently-changed`, rail item "Recent"). It lists every own item, the file rows and the folder rows of the catalog except the storage root, newest change first, in a Name / Date modified / Owner table (`RecentPeriodTable`).
+
+Both show a spinner on the first, empty load; a background revalidation after that keeps the table showing its last-known rows (see useCatalog's stale-while-revalidate behavior).
+Both show "No recent files yet. Files you add or change will show up here." when the catalog has no item; the `all` variant shows "No recent files match the filter." when the filter leaves none.
+"Recent" means last modified (the catalog's `dcterms:modified`): Solid.Drive keeps no record of which items were opened.
+
+== The Recent view (variant `all`)
+
+* Period headings: the rows stand under Today, Yesterday, Earlier this week, Earlier this month, Earlier this year and Older, newest first; a period without rows gets no heading. The periods follow the user's local time. A week starts on Monday, so on a Monday the list has no "Earlier this week" and Sunday is "Yesterday"; a day in the current week that falls in the previous month or year still counts as this week. An item with a modified date in the future counts as Today, one without a readable date as Older (`recentPeriods.ts`).
+* Rows in steps of 50: the view shows the first 50 rows and adds the next 50 when the end of the list scrolls into view, watched through an `IntersectionObserver` on an empty `recent-files-sentinel` after the last row. Where the browser has no `IntersectionObserver`, a "Show more" button stands in for it. Changing the filter starts again at 50 rows. Every row comes from the catalog read once; scrolling sends no request.
+* The type chips and the person and name filter apply to all items, not only to the rows shown.
+* A folder row opens the folder in My Files, if it is a folder of the owner's storage in the app's layout (link:../../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]); otherwise a toast says why.
 
 The inline toolbar above the table carries the heading, the type chips derived from the catalog's observed schema.org classes, and a person and name filter input.
 The heading uses the shared `.odl-page-title` sizing.
@@ -11,12 +23,14 @@ The chip row uses the inline chips above 1200px, the `TypeFilterChipsDropdown` (
 
 All filter, search, and sort state lives in link:../../../hooks/useRecentFilters/[useRecentFilters].
 
-Clicking a row, or activating it with Enter or Space, opens the same full-screen preview dialog used for shared files, filled in with that row's file, title, and type. Download works the same way it does everywhere else in the app.
+Clicking a file row, or activating it with Enter or Space, opens the same full-screen preview dialog used for shared files, filled in with that row's file, title, and type. Download works the same way it does everywhere else in the app.
 A row is opened only when it stands for a file of the owner's storage in the app's layout, and only through the file's own binary that the row names (link:../../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]). For any other row, such as one of another app that points at the profile, nothing is read and a toast says why (`catalogRowTarget.openRefused`). A file row of the owner that names no binary at all gets a reason of its own (`catalogRowTarget.binaryUnknown`).
 
 == Internal pieces
 
-* `RecentFilesTable` renders the flat Name / Opened / Owner rows.
+* `RecentFilesTable` renders the flat Name / Opened / Owner rows of Home, and exports the row (`RecentRow`) both tables use.
+* `RecentPeriodTable` renders the Recent view's rows under period headings, with the sentinel or the "Show more" button (`RECENT_PAGE_SIZE` = 50).
+* `recentPeriods.ts` sorts an item into its period (`recentPeriodOf`) and groups a sorted list by period (`groupByPeriod`).
 
 == Navigation
 

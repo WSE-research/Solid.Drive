@@ -2,7 +2,8 @@
  * Filter, search, and sort state for the Home / Recent view. Owns chip
  * selection, query input, the chip set derived from catalog observations,
  * and the recency-ordered visible-entries projection, capped to the
- * {@link RECENT_ENTRIES_LIMIT} most recently modified matches.
+ * {@link RECENT_ENTRIES_LIMIT} most recently modified matches unless the
+ * caller asks for all of them.
  *
  * @packageDocumentation
  */
@@ -14,14 +15,20 @@ import {
   type ChipEntry,
   type FilterChipDef,
 } from '@/features/onedrive-layout/components/filters/TypeFilterChips/TypeFilterChips-file/chipCatalog';
+import { isFolderEntry } from '@/infrastructure/solid/catalog';
 import type { CatalogEntry } from '@/types';
 
-/** Maximum number of rows the Recent view surfaces. */
+/** Maximum number of rows the Home recent list surfaces. */
 const RECENT_ENTRIES_LIMIT = 10;
 
 export interface UseRecentFiltersArgs {
   catalogEntries: readonly CatalogEntry[];
   ownerName: string;
+  /**
+   * The most matches to return. Leave it out for the 10 most recent (Home's
+   * recent list); `null` returns every match (the Recent view).
+   */
+  limit?: number | null;
 }
 
 export interface UseRecentFiltersReturn {
@@ -35,15 +42,30 @@ export interface UseRecentFiltersReturn {
 }
 
 /**
+ * What the type chips see of a catalog entry. A folder row matches the
+ * Folder chip only; its folder class would add a second "Folder" chip.
+ */
+const toChipEntry = (entry: CatalogEntry): ChipEntry => {
+  const isFolder = isFolderEntry(entry);
+  return {
+    conformsTo: isFolder ? undefined : entry.conformsTo,
+    mediaType: entry.mediaType,
+    name: entry.title,
+    isFolder,
+  };
+};
+
+/**
  * Returns the chip set, current selection, query, and the
  * already-filtered + sorted entries the table should render, capped to
- * {@link RECENT_ENTRIES_LIMIT} rows.
+ * {@link RECENT_ENTRIES_LIMIT} rows unless `limit` says otherwise.
  *
  * @public
  */
 export function useRecentFilters({
   catalogEntries,
   ownerName,
+  limit = RECENT_ENTRIES_LIMIT,
 }: UseRecentFiltersArgs): UseRecentFiltersReturn {
   const [selectedChips, setSelectedChips] = useState<ReadonlySet<string>>(
     () => new Set(),
@@ -61,11 +83,7 @@ export function useRecentFilters({
   const resetChips = useCallback(() => setSelectedChips(new Set()), []);
 
   const chips = useMemo<readonly FilterChipDef[]>(() => {
-    const observations: ChipEntry[] = catalogEntries.map((entry) => ({
-      conformsTo: entry.conformsTo,
-      mediaType: entry.mediaType,
-      name: entry.title,
-    }));
+    const observations: ChipEntry[] = catalogEntries.map(toChipEntry);
     return deriveChipsFromEntries(observations);
   }, [catalogEntries]);
 
@@ -77,21 +95,15 @@ export function useRecentFilters({
       ownerName.toLowerCase().includes(trimmedQuery);
     const filtered = catalogEntries.filter((entry) => {
       if (!matchesQuery(entry)) return false;
-      const chipEntry: ChipEntry = {
-        conformsTo: entry.conformsTo,
-        mediaType: entry.mediaType,
-        name: entry.title,
-      };
-      return entryMatchesChipSelection(chipEntry, selectedChips, chips);
+      return entryMatchesChipSelection(toChipEntry(entry), selectedChips, chips);
     });
-    return [...filtered]
-      .sort((left, right) => {
-        const leftMs = left.modified ? Date.parse(left.modified) : 0;
-        const rightMs = right.modified ? Date.parse(right.modified) : 0;
-        return rightMs - leftMs;
-      })
-      .slice(0, RECENT_ENTRIES_LIMIT);
-  }, [catalogEntries, query, ownerName, selectedChips, chips]);
+    const sorted = [...filtered].sort((left, right) => {
+      const leftMs = left.modified ? Date.parse(left.modified) : 0;
+      const rightMs = right.modified ? Date.parse(right.modified) : 0;
+      return rightMs - leftMs;
+    });
+    return limit === null ? sorted : sorted.slice(0, limit);
+  }, [catalogEntries, query, ownerName, selectedChips, chips, limit]);
 
   return {
     chips,
