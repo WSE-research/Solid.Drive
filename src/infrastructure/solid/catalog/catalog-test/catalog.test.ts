@@ -15,6 +15,7 @@ import {
   parseCatalog,
   parseCatalogRecovering,
   resolveCatalogUri,
+  readCatalog,
   CatalogReadError,
 } from '../catalog-file/catalog';
 import { getFileTypeLabel } from "@/infrastructure/validation/fileTypeRegistry";
@@ -1463,5 +1464,36 @@ describe("resolveCatalogUri", () => {
 
   it("returns undefined without a storage root even when the profile links a catalog", () => {
     expect(resolveCatalogUri(profileLinking("https://pod.example/my-catalog.ttl"), undefined)).toBeUndefined();
+  });
+});
+
+describe("readCatalog: a Pod that cannot be reached", () => {
+  const CATALOG = "https://pod.example/catalog.ttl";
+  const answer = (status: number) => vi.fn(async () => new Response(null, { status, statusText: "Error" }));
+
+  it("says the Pod could not be reached when the request fails", async () => {
+    const read = await readCatalog(CATALOG, vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }));
+    expect(read.failure).toBe("unreadable");
+    expect(read.unreachable).toBe(true);
+  });
+
+  it.each([500, 502, 503])("says the Pod could not be reached when the server answers %s", async (status) => {
+    const read = await readCatalog(CATALOG, answer(status));
+    expect(read.failure).toBe("unreadable");
+    expect(read.unreachable).toBe(true);
+  });
+
+  it.each([401, 403])("does not when the server refuses the request with %s", async (status) => {
+    const read = await readCatalog(CATALOG, answer(status));
+    expect(read.failure).toBe("unreadable");
+    expect(read.unreachable).toBeUndefined();
+  });
+
+  it("does not for a catalog that is not there", async () => {
+    const read = await readCatalog(CATALOG, answer(404));
+    expect(read.exists).toBe(false);
+    expect(read.unreachable).toBeUndefined();
   });
 });

@@ -67,6 +67,8 @@ const makeSharedCatalogResult = (
   resolvedCatalogUri: null,
   catalogAccessible: false,
   isProfileLoading: false,
+  loaded: true,
+  unreachable: false,
   ...overrides,
 });
 

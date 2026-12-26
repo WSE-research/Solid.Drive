@@ -22,6 +22,10 @@ interface UseSharedCatalogReturn {
   resolvedCatalogUri: string | null;
   catalogAccessible: boolean;
   isProfileLoading: boolean;
+  /** True once the contact's catalogs have been read for the current address and version. */
+  loaded: boolean;
+  /** True when no catalog of the contact could be read because their Pod could not be reached. */
+  unreachable: boolean;
 }
 
 interface ResolvedSharedCatalog {
@@ -30,6 +34,7 @@ interface ResolvedSharedCatalog {
   typeGroups: Map<string, CatalogEntry[]>;
   resolvedCatalogUri: string | null;
   catalogAccessible: boolean;
+  unreachable: boolean;
 }
 
 const EMPTY_RESOLVED: ResolvedSharedCatalog = {
@@ -38,6 +43,7 @@ const EMPTY_RESOLVED: ResolvedSharedCatalog = {
   typeGroups: new Map(),
   resolvedCatalogUri: null,
   catalogAccessible: false,
+  unreachable: false,
 };
 
 // Module-level cache. `SharedFilesTable` calls `useSharedCatalog` once
@@ -59,10 +65,17 @@ function cacheKey(
   return `${catalogUris.join("|")}::${mainCatalogUri ?? ""}#v${version}`;
 }
 
+// Whether a read found the contact's Pod out of reach (see `readCatalog`).
+interface Reach {
+  unreachable: boolean;
+}
+
 // Read like the file list reads a catalog (`readCatalog`). Null when there
 // is no catalog to read: none at the address, or not readable for this user.
-async function readVisibleCatalog(catalogUri: string, solidFetch: SolidFetch): Promise<CatalogEntry[] | null> {
+// A read that could not reach the Pod is noted in `reach`.
+async function readVisibleCatalog(catalogUri: string, solidFetch: SolidFetch, reach: Reach): Promise<CatalogEntry[] | null> {
   const read = await readCatalog(catalogUri, solidFetch);
+  if (read.unreachable) reach.unreachable = true;
   if (!read.exists || read.failure === "unreadable") return null;
   return read.entries.filter((entry) => isVisibleResourceUri(entry.uri));
 }
@@ -97,10 +110,11 @@ async function loadSharedCatalog(
   let foundCatalogUri: string | null = null;
   let foundUnderOldName = false;
   let perContactAccessible = false;
+  const reach: Reach = { unreachable: false };
 
   for (const [index, catalogUri] of catalogUris.entries()) {
     try {
-      const parsed = await readVisibleCatalog(catalogUri, solidFetch);
+      const parsed = await readVisibleCatalog(catalogUri, solidFetch, reach);
       if (!parsed) continue;
       perContactAccessible = true;
       if (parsed.length > 0 || index === 0) {
@@ -136,7 +150,7 @@ async function loadSharedCatalog(
     const extraAccessible: CatalogEntry[] = [];
     if (mainCatalogUri) {
       try {
-        const allMainEntries = await readVisibleCatalog(mainCatalogUri, solidFetch);
+        const allMainEntries = await readVisibleCatalog(mainCatalogUri, solidFetch, reach);
         if (allMainEntries) {
           const sharedUris = new Set(listed.map((entry) => entry.uri));
           const notYetShared = allMainEntries.filter((entry) => !sharedUris.has(entry.uri));
@@ -164,12 +178,13 @@ async function loadSharedCatalog(
       typeGroups: bucketByClass(browsable),
       resolvedCatalogUri: foundCatalogUri,
       catalogAccessible: true,
+      unreachable: false,
     };
   }
 
   if (mainCatalogUri) {
     try {
-      const parsed = await readVisibleCatalog(mainCatalogUri, solidFetch);
+      const parsed = await readVisibleCatalog(mainCatalogUri, solidFetch, reach);
       if (parsed) {
         if (parsed.length > 0) {
           const accessChecks = await Promise.all(
@@ -188,6 +203,7 @@ async function loadSharedCatalog(
             typeGroups: bucketByClass(browsable),
             resolvedCatalogUri: mainCatalogUri,
             catalogAccessible: true,
+            unreachable: false,
           };
         }
       }
@@ -196,7 +212,9 @@ async function loadSharedCatalog(
     }
   }
 
-  return EMPTY_RESOLVED;
+  // Nothing could be read. Say so when that was because the Pod could not
+  // be reached, not because the contact shares nothing with this user.
+  return reach.unreachable ? { ...EMPTY_RESOLVED, unreachable: true } : EMPTY_RESOLVED;
 }
 
 /**
@@ -291,6 +309,8 @@ export function useSharedCatalog(contactWebId: string, viewerWebId: string): Use
     resolvedCatalogUri: resolved.resolvedCatalogUri,
     catalogAccessible: resolved.catalogAccessible,
     isProfileLoading,
+    loaded: key === null || syncedKey === key,
+    unreachable: resolved.unreachable,
   };
 }
 
