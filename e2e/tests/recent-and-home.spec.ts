@@ -91,6 +91,17 @@ async function setAppearance(page: Page, appearance: "light" | "dark"): Promise<
   );
 }
 
+/** Switches the style without signing in again. */
+async function setStyle(page: Page, style: Style): Promise<void> {
+  await page.evaluate(
+    ({ keys, themeChanged, next }) => {
+      localStorage.setItem(keys.style, next);
+      window.dispatchEvent(new CustomEvent(themeChanged));
+    },
+    { keys: STORAGE_KEYS, themeChanged: APP_EVENTS.themeChanged, next: style },
+  );
+}
+
 /** The current view, as `?view=` names it. */
 const viewOf = (page: Page): string | null => new URL(page.url()).searchParams.get("view");
 
@@ -354,7 +365,16 @@ test("OneDrive and Dropbox keep the recent list on Home, and open Home for a Rec
   await expect(home.locator(".odl-recent-group__heading")).toHaveCount(0);
   await expect(page.locator('onedrive-view[data-view-id="recently-changed"]')).toHaveCount(0);
   await expect(page.locator("nav-rail").getByRole("button", { name: "Recent", exact: true })).toHaveCount(0);
+  // The date column shows the last change and is named for it, as the
+  // date column of My files is in the same style.
+  await expect(home.locator(".odl-recent-head__label")).toHaveText(["Name", "Modified", "Owner"]);
   await shot(page, "dropbox home keeps the recent list");
+
+  await setStyle(page, "onedrive");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "onedrive");
+  await expect(home.locator(".odl-recent-row__title")).toHaveText(["Quarterly Report"], { timeout: UI_TIMEOUTS.long });
+  await expect(home.locator(".odl-recent-head__label")).toHaveText(["Name", "Modified", "Owner"]);
+  await shot(page, "onedrive home names the date column Modified");
 
   await close();
 });

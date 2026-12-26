@@ -2,7 +2,7 @@
 
 The recent list of the OneDrive layout, in two variants:
 
-`home` (the default):: Home in the OneDrive and Dropbox styles (view id `recent`). Reads the user's DCAT catalog, sorts the file rows by `modified` desc, and renders the 10 most recent in a flat Name / Opened / Owner table that mirrors the OneDrive Home recent section.
+`home` (the default):: Home in the OneDrive and Dropbox styles (view id `recent`). Reads the user's DCAT catalog, sorts the file rows by `modified` desc, and renders the 10 most recent in a flat Name / Modified / Owner table that mirrors the OneDrive Home recent section. The date column shows the last change, so it carries the style's word for that (`oneDriveLayout.column.modified`), not OneDrive's "Opened".
 `all`:: The Recent view of its own in the Google Drive style (view id `recently-changed`, rail item "Recent"). It lists every own item, the file rows and the folder rows of the catalog except the storage root, newest change first, in a Name / Date modified / Owner table (`RecentPeriodTable`).
 
 Both show a spinner on the first, empty load; a background revalidation after that keeps the table showing its last-known rows (see useCatalog's stale-while-revalidate behavior).
@@ -28,7 +28,7 @@ A row is opened only when it stands for a file of the owner's storage in the app
 
 == Internal pieces
 
-* `RecentFilesTable` renders the flat Name / Opened / Owner rows of Home, and exports the row (`RecentRow`) both tables use.
+* `RecentFilesTable` renders the flat Name / Modified / Owner rows of Home, and exports the row (`RecentRow`) both tables use.
 * `RecentPeriodTable` renders the Recent view's rows under period headings, with the sentinel or the "Show more" button (`RECENT_PAGE_SIZE` = 50).
 * `recentPeriods.ts` sorts an item into its period (`recentPeriodOf`) and groups a sorted list by period (`groupByPeriod`).
 

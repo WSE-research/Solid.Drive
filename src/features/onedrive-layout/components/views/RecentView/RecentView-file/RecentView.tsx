@@ -3,7 +3,7 @@
  *
  * Sorts the user's catalog by `modified` desc. As Home of the Dropbox and
  * OneDrive styles (variant `home`) it shows the 10 most recent files in a
- * flat Name / Opened / Owner table. As the Recent view of the Google Drive
+ * flat Name / Modified / Owner table. As the Recent view of the Google Drive
  * style (variant `all`) it shows every own file and folder under period
  * headings, 50 rows at a time, with a Name / Date modified / Owner table.
  * The toolbar carries type chips and a person/name filter. Clicking a file
