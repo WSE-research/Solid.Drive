@@ -13,7 +13,7 @@ Syncs local state from the LDO-subscribed profile on each render (unless `suspen
 `setName`:: Setter for `name`
 `setImgUrl`:: Setter for `imgUrl`
 `save(original)`:: Patches the profile with N3 Solid Patch then reloads the resource
-`uploadAvatar(file)`:: PUTs the file to `{storageRoot}public/avatar.{ext}` and updates `imgUrl` on success
+`uploadAvatar(file)`:: PUTs the file to `{storageRoot}public/avatar.{ext}` and updates `imgUrl` on success. The extension comes from the file's media type (`AVATAR_EXTENSIONS`: PNG, JPEG, GIF, WebP, AVIF), never from its name; any other type, SVG included, throws `UnsupportedAvatarTypeError` and nothing is uploaded
 `reload`:: Reloads the profile resource
 
 == See also

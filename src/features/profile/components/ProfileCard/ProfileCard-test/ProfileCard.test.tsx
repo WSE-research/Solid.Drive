@@ -44,9 +44,12 @@ vi.mock('@/shared/hooks/useProfileFacts', () => ({
   useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
-vi.mock('@/features/profile/hooks/useProfile', () => ({
-  useProfile: () => profileReturnValue,
-}));
+vi.mock('@/features/profile/hooks/useProfile', async () => {
+  const actual = await vi.importActual<typeof import('@/features/profile/hooks/useProfile')>(
+    '@/features/profile/hooks/useProfile',
+  );
+  return { ...actual, useProfile: () => profileReturnValue };
+});
 
 vi.mock('@/shared/contexts/NotificationContext', () => ({
   useNotifications: () => ({
@@ -181,7 +184,7 @@ describe('ProfileCard', () => {
     fireEvent.click(screen.getByText('profileSidebar.editProfile'));
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     expect(fileInput).toBeInTheDocument();
-    expect(fileInput.accept).toBe('image/*');
+    expect(fileInput.accept).toBe('image/png,image/jpeg,image/gif,image/webp,image/avif');
   });
 
   it('shows camera overlay when not uploading avatar', () => {
@@ -212,6 +215,20 @@ describe('ProfileCard', () => {
       fireEvent.change(fileInput, { target: { files: [file] } });
     });
     expect(mockShowError).toHaveBeenCalledWith('Avatar upload failed: Upload failed');
+  });
+
+  it('says which picture formats it takes when the file is not one of them', async () => {
+    const { UnsupportedAvatarTypeError } = await import('@/features/profile/hooks/useProfile');
+    mockUploadAvatar.mockRejectedValue(new UnsupportedAvatarTypeError('image/svg+xml'));
+    render(<ProfileCard />);
+    fireEvent.click(screen.getByText('profileSidebar.editProfile'));
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['<svg/>'], 'avatar.svg', { type: 'image/svg+xml' });
+    await act(async () => {
+      fireEvent.change(fileInput, { target: { files: [file] } });
+    });
+    expect(mockShowError).toHaveBeenCalledWith('profileSidebar.avatarTypeUnsupported');
+    expect(mockShowSuccess).not.toHaveBeenCalled();
   });
 
   it('does nothing if no file is selected', () => {

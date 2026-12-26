@@ -39,7 +39,7 @@ vi.mock('@/infrastructure/solid/profile', () => ({
   ensureProfileDocType: (...args: unknown[]) => mockEnsureProfileDocType(...args),
 }));
 
-import { useProfile } from '../useProfile-file/useProfile';
+import { UnsupportedAvatarTypeError, useProfile } from '../useProfile-file/useProfile';
 
 describe('useProfile', () => {
   beforeEach(() => {
@@ -231,6 +231,50 @@ describe('useProfile', () => {
       'https://pod.example/public/avatar.png',
       expect.objectContaining({ method: 'PUT' })
     );
+  });
+
+  it.each([
+    ['image/jpeg', 'photo', 'jpg'],
+    ['image/png', 'me.png?x=1#top', 'png'],
+    ['image/gif', 'IMG.JPG', 'gif'],
+    ['image/webp', 'a.b.webp', 'webp'],
+    ['image/avif', 'portrait.avif', 'avif'],
+  ])('uploadAvatar names the copy after the media type %s, not after the file name %s', async (type, name, ext) => {
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
+    mockFetch.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useProfile());
+    const file = new File(['data'], name, { type });
+    await act(async () => { await result.current.uploadAvatar(file); });
+    expect(mockFetch).toHaveBeenCalledWith(
+      `https://pod.example/public/avatar.${ext}`,
+      expect.objectContaining({ method: 'PUT', headers: { 'Content-Type': type } }),
+    );
+    expect(result.current.imgUrl).toBe(`https://pod.example/public/avatar.${ext}`);
+  });
+
+  it.each([
+    ['an SVG picture', 'logo.svg', 'image/svg+xml'],
+    ['a file without a media type', 'photo.png', ''],
+    ['a document', 'notes.pdf', 'application/pdf'],
+  ])('uploadAvatar refuses %s and uploads nothing', async (_case, name, type) => {
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
+    mockFetch.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useProfile());
+    const file = new File(['data'], name, { type });
+    let caught: unknown;
+    await act(async () => {
+      try {
+        await result.current.uploadAvatar(file);
+      } catch (error) {
+        caught = error;
+      }
+    });
+    expect(caught).toBeInstanceOf(UnsupportedAvatarTypeError);
+    expect((caught as UnsupportedAvatarTypeError).mediaType).toBe(type);
+    expect((caught as Error).message).toBe(`Unsupported avatar type: ${type || 'unknown'}`);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(result.current.isUploadingAvatar).toBe(false);
+    expect(result.current.imgUrl).toBe('https://pod.example/avatar.jpg');
   });
 
   it('uploadAvatar does nothing when webId is empty', async () => {

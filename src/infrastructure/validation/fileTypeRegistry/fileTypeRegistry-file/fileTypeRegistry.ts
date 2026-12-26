@@ -164,8 +164,8 @@ export function parseFileTypesFromTurtle(turtle: string): FileTypeDef[] {
     const commentQuads = store.getObjects(uri, `${RDFS}comment`, null);
     let description = commentQuads[0]?.value ?? "";
     
-    // Strip HTML tags from description
-    description = description.replace(/<[^>]*>/g, "").trim();
+    // The comment is an rdf:HTML literal; keep only its text.
+    description = stripHtmlTags(description).trim();
     // Truncate long descriptions
     if (description.length > FILE_TYPE_DESCRIPTION_MAX_LENGTH) {
       description = description.substring(0, FILE_TYPE_DESCRIPTION_MAX_LENGTH - 3) + "...";
@@ -321,6 +321,33 @@ export function resolveClass(contentType: string): string {
  */
 function getDefaultFileTypes(): FileTypeDef[] {
   return DEFAULT_FILE_TYPES.map((fileType) => ({ ...fileType }));
+}
+
+/**
+ * Leaves out every HTML tag of `html`, and an unclosed tag at its end (such
+ * as `<script` without `>`), so the result never contains `<`. A single
+ * pass over the characters, so a tag cannot be rebuilt from the pieces
+ * around a removed one. Character references such as `&amp;` stay as
+ * written.
+ *
+ * @param html - An HTML fragment, such as an rdf:HTML comment
+ * @returns The fragment's text without tags
+ *
+ * @internal
+ */
+function stripHtmlTags(html: string): string {
+  let text = "";
+  let insideTag = false;
+  for (const char of html) {
+    if (insideTag) {
+      insideTag = char !== ">";
+    } else if (char === "<") {
+      insideTag = true;
+    } else {
+      text += char;
+    }
+  }
+  return text;
 }
 
 /**

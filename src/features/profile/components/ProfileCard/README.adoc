@@ -8,7 +8,7 @@ Entering edit mode lets the user change their display name and upload a new avat
 View profile:: Shows avatar, display name, and WebID in read-only mode
 Edit mode:: Toggled via "Edit Profile" button; snapshot-and-restore on cancel
 Name editing:: Inline text input; saved via `useProfile.save`
-Avatar upload:: File picker uploads to `{storageRoot}public/avatar.{ext}` via `useProfile.uploadAvatar`
+Avatar upload:: File picker, limited to the formats of `AVATAR_EXTENSIONS`, uploads to `{storageRoot}public/avatar.{ext}` via `useProfile.uploadAvatar`; a file of another type gets the message `profileSidebar.avatarTypeUnsupported`
 
 == Hooks
 
