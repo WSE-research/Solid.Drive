@@ -6,6 +6,7 @@ import {
   shareFileWith,
 } from "../helpers/seed";
 import { enterOneDriveLayout } from "../helpers/onedrive";
+import { shot } from "../helpers/screenshots";
 import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 
 /**
@@ -73,6 +74,27 @@ test("selecting a shared row swaps the toolbar for the selection actions strip",
   await page.getByRole("button", { name: "Clear selection" }).click();
   await expect(page.locator("selection-actions")).toHaveCount(0);
   await expect(tablist).toBeVisible();
+
+  await close();
+});
+
+test("the Shared view lists the file a contact shares, not the contact's whole Pod", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+
+  // The contact's catalog has a row for the storage root, which a Pod that
+  // lets others read its root makes readable to the viewer. It stands for
+  // the whole Pod and must not show up as a shared item.
+  await seedAndShareWithParni(peach, parni.pod.webId, "Holiday Snapshot");
+  await addContact(parni.authedFetch, parni.pod.webId, peach.pod.webId);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await enterOneDriveLayout(page, "shared");
+
+  await expect(page.locator("shared-files-row").filter({ hasText: "Holiday Snapshot" })).toBeVisible({
+    timeout: UI_TIMEOUTS.long,
+  });
+  await expect(page.locator(".odl-shared-row__title")).toHaveText(["Holiday Snapshot"]);
+  await shot(page, "shared view lists only what a contact shares");
 
   await close();
 });

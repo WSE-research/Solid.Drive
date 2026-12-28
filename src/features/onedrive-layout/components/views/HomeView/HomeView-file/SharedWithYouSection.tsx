@@ -84,17 +84,15 @@ const timeOf = (modified: string | undefined): number => {
 
 /**
  * The items the contacts share, newest first, at most
- * {@link RECENTLY_SHARED_LIMIT}. A contact's storage root, the one folder
- * row without a parent, is left out: it stands for the contact's whole Pod,
- * which a Pod that lets everyone read its root would otherwise list here.
+ * {@link RECENTLY_SHARED_LIMIT}. A contact's storage root is not among them:
+ * `useSharedCatalog` leaves it out for every view, since it stands for the
+ * contact's whole Pod.
  */
 const newestShared = (contacts: readonly string[], shares: ReadonlyMap<string, ContactShares>): SharedItem[] => {
   const all: SharedItem[] = [];
   for (const contactWebId of contacts) {
     for (const entry of shares.get(contactWebId)?.entries ?? []) {
-      const isFolder = isFolderEntry(entry);
-      if (isFolder && !entry.parentUri) continue;
-      all.push({ entry, contactWebId, title: entry.title || safeDecodeUriTail(entry.uri), isFolder });
+      all.push({ entry, contactWebId, title: entry.title || safeDecodeUriTail(entry.uri), isFolder: isFolderEntry(entry) });
     }
   }
   return all
