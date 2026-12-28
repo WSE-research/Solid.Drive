@@ -41,6 +41,20 @@ describe('SharedSelectionToolbar', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers no Download for an item that cannot be downloaded, a folder', () => {
+    render(
+      <SharedSelectionToolbar
+        count={1}
+        onOpen={vi.fn()}
+        onDownload={vi.fn()}
+        onClear={vi.fn()}
+        canDownload={false}
+      />,
+    );
+    expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download' })).not.toBeInTheDocument();
+  });
+
   it('fires onOpen when the user clicks Open', () => {
     const onOpen = vi.fn();
     render(

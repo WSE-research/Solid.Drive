@@ -11,13 +11,21 @@ Both siblings share the filter state from link:../../../hooks/useSharedFilters/[
 
 Switching between With you and By you resets the chip selection and the observed types collector, so the other tab does not leak into the new one.
 
+== Folders
+
+A folder row shows the folder icon, and the toolbar offers the Folder chip for it, not a chip for its class. A folder cannot be downloaded, so the selection toolbar offers Open but no Download for it, and Open never shows a folder in the preview.
+
+* With you: Open, or a double click on the row, opens the folder in the Shared view itself. The view then lists only the rows directly in that folder (those whose `sd:hasParent` it is), and shows the path to it above the table: With you, then each folder the contact's catalog lists down to the open one. A part of the path opens that folder; With you opens the top again. The open folder is kept in the address (`?shared-folder=`, see link:../../../hooks/useViewParam/[useViewParam]), so Home and the starred lists open a contact's folder there, and a reload stays in it. Changing the view or the tab, also clicking the tab already active, opens the top. The top lists every row as before, also the rows inside a shared folder.
+* By you: a folder is the user's own, so Open, or a double click, opens it in My Files (`onOpenOwnFolder`).
+
 == Internal pieces
 
 * `SharedToolbar` renders the tabs, the chip dropdown, and the person filter.
 * `SharedSelectionToolbar` replaces the toolbar while a row is selected, exposing Open, Download and the star action (in the style's words, see link:../../SelectionActions/[SelectionActions]) plus a clearable selection count. A shared item is starred under its container's address, as the owner's catalog names it.
 * Every row shows link:../../StarMark/[StarMark] when its item is starred.
 * `SharedBody` wraps `SharedFilesTable` per tab.
-* `SharedFilesTable` renders the flat With you and By you rows.
+* `SharedFilesTable` renders the With you and By you rows, with a folder open only the rows directly in it, and reports the path to the open folder.
+* `SharedFolderBreadcrumb` shows the path to the open folder; `sharedFolders.ts` finds a folder's rows and the path to it.
 * `useObservedSharedTypes` collects schema.org class observations from child tables and derives the chip set.
 * `useSharedSelection` tracks the active row, toggles off when reselected, and clears on Escape.
 * link:../../FilePreviewDialog/[FilePreviewDialog] is the in-app preview the Open action mounts; it reuses the existing `FileMediaPreview` from the file explorer.
@@ -29,6 +37,7 @@ link:../[onedrive-layout/components/views]
 
 .Uses
 * link:../../../hooks/useSharedFilters/[useSharedFilters]
+* link:../../../hooks/useViewParam/[useViewParam]
 * link:../../../../file-explorer/hooks/useContacts/[useContacts]
 * link:../../filters/TypeFilterChips/[TypeFilterChips]
 * link:../../../../../shared/hooks/useProfileFacts/[useProfileFacts]

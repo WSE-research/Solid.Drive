@@ -304,7 +304,7 @@ export const OneDriveLayout: FunctionComponent = () => {
           </create-slot>
         )}
         {isSharedView ? (
-          <SharedView />
+          <SharedView onOpenOwnFolder={openOwnFolder} />
         ) : (
           <>
             {!isPeopleView && !isRecentView && (

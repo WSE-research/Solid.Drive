@@ -1,13 +1,15 @@
 /**
- * Flat table of shared entries (Name / Date Shared / Shared by). Each
+ * Table of shared entries (Name / Date Shared / Shared by). Each
  * contact's row block reports the schema.org classes it sees so the
- * toolbar chips reflect the actual catalog.
+ * toolbar chips reflect the actual catalog. With a folder open, only the
+ * rows directly in that folder are listed.
  *
  * @packageDocumentation
  */
 
-import { useEffect, type FunctionComponent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, type FunctionComponent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isFolderEntry } from '@/infrastructure/solid/catalog';
 import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useSharedCatalog } from '@/features/file-explorer/hooks/useSharedCatalog';
 import { getProfileDisplayName } from '@/shared/utils/getProfileDisplayName';
@@ -30,6 +32,12 @@ import {
 import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 import type { SharedFilters } from '@/features/onedrive-layout/hooks/useSharedFilters';
 import type { SharedSelection } from './useSharedSelection';
+import {
+  entriesInFolder,
+  folderTrail,
+  folderUriOfEntry,
+  type SharedFolderCrumb,
+} from './sharedFolders';
 
 const DEFAULT_DOCUMENT_CLASS = 'http://schema.org/DigitalDocument';
 
@@ -56,6 +64,9 @@ type Observe = (key: string, report: ObserveReport) => void;
 /** Callback fired when the user picks a row. */
 type SelectHandler = (next: SharedSelection) => void;
 
+/** Callback receiving the path of folders that leads to the open folder. */
+type TrailHandler = (folderUri: string, trail: SharedFolderCrumb[]) => void;
+
 /**
  * Picks the chip-style icon for an entry, matching what the toolbar
  * would show. Folders fall back to the folder chip; unknown classes
@@ -76,15 +87,18 @@ interface RowInteractionProps {
   tabIndex?: 0;
   'aria-selected'?: 'true' | 'false';
   onClick?: () => void;
+  onDoubleClick?: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
 /**
  * Click/keyboard wiring for a shared row, or an empty object so
- * PeopleView can reuse this table read-only.
+ * PeopleView can reuse this table read-only. A double click opens a
+ * folder row when `onOpenFolder` is given.
  */
 function buildRowInteraction(
   onSelect: SelectHandler | undefined,
+  onOpenFolder: SelectHandler | undefined,
   selection: SharedSelection,
   isSelected: boolean,
 ): RowInteractionProps {
@@ -95,6 +109,7 @@ function buildRowInteraction(
     tabIndex: 0,
     'aria-selected': isSelected ? 'true' : 'false',
     onClick: handleSelect,
+    ...(selection.folderUri && onOpenFolder ? { onDoubleClick: () => onOpenFolder(selection) } : {}),
     onKeyDown: (event) => {
       if (!isActivationKey(event.key)) return;
       event.preventDefault();
@@ -107,6 +122,9 @@ function buildRowInteraction(
  * Renders one row per shared entry for a single contact, applies the
  * entry filter, and reports the schema.org classes it sees back to
  * the parent so the toolbar chips can stay in sync with the catalog.
+ * With `folderUri`, renders only the rows directly in that folder, and
+ * reports the path of folders leading to it when this contact's rows
+ * hold it.
  */
 const ContactSharedRows: FunctionComponent<{
   contactWebId: string;
@@ -117,6 +135,9 @@ const ContactSharedRows: FunctionComponent<{
   onObserve: Observe;
   selectedEntryUri: string | undefined;
   onSelect: SelectHandler | undefined;
+  folderUri: string | undefined;
+  onOpenFolder: SelectHandler | undefined;
+  onFolderTrail: TrailHandler | undefined;
 }> = ({
   contactWebId,
   viewerWebId,
@@ -126,6 +147,9 @@ const ContactSharedRows: FunctionComponent<{
   onObserve,
   selectedEntryUri,
   onSelect,
+  folderUri,
+  onOpenFolder,
+  onFolderTrail,
 }) => {
   const isWithYou = direction === 'with-you';
   const profile = useProfileFacts(contactWebId);
@@ -136,11 +160,14 @@ const ContactSharedRows: FunctionComponent<{
   );
 
   const entries = isWithYou ? sharedEntries : grantedEntries;
+  // Folders get the Folder chip, not a chip for their class.
   const classesKey = entries
+    .filter((entry) => !isFolderEntry(entry))
     .map((entry) => entry.conformsTo ?? '')
     .filter((value) => value.length > 0)
     .sort()
     .join('|');
+  const hasFolder = entries.some(isFolderEntry);
   const pdfChip = chipForPdf();
   const hasPdf = entries.some((entry) =>
     pdfChip.matches({ mediaType: entry.mediaType, name: entry.uri }),
@@ -150,26 +177,38 @@ const ContactSharedRows: FunctionComponent<{
   useEffect(() => {
     const classes = new Set<string>();
     for (const entry of entries) {
-      if (entry.conformsTo) classes.add(entry.conformsTo);
+      if (entry.conformsTo && !isFolderEntry(entry)) classes.add(entry.conformsTo);
     }
-    onObserve(reportKey, { classes, hasFolder: false, hasPdf });
+    onObserve(reportKey, { classes, hasFolder, hasPdf });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reportKey, classesKey, hasPdf, onObserve]);
+  }, [reportKey, classesKey, hasFolder, hasPdf, onObserve]);
+
+  const trail = useMemo(
+    () => (folderUri ? folderTrail(entries, folderUri) : []),
+    [entries, folderUri],
+  );
+  const trailKey = trail.map((crumb) => `${crumb.uri}\n${crumb.title}`).join('\n');
+  useEffect(() => {
+    if (folderUri && trail.length > 0) onFolderTrail?.(folderUri, trail);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderUri, trailKey, onFolderTrail]);
 
   if (!catalogAccessible) return null;
   if (!filters.matchesContact(displayName, contactWebId)) return null;
 
   const personName = getProfileDisplayName(profile, contactWebId);
+  const listed = folderUri ? entriesInFolder(entries, folderUri) : entries;
 
   return (
     <>
-      {entries.map((entry) => {
+      {listed.map((entry) => {
         const fileName = safeDecodeUriTail(entry.uri);
+        const isFolder = isFolderEntry(entry);
         const chipEntry: ChipEntry = {
           mediaType: entry.mediaType,
           conformsTo: entry.conformsTo,
           name: fileName,
-          isFolder: false,
+          isFolder,
         };
         if (!filters.matchesEntry(chipEntry, chips)) return null;
         const { Icon } = pickEntryVisual(chipEntry);
@@ -179,14 +218,20 @@ const ContactSharedRows: FunctionComponent<{
           binaryUri: entry.accessURL || entry.uri,
           title: displayTitle,
           mediaType: entry.mediaType ?? '',
+          ...(isFolder ? { folderUri: folderUriOfEntry(entry) } : {}),
         };
         const interaction = buildRowInteraction(
           onSelect,
+          onOpenFolder,
           selection,
           selectedEntryUri === entry.uri,
         );
         return (
-          <shared-files-row key={`${contactWebId}::${entry.uri}`} {...interaction}>
+          <shared-files-row
+            key={`${contactWebId}::${entry.uri}`}
+            data-kind={isFolder ? 'folder' : 'file'}
+            {...interaction}
+          >
             <shared-files-cell>
               <span className="odl-shared-row__icon" aria-hidden><Icon /></span>
               <shared-files-name>
@@ -225,6 +270,12 @@ export interface SharedFilesTableProps {
   onObserve: Observe;
   selectedEntryUri?: string;
   onSelect?: SelectHandler;
+  /** The open folder: only the rows directly in it are listed. */
+  folderUri?: string;
+  /** Opens a folder row on a double click. */
+  onOpenFolder?: SelectHandler;
+  /** Receives the path of folders leading to `folderUri`. */
+  onFolderTrail?: TrailHandler;
 }
 
 /**
@@ -241,6 +292,9 @@ export const SharedFilesTable: FunctionComponent<SharedFilesTableProps> = ({
   onObserve,
   selectedEntryUri,
   onSelect,
+  folderUri,
+  onOpenFolder,
+  onFolderTrail,
 }) => {
   const [translate] = useTranslation();
   const isWithYou = direction === 'with-you';
@@ -281,6 +335,9 @@ export const SharedFilesTable: FunctionComponent<SharedFilesTableProps> = ({
             onObserve={onObserve}
             selectedEntryUri={selectedEntryUri}
             onSelect={onSelect}
+            folderUri={folderUri}
+            onOpenFolder={onOpenFolder}
+            onFolderTrail={onFolderTrail}
           />
         ))}
       </shared-files-body>
