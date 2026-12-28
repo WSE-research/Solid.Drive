@@ -52,17 +52,21 @@
       "classic": {
         "label": "Solid.drive Klassisch"
       },
-      "onedriveLight": {
-        "label": "OneDrive inspiriert (Hell)"
-      },
-      "onedriveDark": {
-        "label": "OneDrive inspiriert (Dunkel)"
+      "onedrive": {
+        "label": "OneDrive inspiriert"
       },
       "dropbox": {
         "label": "Dropbox inspiriert"
       },
       "gdrive": {
         "label": "Google Drive inspiriert"
+      },
+      "appearance": {
+        "heading": "Darstellung",
+        "system": "System",
+        "light": "Hell",
+        "dark": "Dunkel",
+        "darkUnavailable": "Dieser Stil hat noch keine dunkle Variante. Er wird in der hellen Variante angezeigt, deine Auswahl bleibt erhalten."
       }
     },
     "actions": {
@@ -88,7 +92,8 @@
     "logIn": "Anmelden",
     "podDescription": "Ein Pod ist Ihr persönlicher Datenspeicher im Web.",
     "learnMore": "Mehr erfahren.",
-    "createPod": "Pod erstellen"
+    "createPod": "Pod erstellen",
+    "customProviderInvalid": "Bitte eine gültige https://-URL angeben (http:// nur für localhost erlaubt)."
   },
   "fileExplorer": {
     "loginPrompt": "Bitte melden Sie sich an, um auf Ihr Laufwerk zuzugreifen.",
@@ -113,6 +118,16 @@
     "newFolderEmpty": "Ordnername darf nicht leer sein",
     "newFolderInvalidChars": "Name darf nicht enthalten: / \\ : * ? \" < > |",
     "newFolderError": "Ordner konnte nicht erstellt werden",
+    "newFolderExists": "Ein Ordner mit diesem Namen ist bereits vorhanden",
+    "nameProblem": {
+      "empty": "Bitte gib einen Namen ein.",
+      "dot-segment": "Der Name darf nicht nur aus Punkten und Leerzeichen bestehen.",
+      "path-separator": "Der Name darf weder / noch \\ enthalten.",
+      "control-character": "Der Name darf keine Steuerzeichen wie Tabulatoren oder Zeilenumbrüche enthalten.",
+      "reserved": "Der Name ist für die interne Verwaltung des Pods reserviert. Bitte verwende einen anderen Namen.",
+      "malformed": "Der Name enthält ein ungültiges Zeichen.",
+      "windows-reserved-character": "Der Name darf keines dieser Zeichen enthalten: : * ? \" < > |"
+    },
     "searchPlaceholder": "In deinem Pod suchen",
     "searchClearLabel": "Suche löschen",
     "searchNoResults": "Keine Dateien passen zu \"{{query}}\"",
@@ -130,7 +145,44 @@
     "deleteFolder": "In den Papierkorb",
     "deleteFolderConfirm": "Diesen Ordner in den Papierkorb verschieben?",
     "deleteFolderConfirmPermanent": "Diesen Ordner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
-    "deleteFolderFail": "Löschen fehlgeschlagen"
+    "deleteFolderFail": "Löschen fehlgeschlagen",
+    "deleteHoldsMoreThanOneFile": "Dies enthält mehr als eine Datei und wurde deshalb nicht als Datei gelöscht. Verschieben Sie es stattdessen in den Papierkorb.",
+    "deleteCatalogNotRead": {
+      "unreadable": "Der Katalog Ihrer Dateien konnte nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben: Die Titel und Beschreibungen der enthaltenen Dateien gingen sonst verloren.",
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Solid.Drive-Katalog, deshalb wurde nichts in den Papierkorb verschoben."
+    },
+    "catalogProblem": {
+      "unreadable": "Der Katalog Ihrer Dateien ({{catalog}}) konnte nicht geladen werden, deshalb können Titel, Beschreibungen, die Startseite und die Suche unvollständig sein. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs Ihrer Dateien ({{catalog}}) kann nicht gelesen werden, deshalb fehlen manche Dateien eventuell auf der Startseite und in der Suche oder werden ohne Titel und Beschreibung angezeigt. Solid.Drive schreibt nicht in den Katalog, bis der beschädigte Teil repariert ist, damit kein Eintrag verloren geht.",
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ({{catalog}}) ist kein Solid.Drive-Katalog, zum Beispiel der Katalog einer anderen App oder ein Adressbuch. Solid.Drive ändert es nicht und speichert keine Uploads und keine neuen Ordner, bis unter dieser Adresse ein Solid.Drive-Katalog liegt. Ein Solid.Drive-Katalog enthält die Aussage <{{catalog}}> <http://purl.org/dc/terms/conformsTo> <https://purl.org/solid-drive/spec>. Verschieben Sie das Dokument an eine andere Adresse, dann legt Solid.Drive hier einen neuen Katalog an; ist es doch der Katalog Ihrer Dateien, fügen Sie ihm diese Aussage hinzu."
+    },
+    "trashCatalogProblem": {
+      "unreadable": "Der Katalog des Papierkorbs ({{catalog}}) konnte nicht geladen werden, deshalb kann der Papierkorb leer oder unvollständig erscheinen. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs des Papierkorbs ({{catalog}}) kann nicht gelesen werden, deshalb fehlen hier eventuell gelöschte Elemente. Solid.Drive schreibt nicht in diesen Katalog, bis der beschädigte Teil repariert ist, damit kein Eintrag verloren geht; bis dahin kann nichts in den Papierkorb verschoben werden.",
+      "not-a-catalog": "Das Dokument unter der Adresse des Papierkorb-Katalogs ({{catalog}}) ist kein Solid.Drive-Katalog. Solid.Drive ändert es nicht und verschiebt nichts in den Papierkorb, bis unter dieser Adresse ein Solid.Drive-Katalog liegt. Ein Solid.Drive-Katalog enthält die Aussage <{{catalog}}> <http://purl.org/dc/terms/conformsTo> <https://purl.org/solid-drive/spec>. Verschieben Sie das Dokument an eine andere Adresse, dann legt Solid.Drive hier einen neuen Katalog an; ist es doch der Katalog des Papierkorbs, fügen Sie ihm diese Aussage hinzu."
+    },
+    "catalogWriteRefused": {
+      "unreadable": "Der Katalog Ihrer Dateien konnte nicht geladen werden, deshalb wurde nichts gespeichert. Versuchen Sie es später erneut.",
+      "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts gespeichert: Ein Schreiben in den Katalog könnte jetzt die Einträge nach dem beschädigten Teil löschen.",
+      "not-a-catalog": "Das Dokument unter der Adresse Ihres Katalogs ist kein Solid.Drive-Katalog, deshalb wurde nichts gespeichert.",
+      "unsafe-write": "Der Server Ihres Pods bietet keinen Weg, den Katalog zu ändern, ohne gleichzeitige Änderungen anderer Apps zu gefährden, deshalb wurde nichts gespeichert.",
+      "kept-changing": "Der Katalog Ihrer Dateien hat sich immer wieder geändert, während Solid.Drive speichern wollte, vielleicht weil eine andere App gerade hineinschreibt, deshalb wurde nichts gespeichert. Versuchen Sie es gleich noch einmal."
+    },
+    "newFolderErrorReason": "Ordner konnte nicht erstellt werden: {{reason}}",
+    "deleteCatalogEntryLeft": "Es wurde entfernt, aber sein Katalogeintrag ließ sich nicht löschen und wird deshalb weiter angezeigt. Löschen Sie es erneut, um den Eintrag zu entfernen.",
+    "deleteChangedByOthers": {
+      "file": "Jemand anderes hat die Datei geändert, während sie in den Papierkorb verschoben wurde. Sie wurde deshalb behalten. Prüfen Sie die aktuelle Fassung.",
+      "folder": "Jemand anderes hat den Ordner geändert, während er in den Papierkorb verschoben wurde. Er wurde deshalb behalten. Prüfen Sie seinen aktuellen Inhalt.",
+      "folderWhileMoved": "Jemand anderes hat den Ordner geändert, während er in den Papierkorb verschoben wurde, deshalb wurde das Verschieben abgebrochen. Was noch nicht verschoben war, einschließlich dieser Änderungen, liegt weiter im Ordner, und der Papierkorb enthält eine Kopie des ganzen Ordners im vorherigen Zustand."
+    },
+    "deleteProtected": {
+      "storageRoot": "Dies ist das Wurzelverzeichnis Ihres Pod-Speichers. Es kann nicht gelöscht werden.",
+      "profile": "Hier liegt Ihr WebID-Profil, das Sie zum Anmelden benötigen. Löschen ist deshalb nicht möglich.",
+      "catalog": "Hier liegt der Katalog Ihrer Dateien. Löschen ist deshalb nicht möglich.",
+      "appContainer": "Hier speichert Solid.drive seine eigenen Daten. Löschen ist deshalb nicht möglich.",
+      "trash": "Dies ist der Papierkorb selbst. Er kann nicht gelöscht werden."
+    }
   },
   "fileCard": {
     "loading": "Wird geladen\u2026",
@@ -185,6 +237,7 @@
     "remove": "Entfernen",
     "name": "Name",
     "avatarUploaded": "Avatar erfolgreich hochgeladen",
+    "avatarTypeUnsupported": "Wähle ein Bild im Format PNG, JPEG, GIF, WebP oder AVIF.",
     "profileSaved": "Profil erfolgreich gespeichert",
     "invalidWebId": "WebID muss eine gültige http(s)://-URL sein",
     "requestAccess": "Zugriff anfragen",
@@ -201,6 +254,13 @@
     "requestsAccess": "möchte Zugriff auf Ihren Katalog",
     "requestsFileAccess": "möchte Zugriff auf {{resource}}",
     "requestsTypeAccess": "möchte Zugriff auf alle {{type}}-Dateien",
+    "requestTarget": "Ziel: {{target}}",
+    "invalidRequest": "Diese Anfrage kann nicht genehmigt werden.",
+    "invalidRequester": "Der Absender ist nicht durch eine gültige WebID ausgewiesen.",
+    "invalidTarget": "Sie benennt keine einzelne Datei in Ihrem Speicher.",
+    "invalidType": "Sie benennt keinen Dateityp.",
+    "invalidCatalog": "Der Katalog Ihrer Dateien liegt nicht in Ihrem eigenen Speicher.",
+    "unreadableRequest": "Diese Anfrage konnte nicht angezeigt werden.",
     "approve": "Genehmigen",
     "deny": "Ablehnen",
     "refresh": "Aktualisieren"
@@ -213,6 +273,8 @@
     "grant": "Gewähren",
     "loadingAccessList": "Zugriffsliste wird geladen…",
     "notShared": "Noch mit niemandem geteilt.",
+    "notSharedByApp": "Solid.drive hat dies mit niemandem geteilt.",
+    "otherAccessRules": "Für dieses Element bestehen weitere Zugriffsregeln, daher können auch hier nicht aufgeführte Personen es lesen. Sie werden außerhalb von Solid.drive verwaltet und lassen sich hier nicht widerrufen.",
     "shareWith": "Teilen mit",
     "addContacts": "Fügen Sie Kontakte in der Seitenleiste hinzu, um Dateien zu teilen.",
     "allHaveAccess": "Alle Kontakte haben bereits Zugriff.",
@@ -247,24 +309,32 @@
   "requestNotifications": {
     "toast": "{{name}} {{description}}"
   },
+  "errorBoundary": {
+    "message": "Etwas ist schiefgelaufen. Laden Sie die Seite neu, um es erneut zu versuchen."
+  },
   "authCallback": {
     "title": "Anmeldung läuft…",
     "subtitle": "Wir schließen die Verbindung zu deinem Pod-Anbieter ab."
   },
   "oneDriveLayout": {
     "classic": "Klassisch",
-    "theme": "Design",
-    "themeOption": {
-      "light": "Hell",
-      "dark": "Dunkel",
+    "style": "Stil",
+    "styleOption": {
+      "onedrive": "OneDrive",
       "dropbox": "Dropbox",
       "gdrive": "Google Drive"
     },
+    "appearance": "Darstellung",
+    "appearanceOption": {
+      "system": "System",
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "appearanceDarkUnavailable": "Dieser Stil hat noch keine dunkle Variante. Er wird in der hellen Variante angezeigt, deine Auswahl bleibt erhalten.",
     "experience": "Ansicht",
     "experienceOption": {
       "classic": "Klassisch",
-      "light": "OneDrive (Hell)",
-      "dark": "OneDrive (Dunkel)",
+      "onedrive": "OneDrive",
       "dropbox": "Dropbox",
       "gdrive": "Google Drive"
     },
@@ -284,6 +354,9 @@
     "recent": "Startseite",
     "myFiles": "Meine Dateien",
     "shared": "Geteilt",
+    "starred": "Markiert",
+    "quickAccess": "Schnellzugriff",
+    "quickAccessStarredEmpty": "Füge Dateien und Ordner zu den Favoriten hinzu, damit sie hier erscheinen.",
     "requests": "Anfragen",
     "people": "Personen",
     "trash": "Papierkorb",
@@ -295,19 +368,71 @@
     "viewProfile": "Profil anzeigen",
     "signedIn": "Angemeldet",
     "breadcrumb": "Brotkrumen",
-    "viewTitle": {
-      "recent": "Startseite",
-      "myFiles": "Meine Dateien",
-      "shared": "Geteilt",
-      "requests": "Anfragen",
-      "people": "Personen",
-      "trash": "Papierkorb"
-    },
     "column": {
       "name": "Name",
       "modified": "Geändert",
       "size": "Dateigröße",
-      "sharing": "Freigabe"
+      "sharing": "Freigabe",
+      "owner": "Besitzer"
+    },
+    "ownerMe": "Ich",
+    "starMark": "Markiert",
+    "styleLabels": {
+      "onedrive": {
+        "myFiles": "Eigene Dateien",
+        "starred": "Favoriten",
+        "starMark": "Favorit",
+        "action": {
+          "star": "Zu Favoriten hinzufügen",
+          "unstar": "Aus Favoriten entfernen"
+        },
+        "starredView": {
+          "empty": "Noch keine Favoriten. Füge Dateien und Ordner zu den Favoriten hinzu, um sie hier schnell wiederzufinden.",
+          "loading": "Favoriten werden geladen…",
+          "readFailed": "Deine Favoriten konnten nicht geladen werden. Die Liste zeigt, was zuvor geladen wurde."
+        },
+        "toast": {
+          "starFail": "„{{name}}\" konnte nicht zu den Favoriten hinzugefügt werden",
+          "unstarFail": "„{{name}}\" konnte nicht aus den Favoriten entfernt werden"
+        }
+      },
+      "dropbox": {
+        "myFiles": "Alle Dateien",
+        "shared": "Freigegeben",
+        "trash": "Gelöschte Dateien",
+        "create": "Neu",
+        "createOrUpload": "Neu",
+        "createMenu": {
+          "uploadFiles": "Hochladen"
+        },
+        "column": {
+          "modified": "Zuletzt geändert",
+          "size": "Größe",
+          "sharing": "Zugriff"
+        },
+        "starred": "Favoriten",
+        "starMark": "Favorit",
+        "action": {
+          "star": "Zu Favoriten hinzufügen",
+          "unstar": "Aus Favoriten entfernen"
+        },
+        "toast": {
+          "starFail": "„{{name}}\" konnte nicht zu den Favoriten hinzugefügt werden",
+          "unstarFail": "„{{name}}\" konnte nicht aus den Favoriten entfernt werden"
+        }
+      },
+      "gdrive": {
+        "create": "Neu",
+        "createOrUpload": "Neu",
+        "myFiles": "Meine Ablage",
+        "shared": "Für mich freigegeben",
+        "trash": "Papierkorb",
+        "ownerMe": "ich",
+        "column": {
+          "modified": "Änderungsdatum",
+          "owner": "Eigentümer"
+        }
+      }
     },
     "sort": {
       "name": "Name",
@@ -341,6 +466,7 @@
       "addDescription": "Beschreibung hinzufügen…",
       "saving": "Speichert…",
       "saveError": "Beschreibung konnte nicht gespeichert werden",
+      "saveFileMetadataError": "Beschreibung gespeichert, aber die Metadaten der Datei konnten nicht aktualisiert werden",
       "sharedWith": "Geteilt mit {{name}}"
     },
     "createMenu": {
@@ -353,6 +479,8 @@
       "delete": "Löschen",
       "moveToTrash": "In den Papierkorb",
       "download": "Herunterladen",
+      "star": "Markieren",
+      "unstar": "Markierung entfernen",
       "open": "Öffnen",
       "moveTo": "Verschieben",
       "rename": "Umbenennen",
@@ -372,11 +500,14 @@
       "deleteConfirmPermanent": "„{{name}}\" löschen? Dies kann nicht rückgängig gemacht werden.",
       "deleteSuccess": "„{{name}}\" in den Papierkorb verschoben",
       "deleteSuccessPermanent": "„{{name}}\" gelöscht",
-      "deleteFail": "Löschen fehlgeschlagen"
+      "deleteFail": "Löschen fehlgeschlagen",
+      "starFail": "„{{name}}\" konnte nicht markiert werden",
+      "unstarFail": "Die Markierung von „{{name}}\" konnte nicht entfernt werden"
     },
     "preview": {
       "loading": "Vorschau wird geladen…",
-      "error": "Vorschau konnte nicht geladen werden"
+      "error": "Vorschau konnte nicht geladen werden",
+      "unavailable": "Für diesen Dateityp gibt es keine Vorschau. Lade die Datei herunter, um sie zu öffnen."
     },
     "filters": {
       "typeGroup": "Dateitypfilter",
@@ -419,13 +550,44 @@
     },
     "recentView": {
       "heading": "Zuletzt",
-      "empty": "Noch keine zuletzt geöffneten Dateien, alles, was du öffnest, erscheint hier.",
-      "loading": "Zuletzt geöffnete Dateien werden geladen…",
+      "empty": "Noch keine zuletzt geänderten Dateien. Dateien, die du hinzufügst oder änderst, erscheinen hier.",
+      "noMatch": "Keine zuletzt geänderte Datei passt zum Filter.",
+      "loading": "Zuletzt geänderte Dateien werden geladen…",
+      "showMore": "Mehr anzeigen",
       "column": {
         "name": "Name",
-        "opened": "Geöffnet",
         "owner": "Besitzer"
+      },
+      "period": {
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "thisWeek": "Früher in dieser Woche",
+        "thisMonth": "Früher in diesem Monat",
+        "thisYear": "Früher in diesem Jahr",
+        "older": "Älter"
       }
+    },
+    "homeView": {
+      "seeAll": "Alle ansehen",
+      "sectionFailed": "Dieser Bereich konnte nicht angezeigt werden.",
+      "folders": {
+        "title": "Zuletzt geänderte Ordner",
+        "empty": "Ordner, die du anlegst oder änderst, erscheinen hier.",
+        "loading": "Ordner werden geladen…",
+        "failed": "Deine Ordner konnten nicht geladen werden.",
+        "changed": "Geändert am {{date}}"
+      },
+      "shared": {
+        "title": "Kürzlich mit dir geteilt",
+        "empty": "Bisher hat niemand etwas mit dir geteilt.",
+        "loading": "Geteilte Elemente werden geladen…",
+        "failed": "Elemente einiger Kontakte konnten nicht geladen werden, weil ihr Pod nicht erreichbar war."
+      }
+    },
+    "starredView": {
+      "empty": "Noch nichts markiert. Markiere Dateien und Ordner, um sie hier schnell wiederzufinden.",
+      "loading": "Markierte Elemente werden geladen…",
+      "readFailed": "Die markierten Elemente konnten nicht geladen werden. Die Liste zeigt, was zuvor geladen wurde."
     },
     "peopleView": {
       "heading": "Personen",
@@ -460,9 +622,15 @@
         "restoreSuccess": "„{{name}}\" wiederhergestellt",
         "restoreFail": "Wiederherstellung fehlgeschlagen",
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
+        "restoreFailAfterPartialReplace": "Wiederherstellung fehlgeschlagen: Das Element, das im Weg war, konnte nur teilweise in den Papierkorb verschoben werden, weil jemand anderes es inzwischen geändert hat oder ein Schritt fehlgeschlagen ist. Was nicht verschoben wurde, liegt weiter an seinem Platz, und der Papierkorb enthält eine Kopie des ganzen Elements im vorherigen Zustand.",
+        "restoredCopiesLeft": "Wiederherstellung fehlgeschlagen, und einige wiederhergestellte Elemente sind am ursprünglichen Ort geblieben, weil gleichzeitig jemand anderes dort geschrieben hat oder ein Schritt fehlgeschlagen ist. Prüfen Sie diesen Ordner; der Papierkorb enthält weiterhin die vollständige Kopie.",
         "purgeSuccess": "„{{name}}\" endgültig gelöscht",
         "purgeFail": "Löschen fehlgeschlagen",
-        "aclNotRestored": "Wiederhergestellt, aber die Freigabeberechtigungen konnten nicht wiederhergestellt werden",
+        "notATrashEntry": "Dies ist kein Element des Papierkorbs und wurde deshalb nicht verändert.",
+        "aclNotRestored": "Wiederhergestellt, aber die Freigaben konnten nicht wiederhergestellt werden, deshalb haben jetzt nur Sie Zugriff darauf. Geben Sie es erneut frei, wenn andere es brauchen.",
+        "accessRulesNotRestored": "Wiederhergestellt, aber die Freigaben dieser Elemente konnten nicht wiederhergestellt werden, deshalb haben jetzt nur Sie Zugriff darauf: {{names}}. Geben Sie sie erneut frei, wenn andere sie brauchen.",
+        "catalogSnapshotDamaged": "Wiederhergestellt, aber ein Teil der gespeicherten Angaben zu den enthaltenen Dateien konnte nicht gelesen werden: Einige Dateien sind ohne Titel und Beschreibung zurück.",
+        "catalogSnapshotNotACatalog": "Wiederhergestellt, aber die gespeicherten Angaben zu den enthaltenen Dateien sind kein Katalog, den Solid.Drive lesen kann: Die Dateien sind ohne Titel und Beschreibung zurück.",
         "emptyTrashSuccess": "Papierkorb geleert",
         "emptyTrashPartialFail": "{{count}} Elemente konnten nicht gelöscht werden"
       },
@@ -490,7 +658,35 @@
       "issuerMismatch": "{{issuer}} hat eine andere Identität gemeldet als erwartet. Die Anmeldung wurde zur Sicherheit abgebrochen. ({{detail}})",
       "providerUnavailable": "{{issuer}} ist derzeit nicht erreichbar. Bitte später erneut versuchen.",
       "unreachable": "{{issuer}} konnte nicht erreicht werden. Bitte Adresse und Netzwerkverbindung prüfen.",
-      "generic": "Die Anmeldung bei {{issuer}} ist fehlgeschlagen. ({{detail}})"
+      "generic": "Die Anmeldung bei {{issuer}} ist fehlgeschlagen. ({{detail}})",
+      "invalidIssuer": "{{issuer}} ist keine gültige Anbieteradresse. Bitte eine https://-URL angeben (http:// nur für localhost erlaubt).",
+      "timeout": "{{issuer}} hat nicht rechtzeitig geantwortet. Bitte später erneut versuchen.",
+      "invalidConfiguration": "{{issuer}} hat keine gültige Anmeldekonfiguration geliefert. Die Anmeldung wurde abgebrochen. Bitte die Adresse prüfen oder einen anderen Anbieter wählen.",
+      "unsafeEndpoint": "{{issuer}} nennt eine Anmeldeadresse, die keine sichere Webadresse ist ({{detail}}). Die Anmeldung wurde zur Sicherheit abgebrochen."
     }
+  },
+  "catalogRowTarget": {
+    "storageUnknown": "Der Speicher Ihres Pods ist noch nicht bekannt.",
+    "outsideStorage": "Der Eintrag zeigt auf etwas außerhalb Ihres Pod-Speichers.",
+    "storageRoot": "Der Eintrag zeigt auf das Wurzelverzeichnis Ihres Pod-Speichers.",
+    "notInLayout": "Der Eintrag steht für keine Datei und keinen Ordner, die Solid.drive speichert.",
+    "accessRule": "Der Eintrag zeigt auf eine Zugriffsregel oder ein Beschreibungsdokument.",
+    "profile": "Der Eintrag zeigt auf Ihr Profil.",
+    "catalog": "Der Eintrag zeigt auf die Liste Ihrer Dateien.",
+    "trash": "Der Eintrag zeigt in den Papierkorb.",
+    "inbox": "Der Eintrag zeigt auf Ihren Posteingang.",
+    "settings": "Der Eintrag zeigt auf Ihre Einstellungen.",
+    "appData": "Der Eintrag zeigt auf den Ordner, in dem Solid.drive seine eigenen Daten speichert.",
+    "notOneFile": "Der Eintrag steht für einen Ordner, der mehr als eine Datei enthält.",
+    "binaryUnknown": "Der Eintrag nennt den Inhalt der Datei nicht.",
+    "deleteRefused": "Nichts wurde verschoben oder gelöscht. {{reason}}",
+    "shareRefused": "Dieses Element kann nicht geteilt werden, und wer darauf zugreifen darf, bleibt unverändert. {{reason}}",
+    "shareLimited": "Dieses Element kann mit niemandem weiter geteilt werden; bereits gewährten Zugriff können Sie weiterhin entziehen. {{reason}}",
+    "downloadRefused": "Dieses Element kann nicht heruntergeladen werden. {{reason}}",
+    "approveRefused": "Der Zugriff wurde nicht gewährt. {{reason}}",
+    "openRefused": "Dieses Element kann nicht geöffnet werden. {{reason}}",
+    "removeRowConfirm": "{{reason}} Nur den Eintrag „{{name}}“ aus Ihrer Dateiliste entfernen? Worauf er zeigt, bleibt unverändert.",
+    "removeRowSuccess": "Der Eintrag „{{name}}“ wurde aus Ihrer Dateiliste entfernt",
+    "detailsNotice": "Solid.drive ändert nicht, worauf dieser Eintrag zeigt. {{reason}}"
   }
 }

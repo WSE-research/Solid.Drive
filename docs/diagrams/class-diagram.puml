@@ -56,11 +56,12 @@ package "infrastructure/inbox" {
     +deleteAccessRequest(messageUri, fetch): Promise<void>
   }
   class inboxMessages <<module>> {
-    +buildAccessRequestMessage(type, requesterWebId, accessTo): string
-    +buildAccessRejectionMessage(accessTo): string
-    +parseAccessRequestMessage(messageUri, turtle): AccessRequest | null
-    +parseAccessRejectionMessage(messageUri, turtle): AccessRejection | null
-    +parseContainedResourceUris(inboxUri, turtle): string[]
+    +buildAccessRequestMessage(type, requesterWebId, accessTo, contentType?): string
+    +buildAccessRejectionMessage(accessTo, contentType?): string
+    +parseInboxDocument(documentUri, body, contentType): Promise<Quad[]>
+    +parseAccessRequestMessage(messageUri, content): AccessRequest | null
+    +parseAccessRejectionMessage(messageUri, content): AccessRejection | null
+    +parseContainedResourceUris(inboxUri, listing): string[]
     +discoverInboxUriFromProfile(profileDocUri, webId, turtle): string
   }
   inboxAccess ..> inboxMessages : uses

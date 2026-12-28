@@ -1,0 +1,36 @@
+= resourceName
+
+Turns a file or folder name into the URL of the resource that holds it, and refuses names a Pod cannot hold.
+
+`childResourceUri(containerUri, name)` returns the URL of `name` directly inside the container, and `childContainerUri` the same with a trailing slash. The name is percent-encoded once, with uppercase hex, which is the form Community Solid Server keeps. So `Track #1.mp3` becomes `Track%20%231.mp3`, and decoding the last segment gives the name back. Names that differ only in case stay apart.
+
+`whyNameCannotBeStored(name)` returns why a name cannot be used, or `null`. Both URL functions throw an `InvalidResourceNameError` carrying that reason.
+
+[cols="1,3", options="header"]
+|===
+| Reason | Names
+
+| `empty`             | The empty name
+| `dot-segment`       | Names made only of dots and spaces, such as `.` and `..`, which would point at the folder itself or its parent
+| `path-separator`    | Names with `/` or `\`
+| `control-character` | Names with a control character, such as a tab or line break
+| `reserved`          | `index.ttl`, which holds a file's description, and names ending in `.acl` or `.meta`, which the server reads as another resource's access rule or description
+| `malformed`         | Text that has no UTF-8 form, such as a lone surrogate
+|===
+
+`whyNameCannotBeUploaded(name)` is the stricter rule for the name of a file being uploaded. On top of the reasons above it returns `windows-reserved-character` for a name with `: * ? " < > |`. Community Solid Server with its file backend keeps these characters escaped on disk, because Windows file names cannot hold them, and lists them encoded a second time: a file written as `Notes%3A%20draft.txt` is listed as `Notes%253A%20draft.txt`. Solid.Drive compares the two as different URLs, so such a file would show as a folder and could not be moved to the Recycle Bin. The URL functions do not apply this rule, so a file that already has such a name, for example one in the Recycle Bin, can still be restored. Folder names are refused these characters by `validateFolderName` in link:../../../features/file-explorer/hooks/useCreateFolder/[useCreateFolder].
+
+Solid.Sync refuses the first four as well. It also refuses a few names that only its local file system cannot hold, such as `C:notes.txt`, so a file Solid.Drive stores under such a name is not synced.
+
+== See also
+
+* link:../../../features/file-explorer/hooks/useFileUpload/[useFileUpload] and link:../../../features/file-explorer/hooks/useCreateFolder/[useCreateFolder] name new files and folders with it.
+* link:../../../features/file-explorer/services/restoreTrashedFile/[restoreTrashedFile] builds the URL a file is restored to from the name its tombstone keeps.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../../../config/[config]

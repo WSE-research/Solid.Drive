@@ -9,7 +9,7 @@ For each contact in the user's `foaf:knows` list, tries per-contact shared catal
 |===
 | Behavior | Description
 
-| Per-contact catalogs | Checks `.shared-{webid}.ttl` files first
+| Per-contact catalogs | Checks the viewer's shared catalog in the contact's Pod first, `.shared-{key}.ttl` with the key of the viewer's full WebID (see link:../../hooks/useSharedCatalog/[useSharedCatalog])
 | Type folders | Files not yet accessible are grouped by schema.org class and shown with request access buttons
 | Main catalog fallback | Falls back to the contact's main catalog when no per-contact shared catalog exists
 | Rejection tracking | Reads the viewer's inbox for access rejections and exposes a dismiss action

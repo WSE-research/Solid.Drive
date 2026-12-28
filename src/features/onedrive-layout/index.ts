@@ -20,10 +20,17 @@ export {
   type Layout,
 } from './hooks/useLayoutPreference';
 export {
-  useThemePreference,
-  isTheme,
-  THEMES,
-  type Theme,
+  useStylePreference,
+  useAppearancePreference,
+  isStyle,
+  isAppearance,
+  hasDarkVariant,
+  resolveAppearance,
+  STYLES,
+  APPEARANCES,
+  type Style,
+  type Appearance,
+  type EffectiveAppearance,
 } from './hooks/useThemePreference';
 export {
   useExperiencePreference,

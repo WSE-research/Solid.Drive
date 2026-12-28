@@ -4,6 +4,7 @@
  */
 
 import { useSolidAuth } from "@ldo/solid-react";
+import { loginWithCheckedProvider } from "@/features/auth/utils/loginWithCheckedProvider";
 
 export interface UseAuthReturn {
   session: ReturnType<typeof useSolidAuth>["session"];
@@ -18,7 +19,9 @@ export interface UseAuthReturn {
  *
  * @remarks
  * A thin wrapper around useSolidAuth that exposes only what most
- * components need: login state, WebID, and auth actions.
+ * components need: login state, WebID, and auth actions. `login` checks the
+ * provider's discovery document first and rejects with a
+ * `ProviderRefusedError` when the provider fails that check.
  *
  * @example
  * ```tsx
@@ -39,7 +42,9 @@ export function useAuth(): UseAuthReturn {
     session,
     webId: session.webId,
     isLoggedIn: session.isActive,
-    login: (issuerUrl: string) => login(issuerUrl, window.location.href),
+    // Checked like every other sign-in: a provider that fails the check is
+    // refused (the promise rejects) before the session's login is called.
+    login: (issuerUrl: string) => loginWithCheckedProvider(login, issuerUrl, window.location.href),
     logout,
   };
 }

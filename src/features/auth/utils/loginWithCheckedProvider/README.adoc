@@ -1,0 +1,27 @@
+= loginWithCheckedProvider
+
+`loginWithCheckedProvider(login, issuerUrl, redirectUrl, timeLimitMs?): Promise<void>` is the one way the app starts a sign-in. It runs link:../checkIdentityProvider/[checkIdentityProvider] and calls `login` (the `login` of `useSolidAuth()`) only for a provider that passed.
+
+== Why the checked document is handed to the sign-in library
+
+`@uvdsl/solid-oidc-client-browser` fetches the discovery document itself and has no parameter to pass one in. A check of a separate copy would prove nothing, because a provider can answer two requests differently. While `login` runs, `fetch` is therefore wrapped: the library's request for the provider's discovery address is answered with the document that was checked, a request for any other `/.well-known/openid-configuration` on the provider's origin is rejected, and every other request passes through unchanged (so a sign-in with another provider can start while the first is still under way). The wrapper is removed as soon as `login` settles. A side effect is that the check costs no extra request: the provider is asked once.
+
+One wrapper serves all sign-ins that are under way at the same time and comes off with the last of them, so overlapping sign-ins leave nothing behind whatever order they end in. If somebody else replaced `fetch` in the meantime, that `fetch` is left alone.
+
+== The time limit
+
+The sign-in library sets no time limit on its own requests (after the discovery document it registers the app with the provider). A provider that never answers would keep `login` pending and the wrapper installed for the life of the page. `login` therefore gets `SIGN_IN_TIME_LIMIT_MS` (30 s). After that `fetch` is put back and the promise rejects with a `ProviderRefusedError` of reason `timeout`, which the user sees as "did not answer in time". The library itself cannot be cancelled: if the provider answers after all, the library carries on with the document it already holds, which is the checked one. Its late result is ignored and cannot disturb the wrapper of a later sign-in.
+
+If a later version of the library looks the document up at a different address, the sign-in fails with "was not checked" instead of using an unchecked document. The test `loginWithCheckedProvider.test.ts` runs the real library against this function and fails in that case.
+
+== Who may call the session's login
+
+Only link:../../hooks/useLoginWithFeedback/[useLoginWithFeedback] and link:../../hooks/useAuth/[useAuth], both through this function. A `no-restricted-syntax` rule in `eslint.config.js` rejects, anywhere else in `src/`, `login` and `signUp` taken from `useSolidAuth()` or called on the session, and keeping the whole result of `useSolidAuth()` in one variable. The test workflow does not run lint, so `tests/integration/sign-in-guard.test.ts` checks the same on the source text there, and also rejects a direct import of the sign-in library.
+
+== Navigation
+
+.Parent
+link:../[features/auth/utils]
+
+.Uses
+* link:../checkIdentityProvider/[checkIdentityProvider]

@@ -1,14 +1,33 @@
 import { describe, expect, it, vi } from "vitest";
+import fc from "fast-check";
 import {
   getCandidateSharedCatalogUris,
   getAppContainerUri,
+  getLegacySharedCatalogUris,
   getSharedCatalogFileName,
   getSharedCatalogUri,
   hasAccess,
   isSharedCatalogFile,
   normalizeShareCatalogId,
+  sharedCatalogKey,
   toContainerUri,
 } from '../sharedCatalog-file/sharedCatalog';
+
+/** Reads a {@link sharedCatalogKey} back into the WebID, to show that no two WebIDs share a key. */
+function decodeKey(key: string): string {
+  const bytes: number[] = [];
+  for (let index = 0; index < key.length; index += 1) {
+    if (key[index] === "_") {
+      bytes.push(parseInt(key.slice(index + 1, index + 3), 16));
+      index += 2;
+    } else {
+      bytes.push(key.charCodeAt(index));
+    }
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+const APP = "https://alice.example/my-solid-app/";
 
 // ─── normalizeShareCatalogId ───────────────────────────────────────────────────
 
@@ -36,12 +55,76 @@ describe("getAppContainerUri", () => {
   });
 });
 
+// ─── sharedCatalogKey ──────────────────────────────────────────────────────────
+
+describe("sharedCatalogKey", () => {
+  it("keeps lower-case letters, digits, dots and hyphens, and escapes every other byte", () => {
+    expect(sharedCatalogKey("https://bob.example/profile/card#me")).toBe(
+      "https_3a_2f_2fbob.example_2fprofile_2fcard_23me"
+    );
+  });
+
+  it("escapes upper-case letters, so a case-insensitive file system cannot merge two keys", () => {
+    expect(sharedCatalogKey("https://pod.example/People/Alice#me")).toBe(
+      "https_3a_2f_2fpod.example_2f_50eople_2f_41lice_23me"
+    );
+    expect(sharedCatalogKey("https://pod.example/People/Alice#me").toLowerCase()).not.toBe(
+      sharedCatalogKey("https://pod.example/people/alice#me")
+    );
+  });
+
+  it("escapes the escape character itself and non-ASCII characters byte by byte", () => {
+    expect(sharedCatalogKey("https://pod.example/a_b/ü#me")).toBe(
+      "https_3a_2f_2fpod.example_2fa_5fb_2f_c3_bc_23me"
+    );
+  });
+
+  it("ignores surrounding white space", () => {
+    expect(sharedCatalogKey("  https://bob.example/profile/card#me  ")).toBe(
+      sharedCatalogKey("https://bob.example/profile/card#me")
+    );
+  });
+
+  it("gives agents described in one document different keys", () => {
+    expect(sharedCatalogKey("https://pod.example/profile/card#me")).not.toBe(
+      sharedCatalogKey("https://pod.example/profile/card#bot")
+    );
+    expect(sharedCatalogKey("https://pod.example/profile/card#me")).not.toBe(
+      sharedCatalogKey("https://pod.example/profile/card")
+    );
+  });
+
+  it("can be read back into the WebID, so no two WebIDs share a key", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "grapheme" }), (webId) => {
+        expect(decodeKey(sharedCatalogKey(webId))).toBe(webId.trim());
+      })
+    );
+  });
+
+  it("holds only characters that need no percent-encoding in a URL path segment", () => {
+    fc.assert(
+      fc.property(fc.webUrl({ withFragments: true, withQueryParameters: true }), (webId) => {
+        const key = sharedCatalogKey(webId);
+        expect(key).toMatch(/^[a-z0-9._-]*$/);
+        expect(encodeURIComponent(key)).toBe(key);
+      })
+    );
+  });
+});
+
 // ─── getSharedCatalogFileName ──────────────────────────────────────────────────
 
 describe("getSharedCatalogFileName", () => {
-  it("uses the normalized WebID so equivalent fragments map to the same manifest", () => {
+  it("keeps the fragment, so agents described in one document get different catalogs", () => {
+    expect(getSharedCatalogFileName("https://bob.example/profile/card#me")).not.toBe(
+      getSharedCatalogFileName("https://bob.example/profile/card#bot")
+    );
+  });
+
+  it("is .shared-, the key of the full WebID, and .ttl", () => {
     expect(getSharedCatalogFileName("https://bob.example/profile/card#me")).toBe(
-      getSharedCatalogFileName("https://bob.example/profile/card#profile")
+      ".shared-https_3a_2f_2fbob.example_2fprofile_2fcard_23me.ttl"
     );
   });
 
@@ -54,31 +137,51 @@ describe("getSharedCatalogFileName", () => {
 
 describe("getSharedCatalogUri", () => {
   it("creates a hidden manifest inside the app container", () => {
-    expect(getSharedCatalogUri("https://alice.example/my-solid-app/", "https://bob.example/profile/card#me")).toBe(
-      "https://alice.example/my-solid-app/.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl"
+    expect(getSharedCatalogUri(APP, "https://bob.example/profile/card#me")).toBe(
+      `${APP}.shared-https_3a_2f_2fbob.example_2fprofile_2fcard_23me.ttl`
     );
+  });
+});
+
+// ─── getLegacySharedCatalogUris ────────────────────────────────────────────────
+
+describe("getLegacySharedCatalogUris", () => {
+  it("names the catalog after the WebID without and with its fragment, percent-encoded", () => {
+    expect(getLegacySharedCatalogUris(APP, "https://bob.example/profile/card#me")).toEqual([
+      `${APP}.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl`,
+      `${APP}.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard%23me.ttl`,
+    ]);
+  });
+
+  it("gives agents described in one document the same first name, the collision of #273", () => {
+    expect(getLegacySharedCatalogUris(APP, "https://bob.example/profile/card#me")[0]).toBe(
+      getLegacySharedCatalogUris(APP, "https://bob.example/profile/card#bot")[0]
+    );
+  });
+
+  it("returns one name when the WebID has no fragment", () => {
+    expect(getLegacySharedCatalogUris(APP, "https://bob.example/profile/card")).toEqual([
+      `${APP}.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl`,
+    ]);
   });
 });
 
 // ─── getCandidateSharedCatalogUris ─────────────────────────────────────────────
 
 describe("getCandidateSharedCatalogUris", () => {
-  it("includes both the normalized and legacy exact WebID manifest paths when WebID has a fragment", () => {
-    expect(getCandidateSharedCatalogUris("https://alice.example/my-solid-app/", "https://bob.example/profile/card#me")).toEqual([
-      "https://alice.example/my-solid-app/.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl",
-      "https://alice.example/my-solid-app/.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard%23me.ttl",
+  it("lists the current name first, then the names of earlier versions", () => {
+    expect(getCandidateSharedCatalogUris(APP, "https://bob.example/profile/card#me")).toEqual([
+      `${APP}.shared-https_3a_2f_2fbob.example_2fprofile_2fcard_23me.ttl`,
+      `${APP}.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl`,
+      `${APP}.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard%23me.ttl`,
     ]);
   });
 
-  it("returns a single entry when WebID has no fragment (normalized === raw)", () => {
-    const uris = getCandidateSharedCatalogUris(
-      "https://alice.example/my-solid-app/",
-      "https://bob.example/profile/card"
-    );
-    expect(uris).toHaveLength(1);
-    expect(uris[0]).toBe(
-      "https://alice.example/my-solid-app/.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl"
-    );
+  it("lists the current name and one earlier name when the WebID has no fragment", () => {
+    expect(getCandidateSharedCatalogUris(APP, "https://bob.example/profile/card")).toEqual([
+      `${APP}.shared-https_3a_2f_2fbob.example_2fprofile_2fcard.ttl`,
+      `${APP}.shared-https%3A%2F%2Fbob.example%2Fprofile%2Fcard.ttl`,
+    ]);
   });
 });
 

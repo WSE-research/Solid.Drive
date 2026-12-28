@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import type { ComponentType, FunctionComponent, SVGProps } from 'react';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import {
   HomeIcon,
   MyFilesIcon,
@@ -22,6 +22,10 @@ import {
   RequestsIconActive,
   PeopleIconActive,
   TrashIconActive,
+  StarIcon,
+  StarIconActive,
+  RecentIcon,
+  RecentIconActive,
   ChevronDownIcon,
   ChevronUpIcon,
   PlusIcon,
@@ -29,13 +33,19 @@ import {
   NavRailExpandIcon,
 } from '@/features/onedrive-layout/icons';
 import {
+  hasSeparateRecent,
   useViewParam,
+  viewForStyle,
   type ViewId,
 } from '@/features/onedrive-layout/hooks/useViewParam';
 import { useNavRailExpanded } from '@/features/onedrive-layout/hooks/useNavRailExpanded';
-import { CreateMenu } from '@/features/onedrive-layout/components/CreateMenu';
+import { useStylePreference, type Style } from '@/features/onedrive-layout/hooks/useThemePreference';
+import { CreateMenu, useCreatePlacement } from '@/features/onedrive-layout/components/CreateMenu';
+import { QuickAccessGroup } from './QuickAccessGroup';
 
 type IconCmp = ComponentType<SVGProps<SVGSVGElement>>;
+
+const NOOP_OPEN = (): void => {};
 
 interface RailItem {
   id: ViewId;
@@ -44,12 +54,25 @@ interface RailItem {
   i18nKey: string;
 }
 
-const TOP_ITEMS: readonly RailItem[] = [
-  { id: 'recent',   Icon: HomeIcon,    ActiveIcon: HomeIconActive,    i18nKey: 'oneDriveLayout.recent' },
-  { id: 'my-files', Icon: MyFilesIcon, ActiveIcon: MyFilesIconActive, i18nKey: 'oneDriveLayout.myFiles' },
-  { id: 'shared',   Icon: SharedIcon,  ActiveIcon: SharedIconActive,  i18nKey: 'oneDriveLayout.shared' },
-  { id: 'trash',    Icon: TrashIcon,   ActiveIcon: TrashIconActive,   i18nKey: 'oneDriveLayout.trash' },
-];
+const HOME_ITEM: RailItem     = { id: 'recent',           Icon: HomeIcon,    ActiveIcon: HomeIconActive,    i18nKey: 'oneDriveLayout.recent' };
+const MY_FILES_ITEM: RailItem = { id: 'my-files',         Icon: MyFilesIcon, ActiveIcon: MyFilesIconActive, i18nKey: 'oneDriveLayout.myFiles' };
+const SHARED_ITEM: RailItem   = { id: 'shared',           Icon: SharedIcon,  ActiveIcon: SharedIconActive,  i18nKey: 'oneDriveLayout.shared' };
+const RECENT_ITEM: RailItem   = { id: 'recently-changed', Icon: RecentIcon,  ActiveIcon: RecentIconActive,  i18nKey: 'oneDriveLayout.recentView.heading' };
+const STARRED_ITEM: RailItem  = { id: 'starred',          Icon: StarIcon,    ActiveIcon: StarIconActive,    i18nKey: 'oneDriveLayout.starred' };
+const TRASH_ITEM: RailItem    = { id: 'trash',            Icon: TrashIcon,   ActiveIcon: TrashIconActive,   i18nKey: 'oneDriveLayout.trash' };
+
+/**
+ * The destinations above "Browse files by", in each product's order.
+ * Google Drive has Recent ("Zuletzt") and Starred between Shared with me
+ * and Trash; OneDrive lists its starred items as "Favorites" after Shared;
+ * Dropbox lists them in its Quick access group instead, and neither has a
+ * Recent destination (their Home is the recent list).
+ */
+const topItemsForStyle = (style: Style): readonly RailItem[] => {
+  if (style === 'dropbox') return [HOME_ITEM, MY_FILES_ITEM, SHARED_ITEM, TRASH_ITEM];
+  if (hasSeparateRecent(style)) return [HOME_ITEM, MY_FILES_ITEM, SHARED_ITEM, RECENT_ITEM, STARRED_ITEM, TRASH_ITEM];
+  return [HOME_ITEM, MY_FILES_ITEM, SHARED_ITEM, STARRED_ITEM, TRASH_ITEM];
+};
 
 const BOTTOM_ITEMS: readonly RailItem[] = [
   { id: 'requests', Icon: RequestsIcon, ActiveIcon: RequestsIconActive, i18nKey: 'oneDriveLayout.requests' },
@@ -150,6 +173,8 @@ interface NavRailProps {
   onFilesPicked?: (files: File[]) => void;
   /** Display name shown in the account header (expanded state only). */
   accountName?: string;
+  /** Opens an own folder in My Files; the Dropbox style's starred list uses it. */
+  onOpenStarredFolder?: (uri: string) => void;
 }
 
 /**
@@ -163,9 +188,12 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
   onNewFolder,
   onFilesPicked,
   accountName,
+  onOpenStarredFolder = NOOP_OPEN,
 }) => {
-  const [translate] = useTranslation();
-  const [view, setView] = useViewParam();
+  const translate = useStyleLabel();
+  const [style] = useStylePreference();
+  const [rawView, setView] = useViewParam();
+  const view = viewForStyle(rawView, style);
   const [expanded, setExpanded] = useNavRailExpanded();
   const [browseOpen, setBrowseOpen] = useState(true);
 
@@ -176,6 +204,10 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
     : translate('oneDriveLayout.navRailExpand', 'Expand');
   const browseLabel = translate('oneDriveLayout.browseFilesBy', 'Browse files by');
 
+  // In the OneDrive style the create control sits on the page-title row, in
+  // the Dropbox style in the top bar (both drawn by OneDriveLayout), not in
+  // the rail.
+  const createInRail = useCreatePlacement() === 'rail';
   const canCreate = Boolean(onNewFolder && onFilesPicked);
 
   const createControl = canCreate ? (
@@ -198,7 +230,7 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
     </button>
   );
 
-  const renderTopItems = TOP_ITEMS.map((item) => (
+  const renderTopItems = topItemsForStyle(style).map((item) => (
     <RailButton
       key={item.id}
       item={item}
@@ -229,7 +261,7 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
         aria-label={translate('oneDriveLayout.navRail', 'Navigation')}
         data-expanded={expanded ? 'true' : 'false'}
       >
-        {createControl}
+        {createInRail && createControl}
 
         {expanded ? (
           <rail-account-header>
@@ -243,6 +275,8 @@ export const NavRail: FunctionComponent<NavRailProps> = ({
         )}
 
         {renderTopItems}
+
+        {style === 'dropbox' && <QuickAccessGroup expanded={expanded} onOpenFolder={onOpenStarredFolder} />}
 
         {expanded ? (
           <button

@@ -1,6 +1,6 @@
 = catalogLookup
 
-Looks up a single catalog entry by its URI, for a caller that already knows which one it wants instead of the whole list.
+Looks up a single catalog entry by its URI, for a caller that already knows which one it wants instead of the whole list. It reads the catalog with `readCatalog` from link:../catalog/[catalog], like the file lists: Turtle preferred, JSON-LD accepted, past the HTTP cache, and only the rows of the catalog itself. A catalog that cannot be read has no such row; of a damaged one, the rows before the damaged part are searched.
 
 == See also
 

@@ -9,13 +9,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
 import { useCatalog } from "@/features/file-explorer/hooks/useCatalog";
-import { isFolderEntry } from "@/infrastructure/solid/catalog";
+import { isFolderEntry, type CatalogReadFailure } from "@/infrastructure/solid/catalog";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { getTombstoneUri, getTrashCatalogUri } from "@/infrastructure/solid/trashPaths";
 import { readTrashFolderContents, type TrashFolderContents } from "@/infrastructure/solid/catalogSnapshot";
 import { isExpired, readTombstone, type Tombstone } from "@/infrastructure/solid/tombstone";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { deleteResource, type DeleteResourceResult } from "@/features/file-explorer/services/deleteResource";
+import { forgetDeletedStars } from "@/features/file-explorer/services/forgetDeletedStars";
+import { NOT_A_TRASH_ENTRY, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
 import { restoreTrashedFile, type RestoreResolution, type RestoreTrashedFileResult } from "@/features/file-explorer/services/restoreTrashedFile";
 import { restoreTrashedFolder, type RestoreTrashedFolderResult } from "@/features/file-explorer/services/restoreTrashedFolder";
 import type { CatalogEntry } from "@/types/catalog";
@@ -64,6 +66,10 @@ export interface UseTrashEntriesReturn {
   entries: TrashEntry[];
   loading: boolean;
   error: Error | null;
+  /** What is wrong with the Recycle bin's catalog (see `useCatalog`), or null. */
+  catalogProblem: CatalogReadFailure | null;
+  /** The Recycle bin's catalog, `undefined` while the storage root is still resolving. */
+  trashCatalogUri: string | undefined;
   restore: (item: TrashEntry, resolution?: RestoreResolution) => Promise<RestoreTrashedFileResult | RestoreTrashedFolderResult>;
   /**
    * Permanently deletes a trashed item using {@link deleteResource}
@@ -93,15 +99,16 @@ function toSharedEntry(catalogEntry: CatalogEntry): SharedEntry {
  * Expired entries are lazily purged before the remaining items are exposed.
  *
  * @param storageRootUri - Pod storage root; `undefined` while it's still resolving
+ * @param catalogUri - The signed-in user's catalog, as the session resolves it; `undefined` while it's still resolving. A restore puts its catalog rows there, never into the catalog a tombstone names.
  * @returns Recycle Bin entries and their restore and purge operations.
  *
  * @public
  */
-export function useTrashEntries(storageRootUri: string | undefined): UseTrashEntriesReturn {
+export function useTrashEntries(storageRootUri: string | undefined, catalogUri: string | undefined): UseTrashEntriesReturn {
   const { session, fetch: solidFetch } = useSolidAuth();
   const trashCatalogUri = storageRootUri ? getTrashCatalogUri(storageRootUri) : undefined;
   // The trash catalog is flat, so it needs both file and folder entries.
-  const { entries: fileRows, folderEntries: folderRows = NO_FOLDER_ENTRIES, loading, error } = useCatalog(trashCatalogUri);
+  const { entries: fileRows, folderEntries: folderRows = NO_FOLDER_ENTRIES, loading, error, problem } = useCatalog(trashCatalogUri);
   const rows = useMemo(() => [...fileRows, ...folderRows], [fileRows, folderRows]);
 
   const [entries, setEntries] = useState<TrashEntry[]>([]);
@@ -123,7 +130,13 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
         const resolved = await Promise.all(
           rows.map(async (row) => {
             const containerUri = toContainerUri(row.uri);
-            const tombstone = await readTombstone(getTombstoneUri(containerUri), solidFetch).catch(() => null);
+            // A row is data on the Pod. One that names anything but a
+            // container directly below trash/ is not an entry: nothing is
+            // read from the place it names, and nothing is purged there.
+            const isEntry = !!storageRootUri && isTrashEntryContainer(containerUri, storageRootUri);
+            const tombstone = isEntry
+              ? await readTombstone(getTombstoneUri(containerUri), solidFetch).catch(() => null)
+              : null;
             const kind = tombstone?.kind ?? (isFolderEntry(row) ? "folder" : "file");
             // Folder contents need the tombstone's original URI.
             // Without it, `contents` stays `null`.
@@ -137,9 +150,13 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
 
         const expired = resolved.filter(({ tombstone }) => tombstone !== null && isExpired(tombstone));
         const purgeResults = await Promise.all(
-          expired.map(({ containerUri, row }) =>
+          expired.map(({ containerUri, row, tombstone }) =>
             deleteResource({ containerUri, fetch: solidFetch, catalogUri: trashCatalogUri, metadataUri: row.uri }).then(
-              (result) => ({ row, result }),
+              async (result) => {
+                // Gone for good: so are its stars, and those of what was inside it.
+                if (result.ok) await forgetDeletedStars(storageRootUri, tombstone?.originalContainerUri, solidFetch);
+                return { row, result };
+              },
             ),
           ),
         );
@@ -172,15 +189,17 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
     return () => {
       cancelled = true;
     };
-  }, [rows, trashCatalogUri, solidFetch]);
+  }, [rows, trashCatalogUri, storageRootUri, solidFetch]);
 
   const restore = useCallback(
     async (item: TrashEntry, resolution?: RestoreResolution): Promise<RestoreTrashedFileResult | RestoreTrashedFolderResult> => {
       if (!storageRootUri) return { ok: false, reason: "failed", detail: "No storage root resolved yet" };
+      if (!catalogUri) return { ok: false, reason: "failed", detail: "No catalog resolved yet" };
       if (item.kind === "folder") {
         return restoreTrashedFolder({
           trashItemContainerUri: item.containerUri,
           storageRootUri,
+          catalogUri,
           ownerWebId: session.webId,
           fetch: solidFetch,
           resolution,
@@ -193,27 +212,41 @@ export function useTrashEntries(storageRootUri: string | undefined): UseTrashEnt
         storageRootUri,
         entry: item.entry,
         ownerWebId: session.webId,
+        catalogUri,
         fetch: solidFetch,
         resolution,
       });
     },
-    [storageRootUri, session.webId, solidFetch],
+    [storageRootUri, catalogUri, session.webId, solidFetch],
   );
 
   const purge = useCallback(
-    (item: TrashEntry): Promise<DeleteResourceResult> =>
-      deleteResource({
+    (item: TrashEntry): Promise<DeleteResourceResult> => {
+      // The container comes from a row of the trash catalog, which is data
+      // on the Pod. A purge deletes only an entry of the Recycle Bin, a
+      // container directly below trash/, whatever the row names.
+      if (!storageRootUri || !isTrashEntryContainer(item.containerUri, storageRootUri)) {
+        return Promise.resolve({ ok: false, reason: NOT_A_TRASH_ENTRY });
+      }
+      return deleteResource({
         containerUri: item.containerUri,
         fetch: solidFetch,
         catalogUri: trashCatalogUri,
         metadataUri: item.entry.metadataUri,
-      }),
-    [solidFetch, trashCatalogUri],
+      }).then(async (result) => {
+        // Gone for good: so are its stars, and those of what was inside it.
+        // The star stays under the item's original address, which the
+        // tombstone names; without one, nothing says which star it was.
+        if (result.ok) await forgetDeletedStars(storageRootUri, item.tombstone?.originalContainerUri, solidFetch);
+        return result;
+      });
+    },
+    [solidFetch, trashCatalogUri, storageRootUri],
   );
 
   // Derived rather than reset via effect: avoids a synchronous setState
   // when storageRootUri disappears, and needs no extra render to settle.
   const visibleEntries = trashCatalogUri ? entries : [];
 
-  return { entries: visibleEntries, loading, error: error ?? purgeError, restore, purge };
+  return { entries: visibleEntries, loading, error: error ?? purgeError, catalogProblem: problem ?? null, trashCatalogUri, restore, purge };
 }

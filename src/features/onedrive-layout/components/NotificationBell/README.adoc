@@ -34,8 +34,8 @@ The bell button and the portaled dropdown both carry a
 * `data-layout="classic"` → light-mode palette, dark icon on
   transparent background, hover lift to a subtle grey.
 * `data-layout="onedrive"` → dark palette by default, follows the
-  global `data-theme="light"` override when the user picks
-  OneDrive's light theme.
+  the OneDrive light variant (`data-theme="onedrive"` with
+  `data-appearance="light"`), whether chosen or followed from the system.
 
 == Dependencies
 

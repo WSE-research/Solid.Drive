@@ -147,4 +147,78 @@ describe('sortEntries', () => {
     // All sharing kinds are unknown at sort time → keep original order
     expect(result.map((e) => e.displayName)).toEqual(['c', 'a']);
   });
+
+  it('sorts names naturally so file2 comes before file10', () => {
+    const result = sortEntries(
+      [
+        fileFromCatalog('https://x/10/', { title: 'file10.txt' }),
+        fileFromCatalog('https://x/2/', { title: 'file2.txt' }),
+        fileFromCatalog('https://x/1/', { title: 'file1.txt' }),
+      ],
+      sortAsc,
+    );
+    expect(result.map((e) => e.displayName)).toEqual(['file1.txt', 'file2.txt', 'file10.txt']);
+  });
+
+  it('ignores case and sorts umlauts with their base letter in German', () => {
+    const result = sortEntries(
+      [
+        fileFromCatalog('https://x/z/', { title: 'Zebra' }),
+        fileFromCatalog('https://x/o/', { title: 'Österreich' }),
+        fileFromCatalog('https://x/p/', { title: 'paul' }),
+        fileFromCatalog('https://x/a/', { title: 'apfel' }),
+      ],
+      sortAsc,
+      'de',
+    );
+    expect(result.map((e) => e.displayName)).toEqual(['apfel', 'Österreich', 'paul', 'Zebra']);
+  });
+
+  it('keeps equal names in input order in both directions', () => {
+    const entries = [
+      fileFromCatalog('https://x/1/', { title: 'Same' }),
+      fileFromCatalog('https://x/2/', { title: 'same' }),
+      fileFromCatalog('https://x/3/', { title: 'SAME' }),
+    ];
+    expect(sortEntries(entries, sortAsc).map((e) => e.uri)).toEqual(entries.map((e) => e.uri));
+    expect(sortEntries(entries, sortDesc).map((e) => e.uri)).toEqual(entries.map((e) => e.uri));
+  });
+
+  it('keeps folders before files when descending', () => {
+    const result = sortEntries(
+      [
+        fileFromCatalog('https://x/f/', { title: 'zzz.pdf' }),
+        folder('https://x/a/'),
+        folder('https://x/b/'),
+      ],
+      sortDesc,
+    );
+    expect(result.map((e) => e.displayName)).toEqual(['b', 'a', 'zzz.pdf']);
+  });
+
+  it('puts entries without a size after the others ascending and before them descending', () => {
+    const big = fileFromCatalog('https://x/big/', { title: 'big', byteSize: 9 });
+    const noSize = fileFromCatalog('https://x/none/', { title: 'none' });
+    delete (noSize.catalogEntry as Partial<CatalogEntry>).byteSize;
+    const all = [noSize, big];
+    expect(sortEntries(all, { key: 'size', direction: 'asc' }).map((e) => e.displayName)).toEqual(['big', 'none']);
+    expect(sortEntries(all, { key: 'size', direction: 'desc' }).map((e) => e.displayName)).toEqual(['none', 'big']);
+  });
+
+  it('treats an unparsable modified date as missing', () => {
+    const result = sortEntries(
+      [
+        fileFromCatalog('https://x/bad/', { title: 'bad', modified: 'not a date' }),
+        fileFromCatalog('https://x/ok/', { title: 'ok', modified: '2026-01-01T00:00:00Z' }),
+      ],
+      { key: 'modified', direction: 'asc' },
+    );
+    expect(result.map((e) => e.displayName)).toEqual(['ok', 'bad']);
+  });
+
+  it('does not mutate its input', () => {
+    const entries = [folder('https://x/b/'), folder('https://x/a/')];
+    sortEntries(entries, sortAsc);
+    expect(entries.map((e) => e.displayName)).toEqual(['b', 'a']);
+  });
 });

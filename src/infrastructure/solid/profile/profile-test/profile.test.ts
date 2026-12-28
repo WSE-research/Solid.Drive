@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
+import { DataFactory, Parser, Store } from "n3";
+import type { Quad, Term } from "n3";
+import { readProfileFacts } from "@/infrastructure/solid/profileFacts";
 import { addContact, ensureProfileDocType, removeContact, saveProfileFields } from '../profile-file/profile';
 
 const WEB_ID = "https://alice.example/profile/card#me";
@@ -96,13 +99,13 @@ describe("saveProfileFields", () => {
     ).rejects.toThrow("501 Not Implemented");
   });
 
-  it("uses relative <#me> URI not absolute WebID in patch body", async () => {
+  it("states the fields about the absolute WebID, not about <#me>", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     await saveProfileFields(WEB_ID, EMPTY, { name: "Alice", imgUrl: "" }, mockFetch);
 
     const { body } = mockFetch.mock.calls[0][1];
-    expect(body).toContain("<#me>");
-    expect(body).not.toContain(WEB_ID);
+    expect(body).toContain(`<${WEB_ID}>`);
+    expect(body).not.toContain("<#me>");
   });
 
   it("includes foaf:img in solid:inserts when imgUrl is provided", async () => {
@@ -209,5 +212,97 @@ describe("removeContact", () => {
   it("throws when given an invalid contactWebId URL", async () => {
     const mockFetch = vi.fn();
     await expect(removeContact(WEB_ID, "not-a-url", mockFetch)).rejects.toThrow("Invalid contactWebId");
+  });
+});
+
+// ─── The subject of every patch is the WebID (#272) ───────────────────────────
+
+const FOAF = "http://xmlns.com/foaf/0.1/";
+const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+const SOLID = "http://www.w3.org/ns/solid/terms#";
+const CONTACT = "https://bob.example/profile/card#me";
+
+/**
+ * The triples inside the `solid:inserts` or `solid:deletes` formula of an
+ * N3 Patch, read the way a server reads it: relative IRIs resolved against
+ * the URL the patch was sent to.
+ */
+function patchTriples(mockFetch: ReturnType<typeof vi.fn>, part: "inserts" | "deletes"): Quad[] {
+  const [url, init] = mockFetch.mock.calls[0];
+  const quads = new Parser({ baseIRI: url, format: "text/n3" }).parse(init.body);
+  const formula: Term | undefined = quads.find((q) => q.predicate.value === `${SOLID}${part}`)?.object;
+  if (!formula) return [];
+  return quads.filter((q) => q.graph.equals(formula));
+}
+
+/** The triples as statements of the profile document, the graph the profile reader reads. */
+function asProfileDocument(triples: Quad[], documentUri: string): Store {
+  const store = new Store();
+  for (const t of triples) {
+    store.addQuad(DataFactory.quad(t.subject, t.predicate, t.object, DataFactory.namedNode(documentUri)));
+  }
+  return store;
+}
+
+describe.each([
+  { webId: "https://pod.example/profile/card#me", documentUri: "https://pod.example/profile/card" },
+  { webId: "https://pod.example/profile/card#i", documentUri: "https://pod.example/profile/card" },
+  { webId: "https://id.example/people/alice#this", documentUri: "https://id.example/people/alice" },
+])("patches for the WebID $webId", ({ webId, documentUri }) => {
+  it("addContact states that the WebID knows the contact", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    await addContact(webId, CONTACT, mockFetch);
+
+    expect(mockFetch.mock.calls[0][0]).toBe(documentUri);
+    const inserted = patchTriples(mockFetch, "inserts");
+    expect(inserted.map((t) => [t.subject.value, t.predicate.value, t.object.value])).toEqual([
+      [webId, `${FOAF}knows`, CONTACT],
+    ]);
+  });
+
+  it("addContact writes a contact that the profile reader lists for the WebID", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    await addContact(webId, CONTACT, mockFetch);
+
+    const profile = readProfileFacts(asProfileDocument(patchTriples(mockFetch, "inserts"), documentUri), webId);
+    expect(profile?.knows).toEqual([CONTACT]);
+  });
+
+  it("removeContact deletes the statement that the WebID knows the contact", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    await removeContact(webId, CONTACT, mockFetch);
+
+    const deleted = patchTriples(mockFetch, "deletes");
+    expect(deleted.map((t) => [t.subject.value, t.predicate.value, t.object.value])).toEqual([
+      [webId, `${FOAF}knows`, CONTACT],
+    ]);
+  });
+
+  it("saveProfileFields states the name and picture about the WebID", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    await saveProfileFields(
+      webId,
+      { name: "Aurora", imgUrl: "https://pod.example/old.jpg" },
+      { name: "Alice", imgUrl: "https://pod.example/new.jpg" },
+      mockFetch,
+    );
+
+    const inserted = patchTriples(mockFetch, "inserts");
+    const deleted = patchTriples(mockFetch, "deletes");
+    expect([...inserted, ...deleted].every((t) => t.subject.value === webId)).toBe(true);
+    const profile = readProfileFacts(asProfileDocument(inserted, documentUri), webId);
+    expect(profile?.name).toBe("Alice");
+    expect(profile?.img).toBe("https://pod.example/new.jpg");
+  });
+
+  it("ensureProfileDocType names the WebID as primary topic and types it as a person", async () => {
+    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
+    await ensureProfileDocType(webId, mockFetch);
+
+    const inserted = patchTriples(mockFetch, "inserts").map((t) => [t.subject.value, t.predicate.value, t.object.value]);
+    expect(inserted).toContainEqual([documentUri, `${FOAF}primaryTopic`, webId]);
+    expect(inserted).toContainEqual([webId, RDF_TYPE, `${FOAF}Person`]);
+    const others = inserted.flat().filter((value) => value.startsWith(`${documentUri}#`) && value !== webId);
+    expect(others).toEqual([]);
   });
 });

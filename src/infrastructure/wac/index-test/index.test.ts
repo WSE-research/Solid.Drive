@@ -3,6 +3,7 @@ import * as WacModule from "..";
 
 describe("infrastructure/wac/index exports", () => {
   const expectedFunctions = [
+    "AclLinkMissingError",
     "discoverAclUri",
     "readAclDocument",
     "writeAclDocument",
@@ -23,7 +24,7 @@ describe("infrastructure/wac/index exports", () => {
     expect(typeof (WacModule as Record<string, unknown>)[name]).toBe("function");
   });
 
-  it("exports exactly 14 items", () => {
-    expect(Object.keys(WacModule)).toHaveLength(14);
+  it("exports exactly 15 items", () => {
+    expect(Object.keys(WacModule)).toHaveLength(15);
   });
 });

@@ -35,7 +35,7 @@ describe('SettingsMenu', () => {
   });
 
   it(
-    'opening the menu exposes Language radios and the Theme select, with Classic among its options',
+    'opening the menu exposes Language radios and the Style and Appearance selects, with Classic among its options',
     async () => {
       const user = userEvent.setup({ delay: null });
       render(<SettingsMenu />);
@@ -44,9 +44,10 @@ describe('SettingsMenu', () => {
       expect(await screen.findByRole('menuitemradio', { name: /english/i })).toBeInTheDocument();
       expect(screen.getByRole('menuitemradio', { name: /deutsch/i })).toBeInTheDocument();
 
-      const themeSelect = screen.getByRole('combobox', { name: /theme/i });
-      expect(themeSelect).toBeInTheDocument();
-      await user.click(themeSelect);
+      const styleSelect = screen.getByRole('combobox', { name: /style/i });
+      expect(styleSelect).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: /appearance/i })).toHaveTextContent(/system/i);
+      await user.click(styleSelect);
       expect(await screen.findByRole('option', { name: /classic/i })).toBeInTheDocument();
     },
     15000,

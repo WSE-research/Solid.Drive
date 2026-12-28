@@ -14,6 +14,7 @@ The query matches against both the entry title and the owner's display name, so 
 
 | `catalogEntries` | All entries from the user's DCAT catalog
 | `ownerName` | Display name of the signed in user. Used so query terms can match "owned by me" rows.
+| `limit` | Optional. The most matches to return: left out, the 10 most recent (Home's recent list in the Dropbox and OneDrive styles); `null`, every match (the Recent view of the Google Drive style, which shows them 50 at a time).
 |===
 
 == Returns
@@ -22,10 +23,10 @@ The query matches against both the entry title and the owner's display name, so 
 |===
 | Field | Description
 
-| `chips` | Derived chip set from observed types
+| `chips` | Derived chip set from observed types. A folder row makes the Folder chip appear, and only folder rows match it.
 | `selectedChips` | Currently selected chip id, single select
 | `query` | Current person and name query
-| `visibleEntries` | Catalog entries that pass both the query and the chip filter, sorted by `modified` desc, capped to the 10 most recent
+| `visibleEntries` | Catalog entries that pass both the query and the chip filter, sorted by `modified` desc, capped to `limit` (the 10 most recent by default). The filter always runs over all entries, so a match is found however old it is.
 | `setQuery` | Updates the query
 | `toggleChip(chipId)` | Switches the active chip
 | `resetChips()` | Clears the chip filter

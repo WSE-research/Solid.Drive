@@ -15,6 +15,7 @@ link:SharePanel/[SharePanel]:: Grant/revoke per-file access to contacts via WAC 
 link:SharedWithMeSection/[SharedWithMeSection]:: Shows files shared by contacts; reads per-contact shared catalogs and checks accessibility
 link:ContactSharedFiles/[ContactSharedFiles]:: Renders the resources one specific contact shares with the viewer; used by `SharedWithMeSection` and the OneDrive Shared / People views
 link:DropZone/[DropZone]:: Drop-overlay surface highlighted while files are dragged over the explorer
+link:CatalogProblemNotice/[CatalogProblemNotice]:: Notice that the catalog could not be loaded, is damaged, or that the document at its address is not a catalog
 link:UploadTray/[UploadTray]:: Bottom-corner tray showing in-flight uploads with progress and retry
 link:TypeFolder/[TypeFolder]:: Collapsible folder grouped by schema.org type, with request access buttons per-file
 

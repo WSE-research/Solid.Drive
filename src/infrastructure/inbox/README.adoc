@@ -5,7 +5,7 @@ Handles Solid LDP inbox operations for access request messaging.
 == Contents
 
 link:inboxAccess/[inboxAccess]:: High-level functions: discover inbox URI, post requests/rejections, list and delete messages
-link:inboxMessages/[inboxMessages]:: Low-level: parse Turtle messages, build Turtle message bodies, extract contained resource URIs
+link:inboxMessages/[inboxMessages]:: Low-level: build message bodies (JSON-LD, or Turtle on request), read listings and messages in Turtle or JSON-LD, extract contained resource URIs
 
 == Message types
 
@@ -13,6 +13,11 @@ link:inboxMessages/[inboxMessages]:: Low-level: parse Turtle messages, build Tur
 `solid-access:FileAccessRequest`:: Request to access a specific file
 `solid-access:TypeAccessRequest`:: Request to access every file of a given schema.org class (uses `solid-access:forClass`)
 `solid-access:AccessRejected`:: Denial notification
+`solid-access:AccessApproved`:: Approval notification
+
+== Syntax
+
+The messages are Linked Data Notifications. Solid.Drive sends them as JSON-LD (`application/ld+json`), which the recommendation requires of senders unless the receiver negotiated another syntax, and which every receiver must accept; the context with the message's prefixes is inside the message. It reads listings and messages as Turtle or JSON-LD, whichever the server returns, so messages from earlier versions, which were Turtle, are still read.
 
 == Navigation
 

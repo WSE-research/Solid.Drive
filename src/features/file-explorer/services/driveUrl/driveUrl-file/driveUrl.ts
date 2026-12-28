@@ -6,6 +6,7 @@
 import type { SolidContainerUri } from "@ldo/connected-solid";
 import type { Breadcrumb } from "@/features/file-explorer/hooks/useNavigation";
 import type { FolderIndex } from "@/types";
+import { isInsideStorage } from "@/infrastructure/solid/storageScope";
 
 /** Search param storing the current Solid container URI for deep links and history. */
 export const DRIVE_FOLDER_SEARCH_PARAM = "folder";
@@ -18,11 +19,14 @@ export function normalizeContainerUri(uri: string): string {
 
 /**
  * Whether `candidate` resolves to `storageRoot` or a descendant container thereof.
+ *
+ * @remarks
+ * Compared on normalised URLs ({@link isInsideStorage}), so a path that
+ * leaves the storage through `..` segments, or a different host that merely
+ * starts with the same characters, is not under it.
  */
 export function isContainerUnderStorage(candidate: string, storageRoot: string): boolean {
-  const root = normalizeContainerUri(storageRoot);
-  const normalizedCandidate = normalizeContainerUri(candidate);
-  return normalizedCandidate === root || normalizedCandidate.startsWith(root);
+  return isInsideStorage(normalizeContainerUri(candidate), normalizeContainerUri(storageRoot));
 }
 
 /**

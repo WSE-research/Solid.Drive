@@ -23,21 +23,22 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigationHistory } from '@/features/onedrive-layout/hooks/useNavigationHistory';
-import { useResource, useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useResource, useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { useCatalogBreadcrumbs } from '@/features/file-explorer/hooks/useCatalogBreadcrumbs';
 import { useCatalogVersion } from '@/shared/hooks/useCatalogVersion';
 import { useFileSearch } from '@/features/file-explorer/hooks/useFileSearch';
 import { useUploadQueue } from '@/features/file-explorer/hooks/useUploadQueue';
 import { DropZone } from '@/features/file-explorer/components/DropZone';
+import { CatalogProblemNotice } from '@/features/file-explorer/components/CatalogProblemNotice';
 import { UploadTray } from '@/features/file-explorer/components/UploadTray';
 import { NewFolderDialog } from '@/features/onedrive-layout/components/NewFolderDialog';
 import { FileUpload } from '@/features/file-explorer/components/FileUpload';
 import { hasUnsupportedFolderDrop } from '@/features/file-explorer/services/dragAndDrop';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 import { isSolidContainer } from '@/infrastructure/solid/resourceGuards';
-import { isVisibleContainer, isVisibleLeaf } from '@/features/file-explorer/services/fileFilter';
+import { isVisibleContainer, isVisibleLeafOfPod } from '@/features/file-explorer/services/fileFilter';
 import type { SolidLeaf } from '@ldo/connected-solid';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import type { SortState } from '@/features/onedrive-layout/hooks/useMyFilesSort';
@@ -48,6 +49,8 @@ import { decodeUriTail } from '@/features/onedrive-layout/formatting';
 interface MyFilesViewProps {
   searchValue: string;
   sort: SortState;
+  /** Called when a column header changes the sort. Without it the headers are plain labels. */
+  onSortChange?: (next: SortState) => void;
   showNewFolder: boolean;
   showUpload: boolean;
   pickedFile?: File;
@@ -71,6 +74,7 @@ interface MyFilesViewProps {
 export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
   searchValue,
   sort,
+  onSortChange,
   showNewFolder,
   showUpload,
   pickedFile,
@@ -83,7 +87,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
 }) => {
   const [translate] = useTranslation();
   const { session } = useSolidAuth();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
 
   const {
     storageRootUri,
@@ -102,6 +106,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
     catalogContainerUris,
     folderTitles,
     breadcrumbs,
+    catalogProblem,
   } = useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel });
   // Drives the container re-read below so uploads and deletes show up
   // without a manual refresh.
@@ -306,7 +311,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
     .filter((entry) => isVisibleContainer(entry, storageRootUri ?? ""));
   const leafEntries = entries
     .filter((entry) => !isSolidContainer(entry))
-    .filter(isVisibleLeaf) as SolidLeaf[];
+    .filter((entry) => isVisibleLeafOfPod(entry as SolidLeaf, storageRootUri)) as SolidLeaf[];
 
   const showBreadcrumb = breadcrumbs.length > 1;
   const lastCrumbIndex = breadcrumbs.length - 1;
@@ -323,6 +328,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
       onDragLeave={handleDragLeave}
       onDrop={handlePanelDrop}
     >
+      <CatalogProblemNotice problem={catalogProblem} catalogUri={catalogUri} />
       {isSearching ? (
         <MyFilesSearchTable
           query={debouncedQuery}
@@ -366,6 +372,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
               mainContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              catalogEntries={catalogEntries}
               onUploadSuccess={handleUploadSuccess}
               prefilledFile={prefilledFile}
             />
@@ -376,6 +383,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
               parentContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              folderTitles={folderTitles}
               onOpenChange={handleNewFolderOpenChange}
             />
           )}
@@ -386,6 +394,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
             catalogContainerUris={catalogContainerUris}
             folderTitles={folderTitles}
             sort={sort}
+            onSortChange={onSortChange}
             selectedUri={selectedUri}
             onNavigate={navigateToFolder}
             onSelect={onSelect}

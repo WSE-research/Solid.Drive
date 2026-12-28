@@ -6,15 +6,18 @@
 
 import { useMemo, useCallback, useState } from "react";
 import type { FunctionComponent } from "react";
-import { useResource, useSubject, useSolidAuth } from "@ldo/solid-react";
+import { useResource, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
-import { CatalogEntryShShapeType } from "@/.ldo/catalogEntry.shapeTypes";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useFileMetadata } from "@/features/file-explorer/hooks/useFileMetadata";
+import type { FileMetadata } from "@/features/file-explorer/hooks/useFileMetadata";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { profileStorageRoot } from "@/infrastructure/solid/profileFacts";
 import { isLoadable, isReadable, isSolidContainer } from "@/infrastructure/solid/resourceGuards";
 import { formatBytes } from "@/shared/utils/formatBytes";
 import type { SolidLeaf } from "@ldo/connected-solid";
 import { deleteResource } from "@/features/file-explorer/services/deleteResource";
 import { softDeleteFile } from "@/features/file-explorer/services/softDeleteFile";
+import { isDeleteProtected } from "@/features/file-explorer/services/deleteProtection";
 import { getFileTypeInfo, resolveClass } from "@/infrastructure/validation/fileTypeRegistry";
 import { SharePanel } from "@/features/file-explorer/components/SharePanel";
 import { getAppContainerUri } from "@/infrastructure/solid/sharedCatalog";
@@ -23,7 +26,6 @@ import { useFilePreview } from "@/features/file-explorer/hooks/useFilePreview";
 import { useGuardedSoftDelete } from "@/features/file-explorer/hooks/useGuardedSoftDelete";
 import { DEFAULT_LOCALE, DATE_FORMAT_OPTIONS, DEFAULT_FILE_TYPE_URI, CONTENT_TYPES } from "@/config";
 import type { SharedEntry } from "@/types";
-import type { CatalogEntrySh } from "@/.ldo/catalogEntry.typings";
 import { FileMediaPreview } from "./FileMediaPreview";
 import { FileCardInfoPanel } from "./FileCardInfoPanel";
 
@@ -42,7 +44,7 @@ function buildCatalogRow(
   metadataUri: string,
   binaryUri: string | undefined,
   classUri: string,
-  fileMeta: CatalogEntrySh,
+  fileMeta: FileMetadata,
 ): SharedEntry {
   return {
     metadataUri,
@@ -63,6 +65,12 @@ type FileCardProps = {
   containerUri: string;
   catalogUri: string;
   readOnly?: boolean;
+  /**
+   * The catalog row the card is shown for, if any. With a row, Move to
+   * bin and Share act only when the container holds that one file;
+   * without one, the card stands for the container as it is listed.
+   */
+  catalogRow?: { uri: string; accessURL?: string };
 };
 
 /**
@@ -73,29 +81,34 @@ type FileCardProps = {
  * @param props.containerUri - URI of the file container
  * @param props.catalogUri - URI of the DCAT catalog
  * @param props.readOnly - Whether to hide edit controls
+ * @param props.catalogRow - The catalog row the card is shown for, if any
  *
  * @public
  */
-export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catalogUri, readOnly = false }) => {
+export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catalogUri, readOnly = false, catalogRow }) => {
   const [translate] = useTranslation();
   const metadataUri = `${containerUri}index.ttl`;
 
   const metadataResource = useResource(metadataUri);
   const containerResource = useResource(containerUri);
-  const fileMeta = useSubject(CatalogEntryShShapeType, metadataUri);
-  const publisherWebId = fileMeta?.publisher?.["@id"];
-  const publisherProfile = useSubject(SolidProfileShapeType, publisherWebId);
+  // Name, type, size, dates and publisher come from the file's own
+  // index.ttl only. The card's label is how the user picks the file that
+  // Share and Delete act on, and the same values go into the shared-catalog
+  // row and the trash record, so no other loaded document may supply them.
+  const fileMeta = useFileMetadata(metadataUri);
+  const publisherWebId = fileMeta?.publisher;
+  const publisherProfile = useProfileFacts(publisherWebId);
   const publisherName = publisherProfile?.fn ?? publisherProfile?.name ?? publisherWebId;
   const { session, fetch: solidFetch } = useSolidAuth();
   const [showInfo, setShowInfo] = useState(false);
   const [showShare, setShowShare] = useState(false);
 
-  const ownerProfile = useSubject(SolidProfileShapeType, session.webId);
-  const contacts = useMemo(
-    () => ownerProfile?.knows?.toArray().map((c: { "@id": string }) => c["@id"]) ?? [],
-    [ownerProfile]
-  );
-  const ownerStorageRoot = ownerProfile?.storage?.toArray()?.[0]?.["@id"];
+  // Contacts and storage root come from the owner's own profile document
+  // only; no other loaded document can add a contact or redirect the
+  // Recycle Bin to another server.
+  const ownerProfile = useProfileFacts(session.webId);
+  const contacts = useMemo(() => [...(ownerProfile?.knows ?? [])], [ownerProfile]);
+  const ownerStorageRoot = profileStorageRoot(ownerProfile);
   const appContainerUri = ownerStorageRoot ? getAppContainerUri(ownerStorageRoot) : null;
 
   const isShared = useFileSharing(containerUri, solidFetch);
@@ -109,15 +122,22 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
     }
 
     /**
-     * CatalogEntrySh does not expose the binary resource URL, so it cannot
+     * The metadata does not name the binary resource URL, so it cannot
      * be resolved until containerResource is recognized as a SolidContainer.
      */
     return undefined;
   }, [containerResource]);
 
-  const { previewUrl } = useFilePreview(binaryUri);
+  const { previewUrl, previewKind } = useFilePreview(binaryUri, fileMeta?.encodingFormat);
 
   const { runGuardedDelete } = useGuardedSoftDelete();
+  // What the Pod or the app needs is never deleted; the services refuse it
+  // too, and the card does not offer the action for it.
+  const protectionContext = useMemo(
+    () => ({ storageRootUri: ownerStorageRoot, webId: session.webId, catalogUri }),
+    [ownerStorageRoot, session.webId, catalogUri],
+  );
+  const canDelete = !readOnly && !isDeleteProtected(containerUri, protectionContext);
 
   const classUri = resolveFileClassUri(fileMeta?.encodingFormat);
   const sharedEntry = useMemo(
@@ -140,10 +160,11 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
               storageRootUri: ownerStorageRoot,
               catalogUri,
               entry: buildCatalogRow(metadataUri, binaryUri, classUri, fileMeta),
+              catalogRow,
               ownerWebId: session.webId,
               fetch: solidFetch,
             })
-          : deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch }),
+          : deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext, singleFileOnly: true }),
     });
   }, [
     runGuardedDelete,
@@ -156,7 +177,9 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
     metadataUri,
     binaryUri,
     classUri,
+    catalogRow,
     solidFetch,
+    protectionContext,
   ]);
 
   // Permanently deletes the resource, bypassing the soft-delete flow used by handleDelete.
@@ -166,9 +189,10 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
         resourceUri: containerUri,
         confirmMessage: translate("fileCard.deleteConfirmPermanent"),
         failedMessage: translate("fileCard.deleteFail"),
-        run: () => deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch }),
+        // A card stands for one file. A folder that only looks like one is not deleted for good from here.
+        run: () => deleteResource({ containerUri, metadataUri, catalogUri, fetch: solidFetch, protect: protectionContext, singleFileOnly: true }),
       }),
-    [runGuardedDelete, translate, containerUri, metadataUri, catalogUri, solidFetch],
+    [runGuardedDelete, translate, containerUri, metadataUri, catalogUri, solidFetch, protectionContext],
   );
 
   const isMetaLoading =
@@ -223,7 +247,6 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
   const infoButtonLabel = showInfo ? translate("fileCard.hideInfo") : translate("fileCard.info");
   const shareButtonLabel = showShare ? translate("fileCard.hideShare") : translate("fileCard.share");
   const sharedIconTitle = translate("fileCard.shared");
-  const mimeType = fileMeta.encodingFormat ?? "";
 
   return (
     <file-card>
@@ -240,7 +263,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
         {previewUrl && (
           <FileMediaPreview
             previewUrl={previewUrl}
-            mimeType={mimeType}
+            kind={previewKind}
             name={fileMeta.name}
           />
         )}
@@ -275,10 +298,10 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
               {translate("fileCard.download")}
             </a>
           )}
-          {!readOnly && (
+          {canDelete && (
             <button className="btn btn--ghost btn--small" onClick={handleDelete}>{translate("fileCard.delete")}</button>
           )}
-          {!readOnly && (
+          {canDelete && (
             <button className="btn btn--delete" onClick={handleDeletePermanently}>
               {translate("fileCard.deletePermanently")}
             </button>
@@ -293,6 +316,8 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
           appContainerUri={appContainerUri}
           contacts={contacts}
           sharedEntry={sharedEntry}
+          storageRootUri={ownerStorageRoot}
+          catalogRow={catalogRow}
         />
       )}
 
@@ -302,7 +327,7 @@ export const FileCard: FunctionComponent<FileCardProps> = ({ containerUri, catal
           description={fileMeta.description}
           encodingFormat={fileMeta.encodingFormat}
           contentSize={fileMeta.contentSize}
-          isPartOf={fileMeta.isPartOf}
+          isPartOf={fileMeta.isPartOf ? { "@id": fileMeta.isPartOf } : undefined}
           uploadedAt={uploadedAt}
           dateModified={dateModified}
           fileType={fileType}

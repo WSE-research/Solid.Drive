@@ -14,7 +14,7 @@
 
 import { DataFactory, Parser as N3Parser, Store as N3Store } from "n3";
 import type { FetchFn } from "@/types";
-import { CONTENT_TYPES, INDEX_FILE, RDF_NAMESPACES, RDF_TYPE_URI, TRASH_TERMS } from "@/config";
+import { CONTENT_TYPES, INDEX_FILE, RDF_NAMESPACES, RDF_TYPE_URI, TRASH_READ_NAMESPACES, TRASH_TERM_NAMES, TRASH_TERMS } from "@/config";
 import { serializeTurtle } from "@/infrastructure/solid/rdfUtils";
 import { getAclSnapshotUri, getTrashCatalogSnapshotUri, getTrashFolderPayloadContainerUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 
@@ -163,13 +163,18 @@ export function parseTombstone(turtleText: string, baseUri: string): Tombstone |
   const firstValue = (...predicates: string[]) =>
     predicates.map((predicate) => store.getObjects(baseUri, predicate, null)[0]?.value).find((found) => found !== undefined);
 
+  const trashTerms = readTrashTerms(store, baseUri);
+  // A tombstone that mixes the namespaces or states a term in both does not
+  // conform (M2): it is never restored, and not purged on its own.
+  if (!trashTerms) return null;
+
   // Absent on a tombstone written before folders could be soft-deleted;
   // every such tombstone is, by definition, for a file.
-  const kind = firstValue(TRASH_TERMS.kind) === "folder" ? "folder" : "file";
+  const kind = trashTerms.kind === "folder" ? "folder" : "file";
   const originalContainerUri = firstValue(DCTERMS.source);
-  const originalParentUri = firstValue(TRASH_TERMS.originalParent) ?? "";
-  const originalCatalogUri = firstValue(TRASH_TERMS.originalCatalog);
-  const originalInstanceUri = firstValue(TRASH_TERMS.originalInstance);
+  const originalParentUri = trashTerms.originalParent ?? "";
+  const originalCatalogUri = trashTerms.originalCatalog;
+  const originalInstanceUri = trashTerms.originalInstance;
   // Only a file's payload has an original filename to restore under; a
   // folder's title is its name, not a payload filename.
   const originalBinaryName = kind === "file" ? (firstValue(DCTERMS.title) ?? "") : "";
@@ -201,6 +206,25 @@ export function parseTombstone(turtleText: string, baseUri: string): Tombstone |
     deletedAt,
     expiresAt,
   };
+}
+
+/**
+ * Reads the four trash terms from either trash namespace with the same
+ * meaning (spec M1). Returns `null` when the tombstone does not conform (M2):
+ * it states one term in both namespaces, or its terms come from both.
+ */
+function readTrashTerms(store: N3Store, subject: string): Partial<Record<(typeof TRASH_TERM_NAMES)[number], string>> | null {
+  const terms: Partial<Record<(typeof TRASH_TERM_NAMES)[number], string>> = {};
+  const namespacesUsed = new Set<string>();
+  for (const name of TRASH_TERM_NAMES) {
+    const found = TRASH_READ_NAMESPACES.filter((namespace) => store.countQuads(subject, `${namespace}${name}`, null, null) > 0);
+    if (found.length > 1) return null;
+    if (found.length === 1) {
+      namespacesUsed.add(found[0]);
+      terms[name] = store.getObjects(subject, `${found[0]}${name}`, null)[0]?.value;
+    }
+  }
+  return namespacesUsed.size > 1 ? null : terms;
 }
 
 /** Tells whether the tombstone links an access-control snapshot as one of its parts. */

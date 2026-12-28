@@ -12,7 +12,7 @@ RequestsPanel (classic).
 == Exposes
 
 `requests`:: Current list of pending requests (deduped, mirrors `useAccessRequests`).
-`loading` / `error` / `busyMessageUri`:: Pass-through state from the underlying hook.
+`loading` / `error` / `busyMessageUri`:: Pass-through state from the underlying hook. An approval that `useAccessRequests` refused for what a catalog row stands for (a reason of `ROW_TARGET_REASONS`, such as a row `private/index.ttl` for a folder that holds more than one file) is shown translated, as `catalogRowTarget.approveRefused` with the reason.
 `loadRequests`:: Manual refetch, also fired automatically on every `selectRequest`.
 `approve` / `deny`:: Action handlers that sweep every duplicate inbox message for the same request tuple.
 `unseenCount`:: Count of requests not yet marked seen.
@@ -33,6 +33,8 @@ that, each new URI that is also missing from the persisted "seen" set
 spawns a hidden `RequestToastFirer` which resolves the sender's
 profile before showing the toast (falls back to a WebID-derived name
 after `REQUEST_TOAST_PROFILE_RESOLVE_TIMEOUT_MS`).
+
+Each `RequestToastFirer` sits in an link:../../../../shared/components/ErrorBoundary/[ErrorBoundary] of its own. The firer is rendered next to the whole app, so a request whose toast cannot be built loses its toast and nothing else.
 
 == Navigation
 

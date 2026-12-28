@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { CatalogEntry } from '@/types';
 
+const { mockTranslate } = vi.hoisted(() => ({
+  mockTranslate: vi.fn((_key: string, fallback?: unknown) => (typeof fallback === 'string' ? fallback : _key)),
+}));
 vi.mock('react-i18next', () => ({
-  useTranslation: () => [(_key: string, fallback?: string) => fallback ?? _key],
+  useTranslation: () => [mockTranslate],
 }));
 
 const mockWebId: { current: string | undefined } = {
@@ -12,7 +15,19 @@ const mockWebId: { current: string | undefined } = {
 const mockSolidFetch = vi.fn();
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: { webId: mockWebId.current }, fetch: mockSolidFetch }),
-  useSubject: () => null,
+}));
+
+const OWN_PROFILE_FACTS = {
+  webId: 'https://owner.example/profile/card#me',
+  documentUri: 'https://owner.example/profile/card',
+  knows: [],
+  storage: [],
+};
+const mockUseProfileFacts = vi.fn<(webId: string | undefined) => typeof OWN_PROFILE_FACTS | undefined>(
+  () => OWN_PROFILE_FACTS,
+);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 const showError = vi.fn();
@@ -25,10 +40,12 @@ vi.mock('@/features/file-explorer/services/downloadResource', () => ({
   downloadResource: (...args: unknown[]) => mockDownloadResource(...args),
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
-
-vi.mock('@/infrastructure/solid/catalog', () => ({
-  resolveCatalogUri: () => 'https://owner.example/my-solid-app/catalog.ttl',
+const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string>(
+  () => 'https://owner.example/my-solid-app/catalog.ttl',
+);
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  isFolderEntry: (await importOriginal<typeof import('@/infrastructure/solid/catalog')>()).isFolderEntry,
+  resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
 }));
 
 vi.mock('@/features/file-explorer/hooks/useDriveInitialization', () => ({
@@ -161,6 +178,12 @@ describe('RecentView', () => {
     mockDownloadResource.mockReset().mockResolvedValue({ ok: true });
   });
 
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    render(<RecentView />);
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://owner.example/profile/card#me');
+    expect(mockResolveCatalogUri).toHaveBeenCalledWith(OWN_PROFILE_FACTS, 'https://owner.example/');
+  });
+
   it('shows a loading state instead of the table on the first, empty load', () => {
     mockLoading.current = true;
     render(<RecentView />);
@@ -207,9 +230,23 @@ describe('RecentView', () => {
     );
   });
 
+  it.each([
+    ['points at the profile', makeEntry({ uri: 'https://owner.example/profile/card', accessURL: 'https://owner.example/profile/card' }), 'catalogRowTarget.profile'],
+    ['names a binary outside its own container', makeEntry({ accessURL: 'https://owner.example/profile/card' }), 'catalogRowTarget.notInLayout'],
+    ['names no binary', makeEntry({ accessURL: '' }), 'catalogRowTarget.binaryUnknown'],
+  ])('opens and downloads nothing for a row that %s, and says why', (_label, entry, reason) => {
+    mockEntries.current = [entry];
+    render(<RecentView />);
+    fireEvent.click(screen.getByTestId('visible-row'));
+    expect(screen.queryByTestId('preview-modal')).not.toBeInTheDocument();
+    expect(showError).toHaveBeenCalledWith('catalogRowTarget.openRefused');
+    expect(mockTranslate).toHaveBeenCalledWith('catalogRowTarget.openRefused', { reason });
+    expect(mockDownloadResource).not.toHaveBeenCalled();
+  });
+
   it('shows an error toast when the preview download fails', async () => {
     mockDownloadResource.mockResolvedValue({ ok: false, reason: 'boom' });
-    const entry = makeEntry();
+    const entry = makeEntry({ accessURL: 'https://owner.example/my-solid-app/file/File.pdf' });
     mockEntries.current = [entry];
     render(<RecentView />);
     fireEvent.click(screen.getByTestId('visible-row'));

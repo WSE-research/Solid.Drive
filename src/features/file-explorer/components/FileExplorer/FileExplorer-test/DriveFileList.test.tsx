@@ -16,8 +16,8 @@ vi.mock('@/infrastructure/solid/resourceGuards', () => ({
 }));
 
 vi.mock('@/features/file-explorer/components/FileCard', () => ({
-  FileCard: ({ containerUri, catalogUri }: { containerUri: string; catalogUri: string }) => (
-    <div data-testid="file-card" data-uri={containerUri} data-catalog={catalogUri} />
+  FileCard: ({ containerUri, catalogUri, catalogRow }: { containerUri: string; catalogUri: string; catalogRow?: { uri: string } }) => (
+    <div data-testid="file-card" data-uri={containerUri} data-catalog={catalogUri} data-row={catalogRow?.uri ?? ''} />
   ),
 }));
 
@@ -132,6 +132,26 @@ describe('DriveFileList', () => {
     );
     expect(screen.getByTestId('file-card')).toBeInTheDocument();
     expect(screen.getByTestId('file-card').getAttribute('data-uri')).toBe(folderUri);
+    // No row names it: the card acts on the container as it is listed.
+    expect(screen.getByTestId('file-card').getAttribute('data-row')).toBe('');
+  });
+
+  it('hands a card shown for a catalog row that row, so that it acts only on a container that holds that one file', () => {
+    const folderUri = 'https://pod.example/app/doc1/';
+    const row = { uri: `${folderUri}index.ttl`, title: 'doc1' } as never;
+    render(
+      <DriveFileList
+        folderEntries={makeFolders([folderUri])}
+        leafEntries={[]}
+        isInAppFolder={true}
+        catalogUri="https://pod.example/catalog.ttl"
+        catalogContainerUris={new Set([folderUri])}
+        catalogFileRows={new Map([[folderUri, row]])}
+        onNavigate={mockOnNavigate}
+        onDownload={mockOnDownload}
+      />
+    );
+    expect(screen.getByTestId('file-card').getAttribute('data-row')).toBe(`${folderUri}index.ttl`);
   });
 
   it('renders FolderEntry for folder entries not in catalog and no index.ttl', () => {

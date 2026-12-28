@@ -126,6 +126,7 @@ declare module "react" {
       "search-input-clear": El;
       // SearchResults
       "search-results": El;
+      "search-result-refused": El;
       // DropZone
       "drop-zone": El;
       "drop-zone-icon": El;
@@ -140,6 +141,7 @@ declare module "react" {
       "nav-rail": El;
       "rail-account-header": El;
       "rail-bottom-panel": El;
+      "rail-quick-access": El;
       "top-bar": El;
       "topbar-brand": El;
       "topbar-actions": El;
@@ -148,12 +150,15 @@ declare module "react" {
       // OneDriveLayout — TopBar dropdown internals
       "topbar-menu-row": El;
       "theme-toggle-row": El;
+      "appearance-toggle-row": El;
       "color-scheme-toggle-row": El;
       "topbar-menu-profile": El;
       "topbar-menu-profile-info": El;
       "topbar-menu-profile-name": El;
       "topbar-menu-profile-webid": El;
       // OneDriveLayout — page header (title + toolbar row above main)
+      "create-slot": El;
+      "action-bar": El;
       "page-header": El;
       "page-header-right": El;
       "selection-actions": El;
@@ -232,6 +237,9 @@ declare module "react" {
       "recent-files-row": El;
       "recent-files-cell": El;
       "recent-files-name": El;
+      // RecentView, the Recent view of the Google Drive style (period groups, more rows)
+      "recent-files-group": El;
+      "recent-files-sentinel": El;
       // OneDriveLayout — TrashView (Recycle bin)
       "trash-header": El;
       "trash-table": El;

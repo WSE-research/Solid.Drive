@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { AccessRequest } from '@/infrastructure/inbox/inboxAccess';
 
@@ -38,10 +38,13 @@ vi.mock('@/features/profile/contexts/RequestNotificationsContext', () => ({
 }));
 
 let lastCardProps: Record<string, unknown> | undefined;
+// Message URI of a request whose card throws while rendering.
+let brokenCardId: string | null = null;
 vi.mock('../RequestsView-file/RequestCard', () => ({
   RequestCard: (props: Record<string, unknown>) => {
     lastCardProps = props;
     const request = props.request as AccessRequest;
+    if (request.messageUri === brokenCardId) throw new Error('card cannot be rendered');
     return (
       <div
         data-testid="request-card"
@@ -80,6 +83,7 @@ describe('RequestsList', () => {
     mockIsSeen.mockReturnValue(false);
     setContext();
     lastCardProps = undefined;
+    brokenCardId = null;
   });
 
   it('renders a Refresh button', () => {
@@ -183,5 +187,38 @@ describe('RequestsList', () => {
     renderList();
     expect(screen.queryAllByTestId('request-card')).toHaveLength(0);
     expect(screen.getByText('No pending requests')).toBeInTheDocument();
+  });
+
+  describe('when one request cannot be rendered', () => {
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      brokenCardId = 'urn:msg:broken';
+      setContext({ requests: [makeRequest('fine'), makeRequest('broken'), makeRequest('also-fine')] });
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('keeps the other requests on screen', () => {
+      renderList();
+
+      const cards = screen.getAllByTestId('request-card');
+      expect(cards).toHaveLength(3);
+      expect(cards.map((card) => card.getAttribute('data-id'))).toEqual(['urn:msg:fine', null, 'urn:msg:also-fine']);
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument();
+    });
+
+    it('still lets the broken request be denied', () => {
+      renderList();
+
+      const broken = screen.getAllByTestId('request-card')[1];
+      expect(broken).toHaveTextContent('This request could not be displayed.');
+      fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+
+      expect(mockDeny).toHaveBeenCalledTimes(1);
+      expect(mockDeny.mock.calls[0][0]).toMatchObject({ messageUri: 'urn:msg:broken' });
+      expect(mockApprove).not.toHaveBeenCalled();
+    });
   });
 });

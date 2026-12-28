@@ -66,6 +66,9 @@ the localStorage key and event names the helpers reach into.
 | `e2e/fixtures/assets/*.png`
 | Real PNGs uploaded as the binary content of seeded files.
 
+| `e2e/fixtures/assets/Scripted_Note.txt`
+| The source of an HTML page with a script, seeded as an HTML file to check that a preview shows markup as plain text and does not run it. It has a `.txt` name on disk because Vite scans every `.html` file in the project as an entry point of the app.
+
 2+| **Helpers**
 
 | `e2e/helpers/fixtures.ts`
@@ -87,6 +90,7 @@ app's profile-driven UI needs (`pim:storage`, `foaf:name`,
 `ldp:inbox`, `dcat:catalog`, plus public `acl:Append` on the inbox).
 `removeProfileStorage` strips `pim:storage` back out to exercise the
 storage-discovery walk.
+`seedCatalogRows` writes many catalog rows at once with the modified dates given: file rows without a file behind them, and folder rows with their container. `removeContact` undoes `addContact`.
 
 | `e2e/helpers/ui-actions.ts`
 | UI helpers: add contact, request access, approve or deny, revoke
@@ -141,6 +145,9 @@ requester side.
 | `e2e/tests/full-journey.spec.ts`
 | Full UI journey: add contact through type-level approve.
 
+| `e2e/tests/invalid-request.spec.ts`
+| A file request that names the storage root instead of a file: the owner sees the complete target and a notice that it cannot be approved, gets no Approve button, and can deny it; no access rule changes.
+
 2+| **Tests, OneDrive layout**
 
 | `e2e/tests/onedrive-layout.spec.ts`
@@ -157,10 +164,22 @@ requester side.
 selecting fills the detail panel, create menu makes a folder, search
 filters the list.
 
+| `e2e/tests/catalog-safety.spec.ts`
+| Reading and writing the catalog on CSS: a damaged catalog, one with only comments or with plain text after the Turtle, plain text at the catalog address, and a catalog that cannot be loaded are reported in My Files and left byte for byte, also through an upload and a new folder, whose messages say what is wrong; a catalog stored as JSON-LD lists its rows and stays JSON-LD through an upload and a new folder; and a description change keeps a row another app adds at the same time when the catalog is served without a strong ETag, with and without N3 Patch (the spec strips the headers with `page.route`).
+
+| `e2e/tests/catalog-marker.spec.ts`
+| The Solid.Drive marker and the catalog address on CSS, with a profile that links the catalog from the WebID and from the profile document: a new catalog is marked; another app's DCAT catalog and an address book at the catalog address are left byte for byte, none of their contents is listed, and My Files and an upload say that the document is not a Solid.Drive catalog; a catalog an earlier version wrote, with or without its type, gets the marker when My Files opens and keeps every statement; a catalog link outside the storage is not used; and an upload adds no catalog link to a profile that has two, or only the old one on the profile document.
+
 | `e2e/tests/onedrive-selection.spec.ts`
 | Selection action strip, copy link with toast and clipboard, "Move to
 bin" (soft delete) with confirm and background re-read, "Delete
 permanently" bypassing the Recycle bin, share dialog.
+
+| `e2e/tests/starred.spec.ts`
+| Starred items (issue #278) on CSS: in the Google Drive style a file and a folder are starred from the selection actions, marked in My Drive, kept in `my-solid-app/starred.ttl` as W3C bookmarks with an owner-only access rule (the second user gets 401 or 403 for it), and listed newest first under Starred after a new sign-in, where they open and a star is removed; in the OneDrive style Favorites follows Shared, a favorite moved to the Recycle bin is hidden with its star kept, comes back with a restore, and loses its star when deleted for good; in the Dropbox style the Quick access group lists a contact's shared file starred from the Shared view, opens it, folds away and remembers it, shows the list in the icon-only rail, and hides the item once the owner stops sharing it while its star stays.
+
+| `e2e/tests/recent-and-home.spec.ts`
+| Recent and Home (issue #279) on CSS: in the Google Drive style the sidebar reads Home, My Drive, Shared with me, Recent, Starred, Trash; Recent lists 65 catalog rows seeded with `seedCatalogRows` newest first under the Today, Yesterday and Older headings with a "Date modified" column, shows 50 and the rest after scrolling to the end, filters all of them, opens a folder row in My Drive, and comes back after a reload of its address; Home shows the recently changed folders as cards, a file a contact shares (with a status line for another contact whose Pod cannot be reached) and the starred items, each "See all" opens its destination, and a card opens its folder; the OneDrive style's Home says "No recent files yet. …" on an empty Pod, and the Dropbox style's Home keeps the recent list, also for a `?view=recently-changed` address.
 
 | `e2e/tests/trash.spec.ts`
 | The Recycle bin, picking up from a file already moved to `trash/`:
@@ -264,10 +283,11 @@ UI mode shows red entries even on a green run. Most are intentional.
 | The contact's main catalog does not exist yet, or not for this
 contact. `useSharedCatalog` falls back gracefully.
 
-| `.shared-…/profile/card.ttl 403` (twice)
-| `useSharedCatalog` probes two candidate URIs with and without the
-`#me` fragment. When neither exists, the hook falls through to the
-main catalog.
+| `.shared-….ttl 404` or `403` (up to three times)
+| `useSharedCatalog` probes the viewer's shared catalog under its
+current name and, while that does not exist, under the two names of
+earlier versions (the WebID with and without the `#me` fragment). When
+none exists, the hook falls through to the main catalog.
 
 | `index.ttl 403` on a per-file metadata document
 | A HEAD on a file the viewer cannot read. That is how the hook

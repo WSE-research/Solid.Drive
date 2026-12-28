@@ -18,6 +18,8 @@ This component just wraps them around the panel.
 | `catalogUri` | URI of the owner's DCAT catalog. SharePanel uses it to mirror the entry into each grantee's shared catalog.
 | `contacts` | Owner's `foaf:knows` WebIDs
 | `sharedEntry` | Catalog snapshot the per contact shared catalogs are written from
+| `storageRootUri` | The owner's storage root; SharePanel shares only a file or folder below it
+| `catalogRow` | The catalog row the selection is listed with, if any; SharePanel shares a file row's container only when it holds that one file
 |===
 
 == See also

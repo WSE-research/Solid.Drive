@@ -1,316 +1,238 @@
+/**
+ * Tests folder creation against an in-memory Pod using the actual catalog logic.
+ * Mocks cover authentication (providing the Pod's fetch), the profile link
+ * (since the Pod has no WebID document), and catalog change notifications.
+ */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { SolidContainer } from '@ldo/connected-solid';
+import { FakePod } from '@/features/file-explorer/services/softDeleteFolder/softDeleteFolder-test/fakePod';
+import { parseCatalog } from '@/infrastructure/solid/catalog';
+import { ResourceExistsError } from '@/infrastructure/solid/conditionalWrite';
 
-const mockWebId = 'https://pod.example/profile/card#me';
-const mockSolidFetch = vi.fn();
-const mockSession: { webId: string | undefined } = { webId: mockWebId };
+const root = 'https://pod.example/';
+const parent = `${root}my-solid-app/`;
+const catalogUri = `${root}catalog.ttl`;
+const owner = `${root}profile/card#me`;
+
+let pod: FakePod;
+const session: { webId: string | undefined } = { webId: owner };
+const linkCatalogToProfile = vi.fn();
+const notifyCatalogChanged = vi.fn();
+
 vi.mock('@ldo/solid-react', () => ({
-  useSolidAuth: () => ({ session: mockSession, fetch: mockSolidFetch }),
+  useSolidAuth: () => ({ session, fetch: pod.fetch }),
 }));
-
-const mockAppendFolderToCatalog = vi.fn();
-const mockLinkCatalogToProfile = vi.fn();
-vi.mock('@/infrastructure/solid/catalog', () => ({
-  appendFolderToCatalog: (...args: unknown[]) => mockAppendFolderToCatalog(...args),
-  linkCatalogToProfile: (...args: unknown[]) => mockLinkCatalogToProfile(...args),
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalog')>()),
+  linkCatalogToProfile: (...args: unknown[]) => linkCatalogToProfile(...args),
 }));
-
-const mockNotifyCatalogChanged = vi.fn();
 vi.mock('@/shared/hooks/useCatalogVersion', () => ({
-  notifyCatalogChanged: (...args: unknown[]) => mockNotifyCatalogChanged(...args),
+  notifyCatalogChanged: (...args: unknown[]) => notifyCatalogChanged(...args),
 }));
 
-import { validateFolderName, useCreateFolder } from '../useCreateFolder-file/useCreateFolder';
+import {
+  folderCreationErrorKey,
+  InvalidFolderNameError,
+  validateFolderName,
+  useCreateFolder,
+} from '../useCreateFolder-file/useCreateFolder';
+
+const parentContainer = { uri: parent, read: vi.fn(async () => undefined) } as unknown as SolidContainer;
+
+async function createFolder(folderName: string, profileHasCatalog = true, folderTitles = new Map<string, string>()) {
+  const hook = renderHook(() => useCreateFolder());
+  let created = '';
+  await act(async () => {
+    created = await hook.result.current.createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
+  });
+  return { created, hook };
+}
+
+function catalogRows() {
+  const body = pod.body(catalogUri);
+  return body ? parseCatalog(body, catalogUri) : [];
+}
+
+beforeEach(() => {
+  pod = new FakePod(root);
+  pod.mkdir(parent);
+  session.webId = owner;
+  linkCatalogToProfile.mockReset();
+  linkCatalogToProfile.mockResolvedValue(undefined);
+  notifyCatalogChanged.mockReset();
+});
 
 describe('validateFolderName', () => {
-  it('returns error key for empty string', () => {
-    expect(validateFolderName('')).toBe('fileExplorer.newFolderEmpty');
+  it.each([
+    ['', 'fileExplorer.newFolderEmpty'],
+    ['   ', 'fileExplorer.newFolderEmpty'],
+    ['my/folder', 'fileExplorer.newFolderInvalidChars'],
+    ['my\\folder', 'fileExplorer.newFolderInvalidChars'],
+    ['my:folder', 'fileExplorer.newFolderInvalidChars'],
+    ['.', 'fileExplorer.nameProblem.dot-segment'],
+    ['..', 'fileExplorer.nameProblem.dot-segment'],
+    ['index.ttl', 'fileExplorer.nameProblem.reserved'],
+    ['rules.acl', 'fileExplorer.nameProblem.reserved'],
+    ['tab\there', 'fileExplorer.nameProblem.control-character'],
+  ])('refuses %j with %s', (name, key) => {
+    expect(validateFolderName(name)).toBe(key);
   });
 
-  it('returns error key for whitespace-only string', () => {
-    expect(validateFolderName('   ')).toBe('fileExplorer.newFolderEmpty');
+  it.each(['my-folder', '  my folder  ', 'Photos #1', '照片', 'a+b', '100%'])('accepts %j', (name) => {
+    expect(validateFolderName(name)).toBeNull();
+  });
+});
+
+describe('folderCreationErrorKey', () => {
+  it('reports a name conflict when a folder with the same name already exists', () => {
+    expect(folderCreationErrorKey(new ResourceExistsError(`${parent}docs/`))).toBe('fileExplorer.newFolderExists');
   });
 
-  it('returns error key for name containing "/"', () => {
-    expect(validateFolderName('my/folder')).toBe('fileExplorer.newFolderInvalidChars');
+  it('uses the specific validation message that explains why the folder name is invalid', () => {
+    expect(folderCreationErrorKey(new InvalidFolderNameError('my:folder', 'fileExplorer.newFolderInvalidChars'))).toBe(
+      'fileExplorer.newFolderInvalidChars',
+    );
   });
 
-  it('returns error key for name containing "\\"', () => {
-    expect(validateFolderName('my\\folder')).toBe('fileExplorer.newFolderInvalidChars');
-  });
-
-  it('returns error key for name containing ":"', () => {
-    expect(validateFolderName('my:folder')).toBe('fileExplorer.newFolderInvalidChars');
-  });
-
-  it('returns null for valid name "my-folder"', () => {
-    expect(validateFolderName('my-folder')).toBeNull();
-  });
-
-  it('returns null for valid name with surrounding whitespace', () => {
-    expect(validateFolderName('  my folder  ')).toBeNull();
+  it('falls back to the general folder creation error message when the failure is unrelated to the folder name', () => {
+    expect(folderCreationErrorKey(new Error('503'))).toBe('fileExplorer.newFolderError');
   });
 });
 
 describe('useCreateFolder', () => {
-  const catalogUri = 'https://pod.example/catalog.ttl';
-  const mockCreateChildAndOverwrite = vi.fn();
+  it('creates a container from the URL-encoded folder name and returns the newly created folder URL', async () => {
+    const { created } = await createFolder('My New Folder');
 
-  const mockParentContainer = {
-    uri: 'https://pod.example/my-solid-app/',
-    createChildAndOverwrite: mockCreateChildAndOverwrite,
-  } as unknown as SolidContainer;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockSession.webId = mockWebId;
-    mockSolidFetch.mockResolvedValue({ ok: true });
-    mockAppendFolderToCatalog.mockResolvedValue(undefined);
-    mockLinkCatalogToProfile.mockResolvedValue(undefined);
-  });
-
-  it('calls createChildAndOverwrite with slug "my-new-folder/" for name "My New Folder"', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-
-    const { result } = renderHook(() => useCreateFolder());
-
-    await act(async () => {
-      await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My New Folder',
-        catalogUri,
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(mockCreateChildAndOverwrite).toHaveBeenCalledWith('my-new-folder/');
+    expect(created).toBe(`${parent}My%20New%20Folder/`);
+    expect(pod.has(created)).toBe(true);
   });
 
   it('registers the folder in the catalog with the typed name as the title', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
+    await createFolder('  Photos #1  ');
 
-    const { result } = renderHook(() => useCreateFolder());
-
-    await act(async () => {
-      await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: '  My New Folder  ',
-        catalogUri,
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(mockAppendFolderToCatalog).toHaveBeenCalledWith({
-      catalogUri,
-      folderUri: 'https://pod.example/my-solid-app/my-new-folder/',
-      parentUri: mockParentContainer.uri,
-      title: 'My New Folder',
-      modified: expect.any(String),
-      publisherWebId: mockWebId,
-      fetch: mockSolidFetch,
-    });
+    expect(catalogRows()).toEqual([expect.objectContaining({ uri: `${parent}Photos%20%231/`, title: 'Photos #1' })]);
   });
 
-  it('resolves to the new folder URI', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
+  it.each(['a+b', '100%', 'semi;colon', 'amp&ersand', 'Track #1', 'naïve résumé', 'Отчёт', '照片'])(
+    'creates the folder %s at its encoded URL, with a catalog row under that name',
+    async (name) => {
+      const { created } = await createFolder(name);
 
-    const { result } = renderHook(() => useCreateFolder());
+      expect(created).toBe(`${parent}${encodeURIComponent(name)}/`);
+      expect(pod.has(created)).toBe(true);
+      expect(catalogRows()).toEqual([expect.objectContaining({ uri: created, title: name })]);
+    },
+  );
 
-    let folderUri: string | undefined;
-    await act(async () => {
-      folderUri = await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My Folder',
-        catalogUri,
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(folderUri).toBe('https://pod.example/my-solid-app/my-folder/');
+  it.each([
+    ['my:folder', 'fileExplorer.newFolderInvalidChars'],
+    ['..', 'fileExplorer.nameProblem.dot-segment'],
+  ])('refuses %j without being validated first, and writes nothing', async (name, key) => {
+    await expect(createFolder(name)).rejects.toThrow(expect.objectContaining({ name: 'InvalidFolderNameError', key }));
+    expect(pod.writes()).toEqual([]);
   });
 
-  it('notifies catalog listeners after a successful create', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
+  it.each([
+    ['照片', '文档'],
+    ['Notes', 'notes'],
+  ])('keeps %s and %s apart', async (first, second) => {
+    const one = await createFolder(first);
+    const two = await createFolder(second);
 
-    const { result } = renderHook(() => useCreateFolder());
-
-    await act(async () => {
-      await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My Folder',
-        catalogUri,
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(mockNotifyCatalogChanged).toHaveBeenCalledWith(catalogUri);
+    expect(one.created).not.toBe(two.created);
+    expect(catalogRows().map((row) => row.title).sort()).toEqual([first, second].sort());
   });
 
-  it('links the catalog to the profile when profileHasCatalog is false', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
+  it('refuses a name the catalog lists in this folder under the old lower-case container, and writes nothing', async () => {
+    pod.write(`${parent}my-photos/beach.jpg`, 'kept');
+    const folderTitles = new Map([[`${parent}my-photos/`, 'My Photos']]);
 
-    const { result } = renderHook(() => useCreateFolder());
-
-    await act(async () => {
-      await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My Folder',
-        catalogUri,
-        profileHasCatalog: false,
-      });
-    });
-
-    expect(mockLinkCatalogToProfile).toHaveBeenCalledWith(catalogUri, mockWebId, mockSolidFetch);
-  });
-
-  it('does not link the catalog to the profile when it is already linked', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-
-    const { result } = renderHook(() => useCreateFolder());
-
-    await act(async () => {
-      await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My Folder',
-        catalogUri,
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(mockLinkCatalogToProfile).not.toHaveBeenCalled();
-  });
-
-  it('throws when result.isError is true', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: true, message: 'Creation failed', resource: {} });
-
-    const { result } = renderHook(() => useCreateFolder());
-
-    await expect(
-      act(async () => {
-        await result.current.createFolder({
-          parentContainer: mockParentContainer,
-          folderName: 'My Folder',
-          catalogUri,
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Creation failed');
-    expect(mockAppendFolderToCatalog).not.toHaveBeenCalled();
-  });
-
-  it('removes the folder and throws when the catalog write fails', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    mockAppendFolderToCatalog.mockRejectedValue(new Error('Catalog PATCH failed'));
-
-    const { result } = renderHook(() => useCreateFolder());
-
-    await expect(
-      act(async () => {
-        await result.current.createFolder({
-          parentContainer: mockParentContainer,
-          folderName: 'My Folder',
-          catalogUri,
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Catalog PATCH failed');
-
-    expect(mockSolidFetch).toHaveBeenCalledWith(
-      'https://pod.example/my-solid-app/my-folder/',
-      { method: 'DELETE' },
+    await expect(createFolder('My Photos', true, folderTitles)).rejects.toThrow(
+      expect.objectContaining({ name: 'ResourceExistsError', uri: `${parent}my-photos/` }),
     );
-    expect(mockNotifyCatalogChanged).not.toHaveBeenCalled();
+    expect(pod.writes()).toEqual([]);
   });
 
-  it('still throws the original catalog error when the rollback DELETE itself fails', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    mockAppendFolderToCatalog.mockRejectedValue(new Error('Catalog PATCH failed'));
-    mockSolidFetch.mockRejectedValue(new Error('Network error'));
+  it('creates a folder whose name the catalog lists only in another folder', async () => {
+    const folderTitles = new Map([[`${root}elsewhere/My%20Photos/`, 'My Photos']]);
 
-    const { result } = renderHook(() => useCreateFolder());
+    const { created } = await createFolder('My Photos', true, folderTitles);
 
-    await expect(
-      act(async () => {
-        await result.current.createFolder({
-          parentContainer: mockParentContainer,
-          folderName: 'My Folder',
-          catalogUri,
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Catalog PATCH failed');
+    expect(pod.has(created)).toBe(true);
   });
 
-  it('does not throw when linking the catalog to the profile fails', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
-    mockLinkCatalogToProfile.mockRejectedValue(new Error('Profile PATCH failed'));
+  it('refuses a folder whose name is already taken, and leaves the existing folder alone', async () => {
+    pod.write(`${parent}docs/plan.txt`, 'kept');
 
-    const { result } = renderHook(() => useCreateFolder());
-
-    let folderUri: string | undefined;
-    await act(async () => {
-      folderUri = await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My Folder',
-        catalogUri,
-        profileHasCatalog: false,
-      });
-    });
-
-    expect(folderUri).toBe('https://pod.example/my-solid-app/my-folder/');
+    await expect(createFolder('docs')).rejects.toThrow(ResourceExistsError);
+    expect(pod.body(`${parent}docs/plan.txt`)).toBe('kept');
+    expect(catalogRows()).toEqual([]);
   });
 
-  it('throws "Not logged in" when there is no webId', async () => {
-    mockSession.webId = undefined;
-    const { result } = renderHook(() => useCreateFolder());
+  it('notifies catalog listeners and reloads the parent folder after a successful create', async () => {
+    await createFolder('docs');
 
-    await expect(
-      act(async () => {
-        await result.current.createFolder({
-          parentContainer: mockParentContainer,
-          folderName: 'My Folder',
-          catalogUri,
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Not logged in');
-    expect(mockCreateChildAndOverwrite).not.toHaveBeenCalled();
+    expect(notifyCatalogChanged).toHaveBeenCalledWith(catalogUri);
+    expect(parentContainer.read).toHaveBeenCalled();
   });
 
-  it('sets isCreating to false after success', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: false, message: '', resource: {} });
+  it('links the catalog to the profile when the profile does not name it yet', async () => {
+    await createFolder('docs', false);
 
-    const { result } = renderHook(() => useCreateFolder());
-
-    await act(async () => {
-      await result.current.createFolder({
-        parentContainer: mockParentContainer,
-        folderName: 'My Folder',
-        catalogUri,
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(result.current.isCreating).toBe(false);
+    expect(linkCatalogToProfile).toHaveBeenCalledWith(catalogUri, owner, pod.fetch);
   });
 
-  it('sets isCreating to false after failure', async () => {
-    mockCreateChildAndOverwrite.mockResolvedValue({ isError: true, message: 'Fail', resource: {} });
+  it('leaves the profile alone when it already names the catalog', async () => {
+    await createFolder('docs');
 
-    const { result } = renderHook(() => useCreateFolder());
+    expect(linkCatalogToProfile).not.toHaveBeenCalled();
+  });
 
-    try {
-      await act(async () => {
-        await result.current.createFolder({
-          parentContainer: mockParentContainer,
-          folderName: 'My Folder',
-          catalogUri,
-          profileHasCatalog: true,
-        });
-      });
-    } catch { /* expected */ }
+  it('still creates the folder when the profile link fails', async () => {
+    linkCatalogToProfile.mockRejectedValue(new Error('profile is read-only'));
 
-    expect(result.current.isCreating).toBe(false);
+    const { created } = await createFolder('docs', false);
+
+    expect(pod.has(created)).toBe(true);
+  });
+
+  it('fails when the pod refuses the folder', async () => {
+    pod.intercept = (request) => (request.method === 'PUT' && request.url === `${parent}docs/` ? new Response(null, { status: 403 }) : undefined);
+
+    await expect(createFolder('docs')).rejects.toThrow('403');
+    expect(catalogRows()).toEqual([]);
+  });
+
+  it('removes the folder when the catalog cannot be written', async () => {
+    pod.intercept = (request) => (request.url === catalogUri && request.method !== 'GET' && request.method !== 'HEAD' ? new Response(null, { status: 503 }) : undefined);
+
+    await expect(createFolder('docs')).rejects.toThrow('Catalog could not be updated.');
+    expect(pod.has(`${parent}docs/`)).toBe(false);
+  });
+
+  it('still reports the catalog error when removing the folder fails too', async () => {
+    pod.intercept = (request) => {
+      if (request.url === catalogUri && request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 503 });
+      if (request.method === 'DELETE') return new TypeError('Failed to fetch');
+      return undefined;
+    };
+
+    await expect(createFolder('docs')).rejects.toThrow('Catalog could not be updated.');
+  });
+
+  it('refuses to create a folder when nobody is signed in, and writes nothing', async () => {
+    session.webId = undefined;
+
+    await expect(createFolder('docs')).rejects.toThrow('Not logged in');
+    expect(pod.writes()).toEqual([]);
+  });
+
+  it('reports no folder being created after a success and after a failure', async () => {
+    const { hook } = await createFolder('docs');
+    expect(hook.result.current.isCreating).toBe(false);
+
+    await expect(createFolder('docs')).rejects.toThrow();
+    expect(hook.result.current.isCreating).toBe(false);
   });
 });

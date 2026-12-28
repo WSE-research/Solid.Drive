@@ -29,6 +29,11 @@ The benchmark below models the simplified four-`PUT` shape, which understates
 both the absolute cost and the benefit of concurrency — see _Threats to
 validity_.
 
+NOTE: Since #211 and #214, steps 1 and 2 no longer go through LDO. Each is a
+single `PUT` to the child with `If-None-Match: *`, so neither writes the
+parent container and neither can overwrite an existing file. The table and
+the measurements below describe the code as it was when they were taken.
+
 Only step 4 touches state shared with other uploads. Steps 1–3 are scoped to the file's own subtree and parallelise cleanly. So the fix is to bound-and-parallelise the transfer and serialise *only* the catalog write, rather than serialising everything because one part needs it.
 
 Measured against a real Community Solid Server: *2.86× faster* at the new default of four concurrent transfers, under a realistic 40 ms round-trip.
@@ -61,6 +66,8 @@ Worse, the check compared *file names* while the actual collision is on the *con
 This bug predates the concurrency work; serialising did not help, because the staleness is in the data, not the timing.
 
 Fixed by tracking claimed slugs in the tray for the lifetime of the batch, keyed by destination so the same name in two folders is still fine. A failed item releases its slug so a retry can proceed. `containerSlugFor` moved into its own module so the writer and the de-duplicator share one rule and cannot drift.
+
+Update (#214): the lossy slug is gone. A container is now named after the exact file name, percent-encoded, so only the same name collides, and the tray tracks claimed names instead of slugs. The container is created only if it does not exist, so a collision the tray misses is refused by the Pod instead of overwriting a file.
 
 === R3 — Items enqueued or retried during a drain could be stranded forever
 

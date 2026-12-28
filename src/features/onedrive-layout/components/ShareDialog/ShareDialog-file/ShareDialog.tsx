@@ -21,6 +21,12 @@ interface ShareDialogProps {
   appContainerUri: string;
   contacts: string[];
   sharedEntry: SharedEntry;
+  /** The owner's storage root; only a file or folder below it is shared. */
+  storageRootUri: string | null | undefined;
+  /** The catalog row the item is listed with, if any (see SharePanel). */
+  catalogRow?: { uri: string; accessURL?: string };
+  /** True when the selection is a folder (see SharePanel). */
+  isFolder?: boolean;
 }
 
 /**
@@ -34,6 +40,9 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
   appContainerUri,
   contacts,
   sharedEntry,
+  storageRootUri,
+  catalogRow,
+  isFolder,
 }) => {
   const [translate] = useTranslation();
   return (
@@ -61,6 +70,9 @@ export const ShareDialog: FunctionComponent<ShareDialogProps> = ({
             appContainerUri={appContainerUri}
             contacts={contacts}
             sharedEntry={sharedEntry}
+            storageRootUri={storageRootUri}
+            catalogRow={catalogRow}
+            isFolder={isFolder}
           />
         </Dialog.Content>
       </Dialog.Portal>

@@ -2,7 +2,7 @@
 
 The application discovers the user's Pod storage root upon login and creates the app container (`my-solid-app/`)automatically if needed, with a retry handler for missing storage scenarios.
 
-Discovery first attempts to retrieve the `pim:storage` triple from the user's profile. When unavailable, it falls back to a specification-based storage walk through the WebID resource, using `Link: rel="type"`headers to locate the root container and storage resources.
+Discovery first attempts to retrieve the `pim:storage` triple from the user's own profile document (a `pim:storage` that another loaded document states about the user is never used). When unavailable, it falls back to a specification-based storage walk through the WebID resource, using `Link: rel="type"`headers to locate the root container and storage resources.
 
 Used internally by `useDriveInitialization`.
 Use it directly when you only need the storage root without navigation state or contacts.
@@ -18,7 +18,8 @@ Use it directly when you only need the storage root without navigation state or 
 
 == See also
 
-* link:../../../../infrastructure/solid/profile/[profile] reads the `pim:storage` triple from the user's WebID profile document.
+* link:../../../../shared/hooks/useProfileFacts/[useProfileFacts] reads the `pim:storage` triple from the user's WebID profile document.
+* link:../../../../infrastructure/solid/storageDiscovery/[storageDiscovery] is the fallback walk.
 * link:../useDriveInitialization/[useDriveInitialization] composes this hook together with `useNavigation` to set up the full file explorer on login.
 
 == Navigation
@@ -27,5 +28,7 @@ Use it directly when you only need the storage root without navigation state or 
 link:../[file-explorer/hooks]
 
 .Uses
+* link:../../../../infrastructure/solid/profileFacts/[profileFacts]
 * link:../../../../infrastructure/solid/resourceGuards/[resourceGuards]
 * link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]
+* link:../../../../shared/hooks/useProfileDocument/[useProfileDocument]

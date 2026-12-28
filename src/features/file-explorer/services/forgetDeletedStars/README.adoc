@@ -1,0 +1,16 @@
+= forgetDeletedStars
+
+`forgetDeletedStars(storageRootUri, itemUri, fetch)` runs after an item was deleted for good: deleted from the Recycle Bin, removed when the Recycle Bin was emptied or its time ran out, or deleted at once because it could not go to the Recycle Bin. It removes the star of the item and the stars of everything that was inside it from the owner's private starred document, and wakes the starred lists with `notifyStarsChanged()` when a star was removed.
+
+It never throws. A star that could not be forgotten stays in the document, which does no harm: no view lists a star whose item is not there.
+
+Moving an item to the Recycle Bin does not call it: the star stays, so that a restore brings it back.
+
+== Navigation
+
+.Parent
+link:../[file-explorer/services]
+
+.Uses
+* link:../../../../infrastructure/solid/starredItems/[infrastructure/solid/starredItems]
+* link:../../../../shared/hooks/useStarredVersion/[shared/hooks/useStarredVersion]

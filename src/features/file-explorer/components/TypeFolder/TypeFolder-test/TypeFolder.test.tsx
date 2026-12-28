@@ -81,6 +81,18 @@ describe('TypeFolder', () => {
     expect(screen.getByText('doc2')).toBeInTheDocument();
   });
 
+  it('lists a file whose address is not valid percent-encoding under its raw name', () => {
+    const malformed = [
+      { uri: 'https://pod.example/app/100%/index.ttl', title: '', conformsTo: '' },
+      { uri: 'https://pod.example/app/my%20notes/index.ttl', title: '', conformsTo: '' },
+    ] as CatalogEntry[];
+    render(<TypeFolder {...baseProps} entries={malformed} />);
+    fireEvent.click(screen.getByText('Image'));
+
+    expect(screen.getByText('100%')).toBeInTheDocument();
+    expect(screen.getByText('my notes')).toBeInTheDocument();
+  });
+
   it('toggles open/closed on click', () => {
     render(<TypeFolder {...baseProps} />);
     fireEvent.click(screen.getByText('Image'));

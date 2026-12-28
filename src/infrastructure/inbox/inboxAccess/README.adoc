@@ -2,6 +2,7 @@
 
 High-level functions for working with Solid LDP inboxes.
 All message parsing and serialization is delegated to `inboxMessages`.
+Messages are sent as JSON-LD, the syntax Linked Data Notifications requires of senders and every receiver must accept; listings and messages are requested as Turtle or JSON-LD (`INBOX_DOCUMENT_ACCEPT`) and read in whichever syntax the server returns.
 
 == Functions
 

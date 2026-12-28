@@ -3,17 +3,22 @@
  * matches across containers, ordered by the `useFileSearch` results.
  *
  * Sort and folder navigation are not applied here — search results are
- * always file rows, in the order the search hook returned.
+ * shown as file rows, in the order the search hook returned. A hit whose
+ * row stands for a folder (its URI is a container, or its class is the
+ * folder class) is still selected as the folder it is, so that Move to
+ * bin moves the folder.
  *
  * @packageDocumentation
  */
 
 import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isFolderEntry } from '@/infrastructure/solid/catalog';
 import type { CatalogEntry } from '@/types';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import { SharingCell } from './SharingCell';
 import { MyFilesTableHead } from './MyFilesTableHead';
+import { MyFilesCells } from './MyFilesCells';
 import {
   containerUriFromCatalogUri,
   formatCatalogSize,
@@ -21,6 +26,7 @@ import {
   isActivationKey,
   pickFileIcon,
 } from '@/features/onedrive-layout/formatting';
+import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 
 interface MyFilesSearchTableProps {
   query: string;
@@ -72,8 +78,9 @@ export const MyFilesSearchTable: FunctionComponent<MyFilesSearchTableProps> = ({
             conformsTo: entry.conformsTo,
           });
           const selected = selectedUri === containerUri;
+          const kind = isFolderEntry(entry) || entry.uri.endsWith('/') ? 'folder' : 'file';
           const handleSelect = () =>
-            onSelect({ kind: 'file', uri: containerUri, name: entry.title });
+            onSelect({ kind, uri: containerUri, name: entry.title });
           return (
             <div
               key={entry.uri}
@@ -94,16 +101,11 @@ export const MyFilesSearchTable: FunctionComponent<MyFilesSearchTableProps> = ({
                   <fileIcon.Icon width={24} height={24} />
                 </span>
                 <span className="odl-files-row__title">{entry.title}</span>
+                <StarMark itemUri={containerUri} />
               </span>
-              <span role="cell" className="odl-files-cell">
-                {modified}
-              </span>
-              <span role="cell" className="odl-files-cell">
-                {size}
-              </span>
-              <span role="cell" className="odl-files-cell">
-                <SharingCell uri={containerUri} />
-              </span>
+              <MyFilesCells
+                cells={{ modified, size, sharing: <SharingCell uri={containerUri} /> }}
+              />
             </div>
           );
         })}

@@ -1,5 +1,6 @@
 /**
- * Login that reports its failures to the user instead of the console.
+ * Login that checks the provider first and reports its failures to the user
+ * instead of the console.
  *
  * @remarks
  * `useSolidAuth().login` redirects the browser on success, so callers naturally
@@ -12,6 +13,12 @@
  * This wraps that call, turns the underlying library's terse errors into
  * something a user can act on, and surfaces them through the usual toast.
  *
+ * The sign-in itself goes through `loginWithCheckedProvider`, which refuses a
+ * provider whose discovery document does not name it as issuer or announces an
+ * address that is not a secure web address. Components sign in through this
+ * hook and never call `useSolidAuth().login` themselves (the lint rule in
+ * `eslint.config.js` enforces that).
+ *
  * @packageDocumentation
  */
 
@@ -19,6 +26,22 @@ import { useCallback } from "react";
 import { useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
+import { ProviderRefusedError, type ProviderRefusalReason } from "@/features/auth/utils/checkIdentityProvider";
+import { loginWithCheckedProvider } from "@/features/auth/utils/loginWithCheckedProvider";
+
+/**
+ * Message for each reason the provider check can refuse a provider with.
+ * `httpStatus` has no entry: its wording matches the sign-in library's, so the
+ * status mapping in {@link describeLoginError} covers it.
+ */
+const REFUSAL_MESSAGE_KEYS: Partial<Record<ProviderRefusalReason, string>> = {
+  invalidIssuer: "auth.loginError.invalidIssuer",
+  timeout: "auth.loginError.timeout",
+  unreachable: "auth.loginError.unreachable",
+  invalidConfiguration: "auth.loginError.invalidConfiguration",
+  issuerMismatch: "auth.loginError.issuerMismatch",
+  unsafeEndpoint: "auth.loginError.unsafeEndpoint",
+};
 
 /**
  * Turns a login failure into a message that names what went wrong and which
@@ -39,6 +62,13 @@ export function describeLoginError(
   translate: (key: string, options: Record<string, unknown>) => string,
 ): string {
   const raw = error instanceof Error ? error.message : String(error);
+
+  // The app's own check of the provider refused it before the sign-in library
+  // was called.
+  if (error instanceof ProviderRefusedError) {
+    const key = REFUSAL_MESSAGE_KEYS[error.reason];
+    if (key) return translate(key, { issuer: issuerUrl, detail: error.detail });
+  }
 
   // The client fetches the provider's OpenID configuration first. A 404 means
   // there is no identity provider at that address -- by far the most common
@@ -83,7 +113,7 @@ export function useLoginWithFeedback(): (issuerUrl: string) => Promise<boolean> 
   return useCallback(
     async (issuerUrl: string): Promise<boolean> => {
       try {
-        await login(issuerUrl, window.location.href);
+        await loginWithCheckedProvider(login, issuerUrl, window.location.href);
         return true;
       } catch (error) {
         // Keep the original in the console for developers; the user gets the

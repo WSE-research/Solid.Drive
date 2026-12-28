@@ -6,13 +6,13 @@
 
 import { useState, Fragment, useCallback, useEffect, useRef } from "react";
 import type { DragEvent, FunctionComponent } from "react";
-import { useResource, useSolidAuth, useSubject } from "@ldo/solid-react";
+import { useResource, useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
 import { isSolidContainer, isReloadable } from "@/infrastructure/solid/resourceGuards";
 import { SharedWithMeSection } from "@/features/file-explorer/components/SharedWithMeSection";
 import { FileUpload } from "@/features/file-explorer/components/FileUpload";
-import { isVisibleContainer, isVisibleLeaf } from "@/features/file-explorer/services/fileFilter";
+import { isVisibleContainer, isVisibleLeafOfPod } from "@/features/file-explorer/services/fileFilter";
 import { useNotifications } from "@/shared/contexts/NotificationContext";
 import { STORAGE_RETRY_DELAY_MS } from "@/config";
 import { useDriveInitialization } from "@/features/file-explorer/hooks/useDriveInitialization";
@@ -24,8 +24,10 @@ import { NewFolderInput } from "@/features/file-explorer/components/NewFolderInp
 import { SearchInput } from "@/features/file-explorer/components/SearchInput";
 import { SearchResults } from "@/features/file-explorer/components/SearchResults";
 import { DropZone } from "@/features/file-explorer/components/DropZone";
+import { CatalogProblemNotice } from "@/features/file-explorer/components/CatalogProblemNotice";
 import { UploadTray } from "@/features/file-explorer/components/UploadTray";
 import { hasUnsupportedFolderDrop } from "@/features/file-explorer/services/dragAndDrop";
+import { createDownloadUrl } from "@/features/file-explorer/services/previewSource";
 import { DriveFileList } from "./DriveFileList";
 import type { SolidLeaf } from "@ldo/connected-solid";
 
@@ -56,7 +58,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [showUpload, setShowUpload] = useState(false);
 
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
 
   const {
     appContainerUri,
@@ -75,8 +77,10 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
     profileHasCatalog,
     catalogEntries,
     catalogContainerUris,
+    catalogFileRows,
     folderTitles,
     breadcrumbs,
+    catalogProblem,
   } = useCatalogBreadcrumbs({ profile, storageRootUri, currentUri, rootLabel });
   const [searchQuery, setSearchQuery] = useState("");
   const { debouncedQuery, results: searchResults } = useFileSearch(catalogEntries, searchQuery);
@@ -169,7 +173,9 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
         showError(`Download failed: ${response.status} ${response.statusText}`);
         return;
       }
-      const blobUrl = URL.createObjectURL(await response.blob());
+      // Typed as plain binary, never as what the server sent, so the URL is
+      // saved and never shown as a page of the app.
+      const blobUrl = createDownloadUrl(await response.blob());
       const anchor = document.createElement("a");
       anchor.href = blobUrl;
       anchor.download = fileName;
@@ -277,7 +283,9 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
   const folderEntries = entries
     .filter(isSolidContainer)
     .filter((entry) => isVisibleContainer(entry, storageRootUri ?? ""));
-  const leafEntries = entries.filter((entry) => !isSolidContainer(entry)).filter(isVisibleLeaf) as SolidLeaf[];
+  const leafEntries = entries
+    .filter((entry) => !isSolidContainer(entry))
+    .filter((entry) => isVisibleLeafOfPod(entry as SolidLeaf, storageRootUri)) as SolidLeaf[];
 
   return (
     <main
@@ -287,12 +295,14 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
       onDrop={handlePanelDrop}
     >
       <SearchInput value={searchQuery} onChange={setSearchQuery} />
+      <CatalogProblemNotice problem={catalogProblem} catalogUri={catalogUri} />
       <DropZone visible={isOverPanel} destinationLabel={currentFolderLabel} />
       {isSearching ? (
         <SearchResults
           query={debouncedQuery}
           results={searchResults}
           catalogUri={catalogUri ?? ""}
+          rowContext={{ storageRootUri, webId: session.webId, catalogUri }}
         />
       ) : (
         <>
@@ -301,6 +311,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
               mainContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              catalogEntries={catalogEntries}
               onUploadSuccess={handleUploadDone}
               prefilledFile={prefilledFile}
             />
@@ -370,6 +381,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
               parentContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              folderTitles={folderTitles}
               onDone={handleNewFolderDone}
             />
           )}
@@ -380,6 +392,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
             isInAppFolder={isInAppFolder}
             catalogUri={catalogUri ?? ""}
             catalogContainerUris={catalogContainerUris}
+            catalogFileRows={catalogFileRows}
             folderTitles={folderTitles}
             storageRootUri={storageRootUri}
             ownerWebId={session.webId}

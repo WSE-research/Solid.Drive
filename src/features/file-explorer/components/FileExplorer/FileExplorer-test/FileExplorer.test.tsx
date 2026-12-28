@@ -15,7 +15,17 @@ vi.mock('react-i18next', () => ({
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession, fetch: mockFetch }),
   useResource: vi.fn(),
-  useSubject: vi.fn(),
+}));
+
+const OWN_PROFILE_FACTS = {
+  webId: 'https://pod.example/profile/card#me',
+  documentUri: 'https://pod.example/profile/card',
+  knows: [],
+  storage: [],
+  catalog: 'https://pod.example/catalog.ttl',
+};
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: vi.fn(),
 }));
 
 const mockUseDriveInit = {
@@ -57,16 +67,16 @@ const useCatalogBreadcrumbsDefaults = () => ({
   breadcrumbs: [{ label: 'My Drive', uri: 'https://pod.example/my-solid-app/' as SolidContainerUri }] as Array<{ label: string; uri: SolidContainerUri }>,
 });
 const mockUseCatalogBreadcrumbs = vi.fn(useCatalogBreadcrumbsDefaults);
+let lastCatalogBreadcrumbsParams: Record<string, unknown> | undefined;
 vi.mock('@/features/file-explorer/hooks/useCatalogBreadcrumbs', () => ({
-  useCatalogBreadcrumbs: () => mockUseCatalogBreadcrumbs(),
+  useCatalogBreadcrumbs: (params: Record<string, unknown>) => {
+    lastCatalogBreadcrumbsParams = params;
+    return mockUseCatalogBreadcrumbs();
+  },
 }));
 
 vi.mock('@/features/file-explorer/hooks/useContacts', () => ({
   useContacts: () => ['https://alice.example/profile/card#me'],
-}));
-
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: {},
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -96,7 +106,8 @@ vi.mock('@/shared/contexts/NotificationContext', () => ({
   useNotifications: () => ({ showError: mockShowError, showSuccess: vi.fn() }),
 }));
 
-vi.mock('@/config', () => ({
+vi.mock('@/config', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config')>()),
   STORAGE_RETRY_DELAY_MS: 0,
 }));
 
@@ -166,7 +177,8 @@ vi.mock('@/features/file-explorer/components/NewFolderInput', () => ({
   },
 }));
 
-import { useResource, useSubject } from '@ldo/solid-react';
+import { useResource } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 
 // Helper to create a mock container resource
 const makeContainer = (childList: unknown[] = []) => ({
@@ -188,13 +200,22 @@ describe('FileExplorer', () => {
     mockUseDriveInit.appContainerUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults);
     vi.mocked(useResource).mockReturnValue(makeContainer() as unknown as ReturnType<typeof useResource>);
-    vi.mocked(useSubject).mockReturnValue({ catalog: { '@id': 'https://pod.example/catalog.ttl' } } as unknown as ReturnType<typeof useSubject>);
+    vi.mocked(useProfileFacts).mockReturnValue(OWN_PROFILE_FACTS);
   });
 
   it('renders login prompt when not logged in', () => {
     mockSession.isActive = false;
     render(<FileExplorer />);
     expect(screen.getByText('fileExplorer.loginPrompt')).toBeInTheDocument();
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    render(<FileExplorer />);
+    expect(useProfileFacts).toHaveBeenCalledWith('https://pod.example/profile/card#me');
+    expect(lastCatalogBreadcrumbsParams).toMatchObject({
+      profile: OWN_PROFILE_FACTS,
+      storageRootUri: 'https://pod.example/',
+    });
   });
 
   it('renders no-storage error with retry button', () => {
@@ -352,6 +373,39 @@ describe('FileExplorer', () => {
     expect(createObjectURL).toHaveBeenCalled();
     expect(mockAnchor.click).toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalled();
+  });
+
+  it('handleDownload types the object URL as plain binary, whatever the server sent, and keeps the bytes and the file name', async () => {
+    const served = new Blob(['<script>parent.document.title="ran"</script>'], { type: 'text/html' });
+    const handedOver: Blob[] = [];
+    global.URL.createObjectURL = vi.fn((blob: Blob) => {
+      handedOver.push(blob);
+      return 'blob:test';
+    }) as typeof URL.createObjectURL;
+    global.URL.revokeObjectURL = vi.fn();
+    mockFetch.mockResolvedValue({ ok: true, blob: () => Promise.resolve(served) });
+
+    render(<FileExplorer />);
+
+    const mockAnchor = { href: '', download: '', click: vi.fn(), style: {} };
+    const originalCreateElement = document.createElement.bind(document);
+    const spy = vi.spyOn(document, 'createElement').mockImplementation((tag: string, options?: ElementCreationOptions) => {
+      if (tag === 'a') return mockAnchor as unknown as HTMLAnchorElement;
+      return originalCreateElement(tag, options);
+    });
+
+    await act(async () => {
+      await capturedDriveFileListProps.onDownload({ uri: 'https://pod.example/notes.html' }, 'notes.html');
+    });
+
+    spy.mockRestore();
+
+    expect(handedOver).toHaveLength(1);
+    expect(handedOver[0].type).toBe('application/octet-stream');
+    expect(await handedOver[0].text()).toBe(await served.text());
+    expect(mockAnchor.href).toBe('blob:test');
+    expect(mockAnchor.download).toBe('notes.html');
+    expect(mockAnchor.click).toHaveBeenCalled();
   });
 
   it('handleDownload shows error on failed response', async () => {
@@ -578,7 +632,7 @@ describe('FileExplorer search toggle', () => {
       ],
     }));
     vi.mocked(useResource).mockReturnValue(makeContainer() as unknown as ReturnType<typeof useResource>);
-    vi.mocked(useSubject).mockReturnValue({ catalog: { '@id': 'https://pod.example/catalog.ttl' } } as unknown as ReturnType<typeof useSubject>);
+    vi.mocked(useProfileFacts).mockReturnValue(OWN_PROFILE_FACTS);
   });
 
   it('swaps the folder UI for SearchResults once the debounce elapses', () => {
@@ -644,7 +698,7 @@ describe('FileExplorer drag-and-drop', () => {
     mockUseDriveInit.appContainerUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults);
     vi.mocked(useResource).mockReturnValue(makeContainer() as unknown as ReturnType<typeof useResource>);
-    vi.mocked(useSubject).mockReturnValue({ catalog: { '@id': 'https://pod.example/catalog.ttl' } } as unknown as ReturnType<typeof useSubject>);
+    vi.mocked(useProfileFacts).mockReturnValue(OWN_PROFILE_FACTS);
   });
 
   it('shows DropZone when files are dragged over the panel', () => {

@@ -5,7 +5,7 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { RestoreIcon, PurgeIcon } from '@/features/onedrive-layout/icons';
 import {
   EMPTY_CELL,
@@ -39,7 +39,7 @@ interface TrashRowProps {
 }
 
 const TrashRow: FunctionComponent<TrashRowProps> = ({ item, busy, onRestore, onPurge }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { entry, tombstone, contents } = item;
   const isFolder = item.kind === 'folder';
   // Falls back to the tombstone's original location when the catalog row
@@ -110,7 +110,7 @@ const TrashRow: FunctionComponent<TrashRowProps> = ({ item, busy, onRestore, onP
  * @public
  */
 export const TrashTable: FunctionComponent<TrashTableProps> = ({ entries, busyContainerUri, onRestore, onPurge }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
 
   if (entries.length === 0) {
     return (

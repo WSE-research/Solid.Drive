@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import App from '../App-file/App';
+import en from '@/app/locales/en.json';
+import de from '@/app/locales/de.json';
 import { ROUTER_BASENAME } from '@/config';
 
 // jsdom starts at "/", so push the URL under BrowserRouter's basename
@@ -18,8 +20,14 @@ vi.mock('@/features/auth/components/Header', () => ({
   Header: () => <div data-testid="header">Header</div>,
 }));
 
+// Set to make the shell fail while rendering.
+let shellError: Error | null = null;
+
 vi.mock('@/features/auth/components/LandingPage', () => ({
-  LandingPage: () => <div data-testid="landing-page">LandingPage</div>,
+  LandingPage: () => {
+    if (shellError) throw shellError;
+    return <div data-testid="landing-page">LandingPage</div>;
+  },
 }));
 
 vi.mock('@/app/AuthCallbackSkeleton', () => ({
@@ -53,6 +61,7 @@ vi.mock('../App-file/github-fork-ribbon.css', () => ({}));
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  shellError = null;
 });
 
 import { useSolidAuth } from '@ldo/solid-react';
@@ -80,6 +89,25 @@ describe('App', () => {
   it('renders the LandingPage when logged out', () => {
     render(<App />);
     expect(screen.getByTestId('landing-page')).toBeInTheDocument();
+  });
+
+  it('shows a message instead of a blank page when the shell fails to render', () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    shellError = new Error('shell cannot be rendered');
+
+    const { container } = render(<App />);
+
+    expect(container.querySelector('app-root')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong. Reload the page to try again.');
+    expect(screen.getByTestId('notification-provider')).toBeInTheDocument();
+    consoleError.mockRestore();
+  });
+
+  it.each([
+    ['en', en],
+    ['de', de],
+  ])('has the text of that message in %s.json', (_language, locale) => {
+    expect(locale.errorBoundary.message.length).toBeGreaterThan(0);
   });
 
   it('does not render the Header when logged out (Header is logged-in only)', () => {

@@ -1,8 +1,8 @@
 /**
  * Hook for reading and persisting the user's accent color scheme for the
- * OneDrive layout. Orthogonal to {@link useThemePreference} (dark/light):
+ * OneDrive layout. Orthogonal to {@link useThemePreference} (style and appearance):
  * the scheme only re-tints the accent and brand tokens, so it combines
- * with either theme.
+ * with every style and appearance.
  *
  * @packageDocumentation
  */

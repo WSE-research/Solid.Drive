@@ -10,6 +10,7 @@ import { useSolidAuth } from "@ldo/solid-react";
 import { useTranslation } from "react-i18next";
 import { deleteResource } from "@/features/file-explorer/services/deleteResource";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
+import { isDeleteProtected } from "@/features/file-explorer/services/deleteProtection";
 import { useGuardedSoftDelete } from "@/features/file-explorer/hooks/useGuardedSoftDelete";
 
 interface FolderEntryProps {
@@ -17,7 +18,8 @@ interface FolderEntryProps {
   // Optional display name for the folder. If absent, uses the last segment of the URI.
   title?: string;
   // Catalog URI. When provided, a delete button is shown that removes the
-  // folder, its contents, and its catalog entry.
+  // folder, its contents, and its catalog entry. Folders the Pod or the app
+  // needs (the profile, the app's own folder, ...) never get the button.
   catalogUri?: string;
   // With catalogUri, these let delete move the folder to the Recycle bin.
   storageRootUri?: string;
@@ -77,6 +79,8 @@ export const FolderEntry: FunctionComponent<FolderEntryProps> = ({
 
   // Soft delete needs storage root, WebID, and catalog.
   const canSoftDelete = !!catalogUri && !!storageRootUri && !!ownerWebId;
+  const protectionContext = { storageRootUri, webId: ownerWebId, catalogUri };
+  const canDelete = !!catalogUri && !isDeleteProtected(uri, protectionContext);
 
   const handleDeleteClick = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
@@ -94,7 +98,7 @@ export const FolderEntry: FunctionComponent<FolderEntryProps> = ({
               ownerWebId: ownerWebId!,
               fetch: solidFetch,
             })
-          : deleteResource({ containerUri: uri, metadataUri: uri, catalogUri, fetch: solidFetch }),
+          : deleteResource({ containerUri: uri, metadataUri: uri, catalogUri, fetch: solidFetch, protect: protectionContext }),
     });
   };
 
@@ -105,7 +109,7 @@ export const FolderEntry: FunctionComponent<FolderEntryProps> = ({
         <span className="folder-entry__name">{name}</span>
         <span className="folder-entry__arrow" />
       </button>
-      {catalogUri && (
+      {canDelete && (
         <button type="button" className="btn btn--delete" onClick={handleDeleteClick}>
           {translate("fileExplorer.deleteFolder")}
         </button>

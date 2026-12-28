@@ -1,10 +1,26 @@
 = trashPaths
 
-URI scheme for the trash: `trash/catalog.ttl` at the pod storage root, and `trash/<id>/` per soft-deleted item. A trashed file holds `payload`, `index.ttl`, `acl-snapshot.ttl`, and `tombstone.ttl`; a trashed folder holds a `payload/` container mirroring its original subtree, plus `catalog-snapshot.ttl` in place of `index.ttl`. It lives at the storage root, not the app container, so it's a pod-wide recycle bin, not scoped to this one app.
+URI scheme for the trash: `trash/catalog.ttl` at the pod storage root, and `trash/<id>/` per soft-deleted item. A trashed file holds `payload`, `index.ttl`, `acl-snapshot.ttl`, and `tombstone.ttl`; a trashed folder holds a `payload/` container mirroring its original subtree, plus `catalog-snapshot.ttl` in place of `index.ttl`, and `acl-snapshots/` with the ACLs of the resources inside the folder. It lives at the storage root, not the app container, so it's a pod-wide recycle bin, not scoped to this one app.
 
 The payload is always named `payload` (or, for a folder, held under `payload/`), regardless of the original filename. That sidesteps filename edge cases (spaces, accents, percent-encoding) for what's purely internal bookkeeping; the real name lives on the tombstone (`originalBinaryName`) and is restored on undelete. Trash item ids are plain unique strings supplied by the caller, so this module has no side effects and stays deterministic in tests.
 
 The container is `trash/`, not `.trash/`: a leading dot reads as hidden to most generic Solid pod browsers and gets filtered from their listing by default. It's hidden from this app's own My Files view at the application level instead (`isVisibleContainer` in link:../../../features/file-explorer/services/fileFilter/[fileFilter]), not by naming convention. Search stays clean too, since trashed items live in their own catalog that `useFileSearch` never reads from.
+
+== ACLs of the resources inside a trashed folder
+
+`acl-snapshot.ttl` keeps the trashed folder's own ACL. The ACL of each resource inside the folder that has one of its own is kept under `acl-snapshots/`, at a path that mirrors the resource's path in the folder (`getTrashNestedAclSnapshotUri`):
+
+[cols="1,2", options="header"]
+|===
+| Resource in the folder | Saved ACL
+
+| `sub/` (a container) | `acl-snapshots/sub/acl-snapshot.ttl`
+| `sub/x.pdf` (a document) | `acl-snapshots/sub/x.pdf.acl-snapshot.ttl`
+|===
+
+The mapping is one to one, so a container and a document of the same name do not share a saved ACL, and no saved ACL is named like a server's own `.acl` or `.meta` resource. `getNestedAclSnapshotRelativePath` maps a saved ACL's URI back to the resource's path in the folder. It returns `null` for anything else, including a path with a `.` or `..` segment, also percent-encoded, which a request would resolve to a place outside the folder. `isNestedAclSnapshotsSubcontainer` tells whether a container lies inside `acl-snapshots/` on such a clean path, so that a walk through the saved ACLs never leaves it.
+
+`acl-snapshots/` was added after the other parts. It is not listed among the tombstone's parts, and nothing else in a trash entry moved, so clients that do not know it still read every entry as before, and an entry written before it existed simply has no saved ACLs inside the folder.
 
 == See also
 

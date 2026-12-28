@@ -44,13 +44,14 @@ describe('RecentFilesTable', () => {
     ).toBeInTheDocument();
   });
 
-  it('renders the column headers (Name / Opened / Owner)', () => {
+  it('renders the column headers (Name / Modified / Owner), naming the date column after what it shows', () => {
     render(
       <RecentFilesTable entries={[makeEntry()]} ownerName="Alice" onOpen={vi.fn()} />,
     );
     expect(screen.getByText('Name')).toBeInTheDocument();
-    expect(screen.getByText('Opened')).toBeInTheDocument();
+    expect(screen.getByText('Modified')).toBeInTheDocument();
     expect(screen.getByText('Owner')).toBeInTheDocument();
+    expect(screen.queryByText('Opened')).not.toBeInTheDocument();
   });
 
   it('renders one row per entry with title + parent folder + owner', () => {

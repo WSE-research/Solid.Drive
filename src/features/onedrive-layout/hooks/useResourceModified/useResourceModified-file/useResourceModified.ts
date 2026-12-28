@@ -8,49 +8,7 @@
  */
 
 import { useLdo, useResource } from '@ldo/solid-react';
-import { DataFactory } from 'n3';
-import type { DatasetCore, Term } from '@rdfjs/types';
-import { RDF_NAMESPACES } from '@/config';
-
-const { namedNode } = DataFactory;
-
-const MODIFIED_PREDICATE = namedNode(`${RDF_NAMESPACES.DCTERMS}modified`);
-const MTIME_PREDICATE = namedNode(`${RDF_NAMESPACES.POSIX}mtime`);
-
-function firstObjectValue(
-  dataset: DatasetCore,
-  subject: Term,
-  predicate: Term,
-): string | undefined {
-  for (const quad of dataset.match(subject, predicate, null, null)) {
-    return quad.object.value;
-  }
-  return undefined;
-}
-
-/**
- * Extracts an ISO last-modified timestamp for a resource from an RDF
- * dataset. Prefers `dcterms:modified`; falls back to the POSIX
- * `stat:mtime` (unix seconds) converted to ISO. Returns undefined when
- * neither predicate is present.
- *
- * @public
- */
-export function readModifiedFromDataset(
-  dataset: DatasetCore,
-  uri: string,
-): string | undefined {
-  const subject = namedNode(uri);
-
-  const modified = firstObjectValue(dataset, subject, MODIFIED_PREDICATE);
-  if (modified) return modified;
-
-  const mtime = firstObjectValue(dataset, subject, MTIME_PREDICATE);
-  if (!mtime) return undefined;
-  const seconds = Number(mtime);
-  if (Number.isNaN(seconds)) return undefined;
-  return new Date(seconds * 1000).toISOString();
-}
+import { readResourceModified } from '@/infrastructure/solid/fileMetadata';
 
 /**
  * Returns the last-modified ISO timestamp for a resource, read from the
@@ -58,11 +16,15 @@ export function readModifiedFromDataset(
  * via `useResource`, so the value fills in once the resource loads.
  * Returns undefined while loading or when the resource is undefined.
  *
+ * @remarks
+ * The date is the one the resource's own document states
+ * (`readResourceModified`); what another loaded document says about the
+ * resource is not used.
+ *
  * @public
  */
 export function useResourceModified(uri: string | undefined): string | undefined {
   useResource(uri);
   const { dataset } = useLdo();
-  if (!uri) return undefined;
-  return readModifiedFromDataset(dataset, uri);
+  return readResourceModified(dataset, uri);
 }

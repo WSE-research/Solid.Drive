@@ -1,0 +1,294 @@
+/*
+ * OneDrive style: aligned with OneDrive on the web and Fluent 2 (issue #184).
+ *
+ * Everything in this file is scoped to data-theme="onedrive". The Dropbox and
+ * Google Drive styles never match these selectors, and the base tokens in
+ * OneDriveLayout.css stay untouched because those two styles still inherit
+ * them. Load order: after OneDriveLayout.css, OneDriveLayout.light.css and
+ * OneDriveLayout.schemes.css (so the measured values below win), before the
+ * Dropbox and Google Drive theme files (which key off other data-theme values).
+ *
+ * The values were measured on the live OneDrive web app (personal account,
+ * 2026-12) in light and dark appearance and checked against the Fluent 2
+ * guidance. They are facts about a public UI; no Microsoft logo, glyph, icon
+ * set or typeface file is used, and "Segoe UI" is only the first name in a
+ * system font list (nothing is downloaded).
+ *
+ * What this file does:
+ *   - Fluent-style alias tokens (--fluent-*) for the measured surfaces, text,
+ *     strokes and selection, mapped onto the layout's --odl-* tokens, in dark
+ *     (the base appearance) and light.
+ *   - A system font list instead of DM Sans, 14px list text, a 24px/600 title.
+ *   - The create control as a filled button on the page-title row (the
+ *     markup is placed by createPlacement.ts; see the layout README).
+ *   - A taller-than-icon-rail but shorter top bar with a centred pill search,
+ *     a 280px labelled sidebar, and a short vertical bar for the active item.
+ *   - List headers 14px/600 with a chevron sort cue, 48px rows, rounded
+ *     selected rows with the measured colours.
+ *   - The Fluent two-colour focus stroke, independent of the accent scheme.
+ *
+ * Values that were not measured (marked "derived") are taken from the Fluent 2
+ * neutral ramp so that text and focus contrast stay at WCAG 2.2 AA.
+ */
+
+/* ── tokens: dark (the base appearance) ─────────────────────────────────── */
+:root[data-theme="onedrive"] {
+  --fluent-bg-page:        #292929; /* page and top bar */
+  --fluent-bg-sidebar:     #1f1f1f;
+  --fluent-bg-card:        #292827; /* list card */
+  --fluent-bg-elevated:    #333333; /* menus, dialogs, search pill (derived) */
+  --fluent-bg-hover:       #383838; /* derived */
+  --fluent-bg-selected:    #0c3b5e;
+  --fluent-fg-1:           #ffffff;
+  --fluent-fg-2:           #adadad;
+  --fluent-fg-3:           #a6a6a6; /* placeholders, faint (derived) */
+  --fluent-stroke-1:       #3d3d3d; /* card and chip borders */
+  --fluent-stroke-2:       #3d3d3d; /* header divider */
+  --fluent-stroke-input:   #8a8a8a; /* input boundary, 3:1 (derived) */
+  --fluent-focus-outer:    #ffffff;
+  --fluent-focus-inner:    #000000;
+  --fluent-nav-indicator:  #479ef5;
+  --fluent-create-bg:      #115ea3;
+  --fluent-create-bg-hover:#0f6cbd;
+
+  --odl-radius-panel: 12px;
+  --odl-rail-width-expanded: 280px;
+  --odl-topbar-height: 56px;
+  --odl-row-height: 48px;
+  --odl-font-size-sm: 12px;
+  --odl-create-slot-width: 226px;
+}
+
+/* ── tokens: light ──────────────────────────────────────────────────────── */
+:root[data-theme="onedrive"][data-appearance="light"] {
+  --fluent-bg-page:        #fcfcfc; /* page, sidebar and top bar */
+  --fluent-bg-sidebar:     #fcfcfc;
+  --fluent-bg-card:        #ffffff;
+  --fluent-bg-elevated:    #ffffff;
+  --fluent-bg-hover:       #f5f5f5; /* derived */
+  --fluent-bg-selected:    #cfe4fa;
+  --fluent-fg-1:           #242424;
+  --fluent-fg-2:           #616161;
+  --fluent-fg-3:           #707070; /* derived */
+  --fluent-stroke-1:       #e0e0e0;
+  --fluent-stroke-2:       #e0e0e0;
+  --fluent-stroke-input:   #8a8a8a;
+  --fluent-focus-outer:    #242424;
+  --fluent-focus-inner:    #ffffff;
+  --fluent-nav-indicator:  #115ea3;
+  --fluent-create-bg:      #0f6cbd;
+  --fluent-create-bg-hover:#115ea3;
+
+  --odl-accent-soft: rgba(15, 108, 189, 0.10);
+}
+
+/* ── mapping of the aliases onto the layout tokens ──────────────────────── */
+/* Repeated for the light appearance because OneDriveLayout.light.css sets the
+   --odl-* tokens there directly, at the same specificity. */
+:root[data-theme="onedrive"],
+:root[data-theme="onedrive"][data-appearance="light"] {
+  --odl-bg-page:      var(--fluent-bg-page);
+  --odl-bg-panel:     var(--fluent-bg-card);
+  --odl-bg-elevated:  var(--fluent-bg-elevated);
+  --odl-bg-hover:     var(--fluent-bg-hover);
+  --odl-bg-sidebar:   var(--fluent-bg-sidebar);
+  --odl-bg-selected:  var(--fluent-bg-selected);
+  --odl-border:       var(--fluent-stroke-1);
+  --odl-divider:      var(--fluent-stroke-2);
+  --odl-text:         var(--fluent-fg-1);
+  --odl-text-muted:   var(--fluent-fg-2);
+  --odl-text-faint:   var(--fluent-fg-3);
+}
+
+/* Accent schemes other than the default blue keep their hue on the accent
+   driven parts (create button, nav indicator, selection tint). */
+:root[data-theme="onedrive"][data-scheme="emerald"],
+:root[data-theme="onedrive"][data-scheme="amber"],
+:root[data-theme="onedrive"][data-scheme="rose"] {
+  /* Accent-strong carries white text at 4.5:1 or more in every scheme. */
+  --fluent-create-bg:       var(--odl-accent-strong);
+  --fluent-create-bg-hover: color-mix(in srgb, var(--odl-accent-strong) 80%, #000000);
+  --fluent-nav-indicator:   color-mix(in srgb, var(--odl-accent) 60%, #ffffff);
+  --fluent-bg-selected:     color-mix(in srgb, var(--odl-accent) 30%, #292827);
+}
+:root[data-theme="onedrive"][data-appearance="light"][data-scheme="emerald"],
+:root[data-theme="onedrive"][data-appearance="light"][data-scheme="amber"],
+:root[data-theme="onedrive"][data-appearance="light"][data-scheme="rose"] {
+  --fluent-nav-indicator:   var(--odl-accent-strong);
+  --fluent-bg-selected:     color-mix(in srgb, var(--odl-accent) 20%, #ffffff);
+}
+
+/* ── typography ─────────────────────────────────────────────────────────── */
+/* On body so Radix portals (menus, dialogs) inherit it as well. */
+:root[data-theme="onedrive"] body:has(onedrive-layout) {
+  --font-body: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", sans-serif;
+  font-family: var(--font-body);
+}
+:root[data-theme="onedrive"] .odl-page-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 32px;
+}
+
+/* ── create control on the page-title row ───────────────────────────────── */
+:root[data-theme="onedrive"] onedrive-layout > create-slot {
+  grid-area: toolbar;
+  justify-self: end;
+  align-self: center;
+  position: relative;
+  z-index: 2;
+  margin: var(--odl-space-2) var(--odl-space-4);
+}
+:root[data-theme="onedrive"] .odl-create-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--odl-space-2);
+  height: 36px;
+  min-width: 36px;
+  padding: 0 var(--odl-space-4) 0 var(--odl-space-3);
+  border: 0;
+  border-radius: 12px;
+  background: var(--fluent-create-bg);
+  color: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--odl-transition-fast);
+}
+:root[data-theme="onedrive"] .odl-create-button:hover,
+:root[data-theme="onedrive"] .odl-create-button[data-state="open"] {
+  background: var(--fluent-create-bg-hover);
+}
+:root[data-theme="onedrive"] .odl-create-button svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+/* A view that shows a selection strip on the title row (My Files, Shared)
+   gives it the whole row: the create button steps aside until the
+   selection is cleared. OneDriveLayout does not render the button during a
+   My Files selection; this rule covers the views that draw their own
+   selection header, such as Shared. */
+:root[data-theme="onedrive"] onedrive-layout:has(page-header[data-selection-active]) > create-slot {
+  display: none;
+}
+/* Room for the button next to whatever the title row already holds. */
+:root[data-theme="onedrive"] onedrive-layout[data-create-placement="title-row"] page-header:not([data-selection-active]),
+:root[data-theme="onedrive"] onedrive-layout[data-create-placement="title-row"] shared-toolbar {
+  min-height: 56px;
+  padding-right: calc(var(--odl-create-slot-width) + var(--odl-space-4));
+}
+@media (max-width: 960px) {
+  :root[data-theme="onedrive"] { --odl-create-slot-width: 36px; }
+  :root[data-theme="onedrive"] .odl-create-button { padding: 0; width: 36px; }
+  :root[data-theme="onedrive"] .odl-create-button__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/* ── top bar and sidebar ────────────────────────────────────────────────── */
+:root[data-theme="onedrive"] .topbar-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+}
+:root[data-theme="onedrive"] .topbar-search {
+  width: min(640px, 100%);
+  height: 32px;
+  border: 1px solid var(--fluent-stroke-input);
+  border-radius: 999px;
+  background: var(--odl-bg-elevated);
+}
+:root[data-theme="onedrive"] .topbar-search:focus {
+  border-color: var(--fluent-focus-outer);
+}
+:root[data-theme="onedrive"] nav-rail {
+  background: var(--odl-bg-sidebar);
+}
+/* The sidebar is flat on the page; only the overlay rail of narrow windows
+   (max-width: 960px, drawn by the base rules) casts a shadow. */
+@media (min-width: 961px) {
+  :root[data-theme="onedrive"][data-appearance="light"] nav-rail[data-expanded="true"] {
+    box-shadow: none;
+  }
+}
+/* Active item: semibold text and a short vertical bar, no pill. */
+:root[data-theme="onedrive"] .rail-item--active {
+  color: var(--odl-text);
+  font-weight: 600;
+}
+:root[data-theme="onedrive"] .rail-item--active::before {
+  background: var(--fluent-nav-indicator);
+  height: 16px;
+  border-radius: 2px;
+}
+:root[data-theme="onedrive"] nav-rail[data-expanded="true"] .rail-item--active::before {
+  left: 0;
+}
+:root[data-theme="onedrive"] nav-rail[data-expanded="true"] .rail-item {
+  border-radius: 4px;
+}
+
+/* ── list ───────────────────────────────────────────────────────────────── */
+:root[data-theme="onedrive"] .odl-files-table__head {
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--odl-text-muted);
+  border-bottom-color: var(--odl-divider);
+}
+/* The sort cue is a small chevron after the label: down when unsorted or
+   descending, up when ascending. The arrow glyph of the other styles is
+   replaced by it. */
+:root[data-theme="onedrive"] .odl-files-table__sort-arrow { display: none; }
+:root[data-theme="onedrive"] .odl-files-table__sort::after {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 4px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+:root[data-theme="onedrive"] [role="columnheader"][aria-sort="ascending"] .odl-files-table__sort::after {
+  margin-bottom: -2px;
+  transform: rotate(-135deg);
+}
+:root[data-theme="onedrive"] .odl-files-row {
+  font-size: 14px;
+  border-radius: 8px;
+}
+:root[data-theme="onedrive"] .odl-files-cell--name { font-weight: 400; }
+:root[data-theme="onedrive"] .odl-files-row--active,
+:root[data-theme="onedrive"] .odl-files-row[aria-selected="true"] {
+  background: var(--odl-bg-selected);
+}
+:root[data-theme="onedrive"] .odl-files-row--active .odl-files-cell,
+:root[data-theme="onedrive"] .odl-files-row[aria-selected="true"] .odl-files-cell {
+  color: var(--odl-text);
+}
+
+/* ── focus: Fluent two-colour stroke ────────────────────────────────────── */
+/* A 2px outer stroke in the strong colour plus a 1px inner stroke in the
+   inverse, so the focus is visible on every surface. It does not use the
+   accent: the rose scheme's accent gave a ring below 3:1 on the dark panel. */
+:root[data-theme="onedrive"] body:has(onedrive-layout) :focus-visible {
+  outline: 2px solid var(--fluent-focus-outer);
+  outline-offset: 0;
+  box-shadow: inset 0 0 0 1px var(--fluent-focus-inner);
+}
+:root[data-theme="onedrive"] body:has(onedrive-layout) .odl-files-row:focus-visible {
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--fluent-focus-inner);
+}

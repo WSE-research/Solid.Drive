@@ -1,11 +1,19 @@
 = useFilePreview
 
 Loads a binary Solid resource and returns an object URL for in-browser preview.
-Creates a blob URL with `URL.createObjectURL` and automatically revokes it on cleanup to prevent memory leaks.
+The blob URL is built by link:../../services/previewSource/[previewSource] and automatically revoked on cleanup to prevent memory leaks.
+
+The URL never carries the media type the server sent with the bytes. Its type, and the element it may be shown in, are chosen from the media type the caller passes (from the catalog row or the file's metadata).
+
+== Parameters
+
+`binaryUri`:: URI of the binary resource
+`mediaType`:: Media type the catalog row or the file's metadata declares
 
 == Returns
 
-`previewUrl`:: Blob URL ready for use in `<img>`, `<video>`, or `<iframe>`, or `undefined` while loading
+`previewUrl`:: Blob URL ready for use in `<img>`, `<video>`, `<audio>`, or `<iframe>`, or `undefined` while loading. A file without a preview gets a URL too, typed as plain binary, for the download link.
+`previewKind`:: The element `previewUrl` may be shown in: `image`, `video`, `audio`, `pdf`, `text`, or `none`
 
 == See also
 
@@ -17,4 +25,5 @@ Creates a blob URL with `URL.createObjectURL` and automatically revokes it on cl
 link:../[file-explorer/hooks]
 
 .Uses
+* link:../../services/previewSource/[previewSource]
 * link:../../../../infrastructure/solid/resourceGuards/[resourceGuards]

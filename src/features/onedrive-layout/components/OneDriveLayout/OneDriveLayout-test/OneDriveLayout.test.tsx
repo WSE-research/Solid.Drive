@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { OneDriveLayout } from '../OneDriveLayout-file/OneDriveLayout';
 
@@ -49,8 +50,10 @@ vi.mock('@/features/onedrive-layout/components/NavRail', () => ({
 }));
 
 vi.mock('@/features/onedrive-layout/components/TopBar', () => ({
-  TopBar: ({ searchValue }: { searchValue: string }) => (
-    <top-bar data-testid="top-bar" data-search={searchValue} />
+  TopBar: ({ searchValue, createControl }: { searchValue: string; createControl?: ReactNode }) => (
+    <top-bar data-testid="top-bar" data-search={searchValue}>
+      {createControl}
+    </top-bar>
   ),
 }));
 
@@ -142,8 +145,17 @@ vi.mock('@/features/onedrive-layout/components/ContextualToolbar', () => ({
   },
 }));
 
+const mockTrashViewProps = vi.fn<(props: { catalogUri?: string }) => void>();
+vi.mock('@/features/onedrive-layout/components/views/TrashView', () => ({
+  TrashView: (props: { catalogUri?: string }) => {
+    mockTrashViewProps(props);
+    return <div data-testid="view-trash" />;
+  },
+}));
+
 interface MockDetailPanelProps {
   open: boolean;
+  catalogUri?: string;
   onClose: () => void;
 }
 const mockDetailPanelProps = vi.fn<(props: MockDetailPanelProps) => void>();
@@ -167,17 +179,28 @@ vi.mock('@/features/onedrive-layout/components/DetailPanel', () => ({
 }));
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => [(key: string, fallback?: string) => fallback ?? key],
+  useTranslation: () => [
+    (key: string, fallback?: unknown) =>
+      typeof fallback === 'string' ? fallback : ((fallback as { defaultValue?: string } | undefined)?.defaultValue ?? key),
+  ],
 }));
 
-const mockProfileSubject: { current: Record<string, unknown> | null } = { current: null };
+const loadedResourceUris: (string | undefined)[] = [];
+const mockUseProfileFacts = vi.fn<(webId: string | undefined) => Record<string, unknown> | undefined>(
+  () => undefined,
+);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
+}));
 const mockSession: {
   current: { webId: string | undefined; isActive: boolean };
 } = { current: { webId: 'https://owner/me', isActive: true } };
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession.current, fetch: vi.fn() }),
-  useSubject: () => mockProfileSubject.current,
-  useResource: () => null,
+  useResource: (uri: string | undefined) => {
+    loadedResourceUris.push(uri);
+    return null;
+  },
   useLdo: () => ({ dataset: { match: () => [] } }),
 }));
 
@@ -187,21 +210,25 @@ vi.mock('@/features/file-explorer/services/deleteResource', () => ({
 }));
 
 const mockSoftDeleteFile = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/doc/' });
-vi.mock('@/features/file-explorer/services/softDeleteFile', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFile', async (importOriginal) => ({
+  FILE_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFile')>()).FILE_CHANGED_DURING_DELETE,
   softDeleteFile: (...args: unknown[]) => mockSoftDeleteFile(...args),
 }));
 
 const mockSoftDeleteFolder = vi.fn().mockResolvedValue({ ok: true, trashItemContainerUri: 'https://pod/trash/folder/' });
-vi.mock('@/features/file-explorer/services/softDeleteFolder', () => ({
+vi.mock('@/features/file-explorer/services/softDeleteFolder', async (importOriginal) => ({
+  FOLDER_CHANGED_DURING_DELETE: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_DURING_DELETE,
+  FOLDER_CHANGED_WHILE_MOVED: (await importOriginal<typeof import('@/features/file-explorer/services/softDeleteFolder')>()).FOLDER_CHANGED_WHILE_MOVED,
   softDeleteFolder: (...args: unknown[]) => mockSoftDeleteFolder(...args),
 }));
 
+const mockSetCurrentUri = vi.fn();
 vi.mock('@/features/file-explorer/hooks/useDriveInitialization', () => ({
   useDriveInitialization: () => ({
     storageRootUri: 'https://pod/',
     appContainerUri: 'https://pod/app/',
     currentUri: 'https://pod/app/',
-    setCurrentUri: vi.fn(),
+    setCurrentUri: mockSetCurrentUri,
     breadcrumbs: [],
     setBreadcrumbs: vi.fn(),
     noStorageDetected: false,
@@ -227,9 +254,10 @@ const sampleCatalogEntry = {
   accessURL: 'https://pod/app/doc/binary',
 };
 
+const mockExtraCatalogEntries: { current: Array<typeof sampleCatalogEntry> } = { current: [] };
 vi.mock('@/features/file-explorer/hooks/useCatalog', () => ({
   useCatalog: () => ({
-    entries: [sampleCatalogEntry],
+    entries: [sampleCatalogEntry, ...mockExtraCatalogEntries.current],
     containerUris: new Set(['https://pod/app/doc/']),
     loading: false,
     error: null,
@@ -244,9 +272,20 @@ vi.mock('@/infrastructure/solid/resourceGuards', () => ({
   isReloadable: () => false,
 }));
 
-vi.mock('@/infrastructure/solid/catalog', () => ({
-  resolveCatalogUri: () => 'https://pod/catalog',
-  removeFromCatalog: vi.fn().mockResolvedValue(undefined),
+const mockResolveCatalogUri = vi.fn<(profile: unknown, storageRoot: unknown) => string>(
+  () => 'https://pod/catalog',
+);
+const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  isFolderEntry: (await importOriginal<typeof import('@/infrastructure/solid/catalog')>()).isFolderEntry,
+  resolveCatalogUri: (profile: unknown, storageRoot: unknown) => mockResolveCatalogUri(profile, storageRoot),
+  removeFromCatalog: (...args: unknown[]) => mockRemoveFromCatalog(...args),
+}));
+
+const mockRemoveCatalogRow = vi.fn().mockResolvedValue(undefined);
+vi.mock('@/infrastructure/solid/catalogRowTarget', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalogRowTarget')>()),
+  removeCatalogRow: (...args: unknown[]) => mockRemoveCatalogRow(...args),
 }));
 
 const mockClear = vi.fn();
@@ -304,8 +343,29 @@ vi.mock('@/features/onedrive-layout/components/ShareDialog', () => ({
     open ? <div data-testid="mock-share-dialog" /> : null,
 }));
 
+vi.mock('@/features/onedrive-layout/components/views/StarredView', () => ({
+  StarredView: ({ onOpenFolder }: { onOpenFolder: (uri: string) => void }) => (
+    <onedrive-view data-view-id="starred">
+      <button type="button" data-testid="open-starred-folder" onClick={() => onOpenFolder('https://pod/app/holidays/')}>
+        open
+      </button>
+    </onedrive-view>
+  ),
+}));
+
+vi.mock('@/features/onedrive-layout/components/views/HomeView', () => ({
+  HomeView: ({ storageRootUri, catalogUri, onOpenFolder }: { storageRootUri?: string; catalogUri?: string; onOpenFolder: (uri: string) => void }) => (
+    <onedrive-view data-view-id="home" data-storage-root={storageRootUri} data-catalog={catalogUri}>
+      <button type="button" data-testid="open-home-folder" onClick={() => onOpenFolder('https://pod/app/taxes/')}>
+        open
+      </button>
+    </onedrive-view>
+  ),
+}));
+
 describe('OneDriveLayout', () => {
   beforeEach(() => {
+    localStorage.clear();
     window.history.replaceState({}, '', '/');
     mockMyFilesViewProps.mockClear();
     mockContextualToolbarProps.mockClear();
@@ -318,9 +378,117 @@ describe('OneDriveLayout', () => {
     expect(screen.getByTestId('top-bar')).toBeInTheDocument();
   });
 
+  it('draws the create control on the title row in the OneDrive style and not in the rail', async () => {
+    localStorage.setItem('solid-drive.style', 'onedrive');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'title-row');
+    const slot = container.querySelector('create-slot') as HTMLElement;
+    expect(slot).toBeInTheDocument();
+    await user.click(within(slot).getByRole('button', { name: /create/i }));
+    await user.click(await screen.findByRole('menuitem', { name: /new folder/i }));
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
+  });
+
+  it('hides the title-row create control while a My Files selection is active', async () => {
+    localStorage.setItem('solid-drive.style', 'onedrive');
+    mockSelected.current = { kind: 'file', uri: 'https://pod/app/doc/', name: 'doc.pdf' };
+    window.history.replaceState({}, '', '/?view=my-files');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('create-slot')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect(container.querySelector('create-slot')).toBeInTheDocument();
+    mockSelected.current = null;
+  });
+
+  it('draws no title-row create control in the style that keeps it in the rail', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'rail');
+    expect(container.querySelector('create-slot')).toBeNull();
+    expect(container.querySelector('action-bar')).toBeNull();
+    expect(within(screen.getByTestId('top-bar')).queryByRole('button')).toBeNull();
+  });
+
+  it('draws the New button in the top bar and no title-row slot in the Dropbox style', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-layout')).toHaveAttribute('data-create-placement', 'top-bar');
+    expect(container.querySelector('create-slot')).toBeNull();
+    const button = within(screen.getByTestId('top-bar')).getByRole('button', { name: 'Create or upload' });
+    expect(button).toHaveClass('odl-create-button');
+    await user.click(button);
+    await user.click(await screen.findByRole('menuitem', { name: /new folder/i }));
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
+  });
+
+  it('puts Upload and New folder on the My Files title row in the Dropbox style, wired to the create handlers', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=my-files');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    const bar = container.querySelector('page-header action-bar') as HTMLElement;
+    expect(bar).toBeInTheDocument();
+    await user.click(within(bar).getByRole('button', { name: 'New folder' }));
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-new-folder', 'true');
+    await user.upload(
+      bar.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(['x'], 'a.txt', { type: 'text/plain' }),
+    );
+    expect(screen.getByTestId('view-my-files')).toHaveAttribute('data-show-upload', 'true');
+  });
+
+  it('draws the action bar in My Files only, and not while a row is selected', async () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=trash');
+    const first = render(<OneDriveLayout />);
+    expect(first.container.querySelector('action-bar')).toBeNull();
+    first.unmount();
+
+    window.history.replaceState({}, '', '/?view=my-files');
+    const user = userEvent.setup();
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('action-bar')).toBeInTheDocument();
+    await user.click(screen.getByTestId('select-row'));
+    expect(container.querySelector('action-bar')).toBeNull();
+  });
+
   it('renders the onedrive-layout root element', () => {
     const { container } = render(<OneDriveLayout />);
     expect(container.querySelector('onedrive-layout')).toBeInTheDocument();
+  });
+
+  it("loads the signed-in user's profile under its document's address, the name its facts are read from", () => {
+    const sessionWebId = mockSession.current.webId;
+    mockSession.current = { webId: 'https://owner.example/profile/card#me', isActive: true };
+    loadedResourceUris.length = 0;
+    try {
+      render(<OneDriveLayout />);
+      expect(loadedResourceUris).toContain('https://owner.example/profile/card');
+      expect(loadedResourceUris).not.toContain('https://owner.example/profile/card#me');
+    } finally {
+      mockSession.current = { webId: sessionWebId, isActive: true };
+    }
+  });
+
+  it("resolves the catalog from the signed-in user's own profile facts and the discovered storage root", () => {
+    const ownFacts = {
+      webId: 'https://owner/me',
+      documentUri: 'https://owner/me',
+      knows: [],
+      storage: [],
+      catalog: 'https://pod/catalog',
+    };
+    mockUseProfileFacts.mockReturnValue(ownFacts);
+    try {
+      render(<OneDriveLayout />);
+      expect(mockUseProfileFacts).toHaveBeenCalledWith('https://owner/me');
+      expect(mockResolveCatalogUri).toHaveBeenCalledWith(ownFacts, 'https://pod/');
+    } finally {
+      mockUseProfileFacts.mockReturnValue(undefined);
+    }
   });
 
   it('defaults to the recent (Home) view', () => {
@@ -441,6 +609,21 @@ describe('OneDriveLayout', () => {
       'data-open',
       'false',
     );
+  });
+
+  it('gives the detail panel the catalog it reads the details from, so a description is saved there', () => {
+    window.history.replaceState({}, '', '/?view=my-files');
+    render(<OneDriveLayout />);
+    expect(mockDetailPanelProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ catalogUri: 'https://pod/catalog' }),
+    );
+  });
+
+  it('gives the Recycle bin the signed-in user\'s catalog, so a restore puts its rows there', () => {
+    window.history.replaceState({}, '', '/?view=trash');
+    render(<OneDriveLayout />);
+    expect(screen.getByTestId('view-trash')).toBeInTheDocument();
+    expect(mockTrashViewProps).toHaveBeenLastCalledWith({ catalogUri: 'https://pod/catalog' });
   });
 
   it('close button on the detail panel collapses it', () => {
@@ -589,6 +772,38 @@ describe('OneDriveLayout — selection actions', () => {
   });
 });
 
+describe('OneDriveLayout — folders the Pod or the app needs', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/?view=my-files');
+  });
+
+  it.each([
+    ['the app\'s own folder', 'https://pod/my-solid-app/', 'https://owner/me'],
+    ['the folder of the WebID document', 'https://pod/profile/', 'https://pod/profile/card#me'],
+    ['the Recycle bin', 'https://pod/trash/', 'https://owner/me'],
+  ])('offers no "Move to bin" when %s is selected, but keeps it selectable for the other actions', (_label, uri, webId) => {
+    mockSelected.current = { kind: 'folder', uri, name: 'system folder' };
+    mockSession.current = { webId, isActive: true };
+    try {
+      render(<OneDriveLayout />);
+      expect(screen.queryByRole('button', { name: 'Move to bin' })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    } finally {
+      mockSession.current = { webId: 'https://owner/me', isActive: true };
+    }
+  });
+
+  it.each([
+    ['a folder the user created at the storage root', 'https://pod/holidays/'],
+    ['a folder inside the app\'s own folder', 'https://pod/my-solid-app/photos/'],
+  ])('still offers "Move to bin" for %s', (_label, uri) => {
+    mockSelected.current = { kind: 'folder', uri, name: 'my folder' };
+    render(<OneDriveLayout />);
+    expect(screen.getByRole('button', { name: 'Move to bin' })).toBeInTheDocument();
+  });
+});
+
 describe('OneDriveLayout — handler outcomes', () => {
   beforeEach(() => {
     mockSelected.current = {
@@ -683,6 +898,32 @@ describe('OneDriveLayout — handler outcomes', () => {
     expect(mockSoftDeleteFile).not.toHaveBeenCalled();
     expect(mockShowSuccess).toHaveBeenCalled();
     expect(mockClear).toHaveBeenCalled();
+  });
+
+  it('offers Move to bin for a row that points at the app\'s own folder, and the delete removes only that row', async () => {
+    const appFolder = 'https://pod/my-solid-app/';
+    mockExtraCatalogEntries.current = [{ ...sampleCatalogEntry, uri: appFolder, accessURL: '' }];
+    mockSelected.current = { kind: 'folder', uri: appFolder, name: 'my-solid-app' };
+    try {
+      const user = userEvent.setup();
+      window.history.replaceState({}, '', '/?view=my-files');
+      render(<OneDriveLayout />);
+      await user.click(screen.getByRole('button', { name: 'Move to bin' }));
+      expect(mockConfirm).toHaveBeenCalledWith('catalogRowTarget.removeRowConfirm');
+      expect(mockRemoveCatalogRow).toHaveBeenCalledWith('https://pod/catalog', appFolder, expect.any(Function));
+      expect(mockRemoveFromCatalog).not.toHaveBeenCalled();
+      expect(mockSoftDeleteFolder).not.toHaveBeenCalled();
+      expect(mockDeleteResource).not.toHaveBeenCalled();
+    } finally {
+      mockExtraCatalogEntries.current = [];
+    }
+  });
+
+  it('offers no Move to bin for the app\'s own folder when no row names it', () => {
+    mockSelected.current = { kind: 'folder', uri: 'https://pod/my-solid-app/', name: 'my-solid-app' };
+    window.history.replaceState({}, '', '/?view=my-files');
+    render(<OneDriveLayout />);
+    expect(screen.queryByRole('button', { name: 'Move to bin' })).not.toBeInTheDocument();
   });
 
   it('falls back to hard-deleting a folder, using its own URI as the catalog key, when no owner webId is resolved', async () => {
@@ -904,5 +1145,91 @@ describe('OneDriveLayout — view change clears the active selection', () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
     rerender(<OneDriveLayout />);
     expect(mockClear).toHaveBeenCalled();
+  });
+});
+
+describe('OneDriveLayout — starred items', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    mockSetCurrentUri.mockClear();
+  });
+
+  it.each(['gdrive', 'onedrive'])('shows the starred list as a view of its own in the %s style', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    window.history.replaceState({}, '', '/?view=starred');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="starred"]')).not.toBeNull();
+    expect(container.querySelector('page-header h1')).not.toBeNull();
+  });
+
+  it('opens Home instead in the Dropbox style, which lists starred items in the sidebar', () => {
+    localStorage.setItem('solid-drive.style', 'dropbox');
+    window.history.replaceState({}, '', '/?view=starred');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="starred"]')).toBeNull();
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).not.toBeNull();
+  });
+
+  it('opens a starred folder in My Files', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    window.history.replaceState({}, '', '/?view=starred');
+    render(<OneDriveLayout />);
+    await user.click(screen.getByTestId('open-starred-folder'));
+    expect(mockSetCurrentUri).toHaveBeenCalledWith('https://pod/app/holidays/');
+    expect(screen.getByTestId('view-my-files')).toBeInTheDocument();
+  });
+});
+
+describe('OneDriveLayout — Home and Recent', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    mockSetCurrentUri.mockClear();
+  });
+
+  it('shows Home as an overview, under its page heading, in the Google Drive style', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    const { container } = render(<OneDriveLayout />);
+    const home = container.querySelector('onedrive-view[data-view-id="home"]');
+    expect(home).not.toBeNull();
+    expect(home).toHaveAttribute('data-storage-root', 'https://pod/');
+    expect(home).toHaveAttribute('data-catalog', 'https://pod/catalog');
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).toBeNull();
+    expect(container.querySelector('page-header h1')).not.toBeNull();
+  });
+
+  it.each(['onedrive', 'dropbox'])('keeps the recent list on Home in the %s style', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).not.toBeNull();
+    expect(container.querySelector('onedrive-view[data-view-id="home"]')).toBeNull();
+    expect(container.querySelector('page-header')).toBeNull();
+  });
+
+  it('shows the Recent view of its own for ?view=recently-changed in the Google Drive style', () => {
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    window.history.replaceState({}, '', '/?view=recently-changed');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="recently-changed"]')).not.toBeNull();
+    expect(container.querySelector('page-header')).toBeNull();
+  });
+
+  it.each(['onedrive', 'dropbox'])('opens Home instead of Recent in the %s style, which has no Recent destination', (style) => {
+    localStorage.setItem('solid-drive.style', style);
+    window.history.replaceState({}, '', '/?view=recently-changed');
+    const { container } = render(<OneDriveLayout />);
+    expect(container.querySelector('onedrive-view[data-view-id="recently-changed"]')).toBeNull();
+    expect(container.querySelector('onedrive-view[data-view-id="recent"]')).not.toBeNull();
+  });
+
+  it('opens a folder picked on Home in My Files', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('solid-drive.style', 'gdrive');
+    render(<OneDriveLayout />);
+    await user.click(screen.getByTestId('open-home-folder'));
+    expect(mockSetCurrentUri).toHaveBeenCalledWith('https://pod/app/taxes/');
+    expect(screen.getByTestId('view-my-files')).toBeInTheDocument();
   });
 });

@@ -18,10 +18,12 @@ import type { CatalogEntry } from '@/types';
 import type { SolidContainer, SolidLeaf } from '@ldo/connected-solid';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import type { SortState } from '@/features/onedrive-layout/hooks/useMyFilesSort';
+import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 import { SharingCell } from './SharingCell';
 import { sortEntries } from './sortEntries';
 import type { SortableEntry } from './sortEntries';
 import { MyFilesTableHead } from './MyFilesTableHead';
+import { MyFilesCells } from './MyFilesCells';
 import {
   EMPTY_CELL,
   containerUriFromCatalogUri,
@@ -96,6 +98,7 @@ interface MyFilesTableProps {
   //Folder container URI.
   folderTitles?: Map<string, string>;
   sort: SortState;
+  onSortChange?: (next: SortState) => void;
   selectedUri?: string;
   onNavigate: (uri: string, label: string) => void;
   onSelect: (resource: NonNullable<SelectedResource>) => void;
@@ -173,16 +176,11 @@ const CatalogFileRow = memo<CatalogFileRowProps>(({
         />
         <RowIcon Icon={fileIcon.Icon} />
         <span className="odl-files-row__title">{title}</span>
+        <StarMark itemUri={uri} />
       </span>
-      <span role="cell" className="odl-files-cell">
-        {modified}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {size}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        <SharingCell uri={uri} />
-      </span>
+      <MyFilesCells
+        cells={{ modified, size, sharing: <SharingCell uri={uri} /> }}
+      />
     </div>
   );
 });
@@ -283,18 +281,17 @@ const FolderRow = memo<FolderRowProps>(({
         />
         <RowIcon Icon={folderIcon.Icon} />
         <span className="odl-files-row__title">{name}</span>
+        <StarMark itemUri={entry.uri} />
       </span>
-      <span role="cell" className="odl-files-cell">
-        {formatModifiedDate(folderModified)}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {translate('oneDriveLayout.itemCount', '{{count}} items', {
-          count: itemCount,
-        })}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        <SharingCell uri={entry.uri} />
-      </span>
+      <MyFilesCells
+        cells={{
+          modified: formatModifiedDate(folderModified),
+          size: translate('oneDriveLayout.itemCount', '{{count}} items', {
+            count: itemCount,
+          }),
+          sharing: <SharingCell uri={entry.uri} />,
+        }}
+      />
     </div>
   );
 });
@@ -333,16 +330,11 @@ const LeafRow = memo<LeafRowProps>(({ entry, selected, onSelect }) => {
         />
         <RowIcon Icon={fileIcon.Icon} />
         <span className="odl-files-row__title">{name}</span>
+        <StarMark itemUri={entry.uri} />
       </span>
-      <span role="cell" className="odl-files-cell">
-        {EMPTY_CELL}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {EMPTY_CELL}
-      </span>
-      <span role="cell" className="odl-files-cell">
-        {EMPTY_CELL}
-      </span>
+      <MyFilesCells
+        cells={{ modified: EMPTY_CELL, size: EMPTY_CELL, sharing: EMPTY_CELL }}
+      />
     </div>
   );
 });
@@ -362,12 +354,15 @@ export const MyFilesTable: FunctionComponent<MyFilesTableProps> = ({
   catalogContainerUris,
   folderTitles = new Map(),
   sort,
+  onSortChange,
   selectedUri,
   onNavigate,
   onSelect,
   onFolderDrop,
   onFolderDragOverChange,
 }) => {
+  const [, i18n] = useTranslation();
+  const locale = i18n?.language;
   const catalogByContainer = useMemo(() => {
     const map = new Map<string, CatalogEntry>();
     for (const entry of catalogEntries) {
@@ -395,14 +390,14 @@ export const MyFilesTable: FunctionComponent<MyFilesTableProps> = ({
         catalogEntry,
       };
     });
-    const sorted = sortEntries(sortable, sort);
+    const sorted = sortEntries(sortable, sort, locale);
     const byUri = new Map<string, SolidContainer>(
       folderEntries.map((entry) => [entry.uri, entry]),
     );
     return sorted
       .map((item) => byUri.get(item.uri))
       .filter((entry): entry is SolidContainer => entry !== undefined);
-  }, [folderEntries, catalogByContainer, catalogContainerUris, folderTitles, sort]);
+  }, [folderEntries, catalogByContainer, catalogContainerUris, folderTitles, sort, locale]);
 
   // Leaf files are always 'file' kind. We have no catalog metadata for
   // these so only the name sort produces a meaningful order; other keys
@@ -414,18 +409,18 @@ export const MyFilesTable: FunctionComponent<MyFilesTableProps> = ({
       displayName: decodeURIComponent(entry.uri.split('/').pop() ?? ''),
       catalogEntry: undefined,
     }));
-    const sorted = sortEntries(sortable, sort);
+    const sorted = sortEntries(sortable, sort, locale);
     const byUri = new Map<string, SolidLeaf>(
       leafEntries.map((entry) => [entry.uri, entry]),
     );
     return sorted
       .map((item) => byUri.get(item.uri))
       .filter((entry): entry is SolidLeaf => entry !== undefined);
-  }, [leafEntries, sort]);
+  }, [leafEntries, sort, locale]);
 
   return (
     <div className="odl-files-table" role="table">
-      <MyFilesTableHead />
+      <MyFilesTableHead sort={sort} onSortChange={onSortChange} />
       <div className="odl-files-table__body">
         {sortedFolderEntries.map((entry) => (
           <FolderRow

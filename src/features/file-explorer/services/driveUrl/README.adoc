@@ -14,7 +14,7 @@ The consumer, `useDriveInitialization`, owns the React state and the history sid
 
 | `DRIVE_FOLDER_SEARCH_PARAM` | Constant name of the URL param, `"folder"`
 | `normalizeContainerUri(uri)` | Makes sure the URI ends with exactly one trailing slash
-| `isContainerUnderStorage(candidate, root)` | Guard against navigating to a foreign Pod
+| `isContainerUnderStorage(candidate, root)` | Guard against navigating to a foreign Pod. Compares normalised URLs, so `..` segments or a look-alike host do not pass
 | `decodeDriveFolderSearchParam(raw)` | Parses the raw param into a typed `SolidContainerUri` or `undefined`
 | `encodeDriveFolderSearchValue(uri)` | `encodeURIComponent` wrapper used when writing the param
 | `buildDriveBreadcrumbs(folderUri, root, rootLabel)` | Storage root anchored breadcrumb list, one entry per path segment
@@ -31,3 +31,4 @@ link:../[file-explorer/services]
 
 .Uses
 * link:../../hooks/useNavigation/[useNavigation]
+* link:../../../../infrastructure/solid/storageScope/[storageScope]

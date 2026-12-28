@@ -1,7 +1,7 @@
 = inboxMessages
 
 Low-level message parsing and serialization for Solid inbox messages.
-All serialization uses the N3 library.
+Messages are written as JSON-LD by default, with an inline context, and as Turtle (N3 library) on request; listings and messages are read in either syntax.
 Message types are identified by `rdf:type` using the `solid-access:` vocabulary.
 
 == Functions
@@ -11,17 +11,34 @@ Message types are identified by `rdf:type` using the `solid-access:` vocabulary.
 | Function | Description
 
 | `discoverInboxUriFromProfile(profileDocUri, webId, turtle)` | Parses a profile Turtle string to find the `ldp:inbox` triple
-| `buildAccessRequestMessage(type, requesterWebId, target)` | Creates Turtle for an access request. `target` is the contact WebID (catalog), file container URI (file), or schema.org class URI (type)
-| `buildAccessRejectionMessage(accessTo)` | Creates Turtle for a rejection notification
-| `parseContainedResourceUris(inboxUri, turtle)` | Extracts `ldp:contains` URIs from a container listing
-| `parseAccessRequestMessage(messageUri, turtle)` | Parses a Turtle message into an `AccessRequest`
-| `parseAccessRejectionMessage(messageUri, turtle)` | Parses a Turtle message into an `AccessRejection`
+| `buildAccessRequestMessage(type, requesterWebId, target, contentType?)` | Creates the body of an access request, JSON-LD unless `contentType` is Turtle. `target` is the contact WebID (catalog), file container URI (file), or schema.org class URI (type)
+| `buildAccessRejectionMessage(accessTo, contentType?)` | Creates the body of a rejection notification
+| `buildAccessApprovalMessage(accessTo, contentType?)` | Creates the body of an approval notification
+| `parseInboxDocument(documentUri, body, contentType)` | Reads a listing or message as JSON-LD (`application/ld+json`) or as Turtle (any other type); never loads a JSON-LD context from a URL
+| `parseContainedResourceUris(inboxUri, listing)` | Extracts `ldp:contains` URIs from a container listing (Turtle text or parsed statements)
+| `parseAccessRequestMessage(messageUri, content)` | Parses a message (Turtle text or parsed statements) into an `AccessRequest`
+| `parseAccessRejectionMessage(messageUri, content)` | Parses a message into an `AccessRejection`
+| `parseAccessApprovalMessage(messageUri, content)` | Parses a message into an `AccessApproval`
 |===
+
+== What a parser accepts
+
+An inbox message is somebody else's document, so the three `parseAccess…Message` functions read only what the message states about itself:
+
+* Only statements whose subject is the message count. Statements about other resources in the same document are ignored.
+* The requester (`acl:agent`), the target (`acl:accessTo`) and the class (`solid-access:forClass`) must be IRIs. A literal in one of these places makes the message no request.
+* Each of them must be given exactly once, and a request must declare exactly one request class.
+
+Whether a request may be approved is decided later, against the recipient's catalog; see link:../../../features/profile/utils/reviewAccessRequest/[reviewAccessRequest]. `AccessRequest.invalidReason` carries that result and is never set by the parser.
+
+== Which inbox is used
+
+`discoverInboxUriFromProfile` returns only an inbox the profile document states for the WebID itself (`<webId> ldp:inbox <inbox>`), matched as link:../../solid/ownStatements/[ownStatements] matches a WebID. An inbox the document states for any other subject (the document itself, another person, a bot it describes) belongs to that subject and is never used, and a literal is not taken for an inbox. Without such a statement the function throws, and the callers treat the person as having no inbox, as before.
 
 == See also
 
 * link:../inboxAccess/[inboxAccess] is the high-level wrapper that calls the parsing functions defined here.
-* link:../../solid/rdfUtils/[rdfUtils] provides the shared N3 serialization utilities used by this module to build message bodies.
+* link:../../solid/rdfUtils/[rdfUtils] provides the Turtle serializer used by this module for Turtle message bodies.
 
 == Navigation
 
@@ -30,5 +47,5 @@ link:../[inbox]
 
 .Uses
 * link:../../../config/[config]
+* link:../../solid/ownStatements/[ownStatements]
 * link:../../solid/rdfUtils/[rdfUtils]
-* link:../../../shared/utils/[utils]

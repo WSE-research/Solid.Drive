@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import { useViewParam } from '../useViewParam-file/useViewParam';
+import { hasSeparateRecent, useSharedFolderParam, useViewParam, viewForStyle } from '../useViewParam-file/useViewParam';
 
 const setUrl = (search: string) => window.history.replaceState({}, '', search);
 
@@ -19,7 +19,7 @@ describe('useViewParam', () => {
   });
 
   it('reads each known view id from the URL', () => {
-    const ids = ['recent', 'my-files', 'shared', 'requests', 'people', 'trash'] as const;
+    const ids = ['recent', 'recently-changed', 'my-files', 'shared', 'starred', 'requests', 'people', 'trash'] as const;
     for (const id of ids) {
       setUrl(`/?view=${id}`);
       const { result } = renderHook(() => useViewParam());
@@ -82,5 +82,99 @@ describe('useViewParam', () => {
     act(() => b.current[1]('shared'));
     expect(a.current[0]).toBe('shared');
     expect(b.current[0]).toBe('shared');
+  });
+});
+
+describe('viewForStyle', () => {
+  it('opens Home for Starred in the Dropbox style, which lists starred items in the sidebar', () => {
+    expect(viewForStyle('starred', 'dropbox')).toBe('recent');
+  });
+
+  it('keeps Starred in the Google Drive and OneDrive styles, and every other view in every style', () => {
+    expect(viewForStyle('starred', 'gdrive')).toBe('starred');
+    expect(viewForStyle('starred', 'onedrive')).toBe('starred');
+    expect(viewForStyle('shared', 'dropbox')).toBe('shared');
+    expect(viewForStyle('trash', 'gdrive')).toBe('trash');
+  });
+
+  it('shows the Recent view only in the Google Drive style, which has a Recent destination of its own', () => {
+    expect(viewForStyle('recently-changed', 'gdrive')).toBe('recently-changed');
+  });
+
+  it.each(['dropbox', 'onedrive'] as const)('opens Home for Recent in the %s style, whose Home is the recent list', (style) => {
+    expect(viewForStyle('recently-changed', style)).toBe('recent');
+  });
+
+  it('keeps Home as Home in every style', () => {
+    for (const style of ['gdrive', 'dropbox', 'onedrive'] as const) {
+      expect(viewForStyle('recent', style)).toBe('recent');
+    }
+  });
+});
+
+describe('hasSeparateRecent', () => {
+  it('is true for the Google Drive style only', () => {
+    expect(hasSeparateRecent('gdrive')).toBe(true);
+    expect(hasSeparateRecent('dropbox')).toBe(false);
+    expect(hasSeparateRecent('onedrive')).toBe(false);
+  });
+});
+
+describe('useSharedFolderParam', () => {
+  const TRIPS = 'https://alice.example/trips/';
+  beforeEach(() => setUrl('/'));
+
+  it('is null without ?shared-folder=, and reads an http(s) address from it', () => {
+    expect(renderHook(() => useSharedFolderParam()).result.current[0]).toBeNull();
+    setUrl(`/?view=shared&shared-folder=${encodeURIComponent(TRIPS)}`);
+    expect(renderHook(() => useSharedFolderParam()).result.current[0]).toBe(TRIPS);
+  });
+
+  it('takes no address of another scheme', () => {
+    setUrl(`/?view=shared&shared-folder=${encodeURIComponent('javascript:alert(1)')}`);
+    expect(renderHook(() => useSharedFolderParam()).result.current[0]).toBeNull();
+  });
+
+  it('writes and removes the parameter without a new history entry, and keeps the view', () => {
+    setUrl('/?view=shared');
+    const before = window.history.length;
+    const { result } = renderHook(() => useSharedFolderParam());
+    act(() => result.current[1](TRIPS));
+    expect(result.current[0]).toBe(TRIPS);
+    expect(new URLSearchParams(window.location.search).get('shared-folder')).toBe(TRIPS);
+    expect(new URLSearchParams(window.location.search).get('view')).toBe('shared');
+    act(() => result.current[1](null));
+    expect(result.current[0]).toBeNull();
+    expect(window.location.search).toBe('?view=shared');
+    expect(window.history.length).toBe(before);
+  });
+
+  it('keeps every instance in sync, and follows back and forward', () => {
+    const first = renderHook(() => useSharedFolderParam());
+    const second = renderHook(() => useSharedFolderParam());
+    act(() => first.result.current[1](TRIPS));
+    expect(second.result.current[0]).toBe(TRIPS);
+    act(() => {
+      setUrl('/?view=shared');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(first.result.current[0]).toBeNull();
+    first.unmount();
+    second.unmount();
+  });
+
+  it('is left when the view changes, also to the same view, and can be set right after', () => {
+    setUrl(`/?view=shared&shared-folder=${encodeURIComponent(TRIPS)}`);
+    const view = renderHook(() => useViewParam());
+    const folder = renderHook(() => useSharedFolderParam());
+    act(() => view.result.current[1]('shared'));
+    expect(folder.result.current[0]).toBeNull();
+    expect(window.location.search).toBe('?view=shared');
+    act(() => {
+      view.result.current[1]('shared');
+      folder.result.current[1](TRIPS);
+    });
+    expect(folder.result.current[0]).toBe(TRIPS);
+    expect(view.result.current[0]).toBe('shared');
   });
 });

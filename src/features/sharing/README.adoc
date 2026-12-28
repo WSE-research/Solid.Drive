@@ -6,6 +6,8 @@ Kept as a separate feature to isolate the WAC protocol details from the file exp
 == Contents
 
 link:hooks/useAclManager/[hooks/useAclManager]:: Handles all the WAC ACL operations needed to grant and revoke file access. Consumer: link:../file-explorer/components/SharePanel/[SharePanel]
+link:services/sharedCatalogWriter/[services/sharedCatalogWriter]:: Writes a contact's shared catalog, and carries the rows of its old names over before the first write
+link:services/sharedCatalogCarryOver/[services/sharedCatalogCarryOver]:: Finds the rows of a contact's old shared catalogs that belong in its catalog (#273)
 
 == Navigation
 

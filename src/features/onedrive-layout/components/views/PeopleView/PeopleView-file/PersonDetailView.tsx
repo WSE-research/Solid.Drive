@@ -12,7 +12,7 @@
 
 import { useState } from 'react';
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { Avatar } from '@/shared/components/Avatar';
 import { useContactProfile } from '@/shared/hooks/useContactProfile';
 import { useSharedFilters } from '@/features/onedrive-layout/hooks/useSharedFilters';
@@ -50,7 +50,7 @@ export const PersonDetailView: FunctionComponent<PersonDetailViewProps> = ({
   ownerWebId,
   onBack,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { displayName, avatarUrl, initial } = useContactProfile(contactWebId);
   const filters = useSharedFilters();
   const { chips, report } = useObservedSharedTypes();

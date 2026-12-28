@@ -1,0 +1,14 @@
+= useRailGroupOpen
+
+Reads and persists whether a collapsible group of the navigation rail is open. The Dropbox style's "Quick access" group and its "Starred" sub-group use it, so they stay as the user left them across reloads.
+
+`useRailGroupOpen(groupId, defaultOpen = true)` returns `[open, setOpen]`. The value is kept in `localStorage` under `solid-drive.railGroupOpen.<groupId>`; a missing or unreadable value falls back to `defaultOpen`. Like link:../useNavRailExpanded/[useNavRailExpanded], every setter dispatches a `solid-drive:rail-group-open-changed` event that all live instances listen for, and the hook listens for the cross-tab `storage` event. When `localStorage` is unavailable, the in-memory state still changes for the current session.
+
+== See also
+
+* link:../../components/NavRail/[NavRail] draws the groups.
+
+== Navigation
+
+.Parent
+link:../[onedrive-layout/hooks]

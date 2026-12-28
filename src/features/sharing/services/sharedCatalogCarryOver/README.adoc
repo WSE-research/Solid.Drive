@@ -1,0 +1,31 @@
+= sharedCatalogCarryOver
+
+Finds the rows of an agent's shared catalogs of an old name that belong in the agent's catalog under the current name (#273).
+
+Up to #273, the shared catalog of an agent was named after the agent's WebID without its fragment (see link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]). Two agents described in one profile document, such as `card#me` and `card#bot`, got the same catalog: it listed what was shared with either of them, and its access rule named only the agent written last. The catalog is now named after the full WebID, and before the owner's app writes it for the first time, link:../sharedCatalogWriter/[sharedCatalogWriter] carries the old rows over with what this module finds.
+
+== Functions
+
+`findRowsToCarryOver({ appContainerUri, contactWebId, ownerWebId, fetch })`:: Reads the catalogs of both old names (`getLegacySharedCatalogUris`) and returns each row, once, that belongs to the agent, with the file it stands for. Returns null when there is nothing to carry over: the catalog under the current name exists, because its rows were carried over when it was created, or no old catalog holds a row. An empty list means that old rows exist but none belongs to the agent; the catalog under the current name is then still created, so that readers stop reading the old ones. Only reads.
+
+== Which rows belong to the agent
+
+A row of an old catalog is data like any catalog row, and the catalog may hold rows of another agent. A row is carried over only when all of these hold:
+
+* it is a file row of the owner's storage in the app's layout (`resolveCatalogRowTarget` of link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]); a folder row, or a row that points elsewhere, is left out without a request for it;
+* its container holds that one file (`containerHoldsOnlyTheFile`), so a container that is gone is left out as well;
+* the container's access rule grants the agent read access through a read grant of Solid.Drive (`readReadGrantAgents` of link:../../../../infrastructure/wac/aclManager/[aclManager]).
+
+So the new catalog lists what is shared with this agent now, and nothing that was shared with another agent of the same document, or revoked since. A catalog, a container listing, or an access rule that cannot be read stops the search with an error: the caller writes nothing, and its next write tries again. The old catalogs are never changed or deleted, since one may still hold rows of another agent whose catalog has not been written yet.
+
+== Navigation
+
+.Parent
+link:../../[sharing]
+
+.Uses
+* link:../../../../config/[config]
+* link:../../../../infrastructure/solid/catalog/[catalog]
+* link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget]
+* link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]
+* link:../../../../infrastructure/wac/aclManager/[aclManager]

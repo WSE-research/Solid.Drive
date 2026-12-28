@@ -114,6 +114,27 @@ describe("fileTypeRegistry", () => {
       expect(imageType?.description).not.toContain("</b>");
     });
 
+    it.each([
+      ["an unclosed tag at the end", "Plain <i>text</i> and then <script", "Plain text and then"],
+      ["a tag rebuilt from the pieces around a removed one", "<scr<b>ipt>alert(1)", "ipt>alert(1)"],
+      ["a tag split over the text", "a <<b>script> b", "a script> b"],
+    ])("leaves no tag and no '<' in a description with %s", (_case, comment, wanted) => {
+      const turtle = `
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <http://schema.org/> .
+
+schema:ImageObject
+  a rdfs:Class ;
+  rdfs:label "Image" ;
+  rdfs:comment "${comment}"^^rdf:HTML ;
+.
+`;
+      const description = parseFileTypesFromTurtle(turtle).find((fileType) => fileType.id === "ImageObject")?.description;
+      expect(description).toBe(wanted);
+      expect(description).not.toContain("<");
+    });
+
     it("returns default types for invalid turtle", () => {
       const types = parseFileTypesFromTurtle("this is not valid turtle {{{");
       expect(types.length).toBeGreaterThan(0);
@@ -203,7 +224,7 @@ schema:ImageObject
 .
 `;
       const types = parseFileTypesFromTurtle(turtle);
-      expect(types.find((fileType) => fileType.uri.startsWith("http://xmlns.com"))).toBeUndefined();
+      expect(types.map((fileType) => fileType.uri)).not.toContain("http://xmlns.com/foaf/0.1/Person");
       expect(types.find((fileType) => fileType.id === "ImageObject")).toBeDefined();
     });
 

@@ -13,6 +13,10 @@ updates:
     ignore:
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+      # Since alpha.53, LDO requests lose the session in dev and E2E tests (#201).
+      # Pin to alpha.51 until LDO ships a fix, then test and update the version.
+      - dependency-name: "@ldo/*"
+        versions: [">=1.0.0-alpha.53"]
 
   - package-ecosystem: docker
     directory: "/"

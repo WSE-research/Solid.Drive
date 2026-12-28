@@ -9,7 +9,7 @@
 
 import type { FunctionComponent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import type { RestoreConflict, RestoreConflictVersion, RestoreResolution } from '@/features/file-explorer/services/restoreTrashedFile';
 import { DEFAULT_LOCALE, SHORT_DATE_FORMAT_OPTIONS } from '@/config';
 import { formatBytes } from '@/shared/utils/formatBytes';
@@ -48,7 +48,7 @@ export const RestoreConflictDialog: FunctionComponent<RestoreConflictDialogProps
   onResolve,
   onCancel,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const unknownLabel = translate('oneDriveLayout.restoreConflictDialog.unknown', 'Unknown');
   const closeLabel = translate('oneDriveLayout.details.close', 'Close');
 

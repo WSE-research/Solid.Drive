@@ -20,6 +20,7 @@ Validates the name on blur and on submit, then creates the folder as an LDP Basi
 | `parentContainer` | `SolidContainer` | The container in which the new folder will be created
 | `catalogUri` | `string` | Catalog the new folder is registered in
 | `profileHasCatalog` | `boolean` | Whether the profile already links to `catalogUri`
+| `folderTitles` | `ReadonlyMap<string, string>` | The catalog's folder addresses and titles, used to detect duplicate folder names within the same parent folder.
 | `onDone` | `() => void` | Callback invoked after a successful creation or when the user cancels
 |===
 

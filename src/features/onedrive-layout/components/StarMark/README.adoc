@@ -1,0 +1,13 @@
+= StarMark
+
+The filled star next to the name of a starred item. Every list of the OneDrive-inspired layout renders it in the name cell of a row (My Files, its search results, Home, Shared, and the starred list), with the address the item is starred under: a file's container, a folder, or a plain file. It renders nothing when the item is not starred, and nothing outside a `StarredProvider`, so the classic layout and components rendered on their own show no stars.
+
+The star is an image for screen readers, labelled with the style's word (`oneDriveLayout.starMark`: "Starred", "Favorite" in the OneDrive style; German "Markiert", "Favorit"). Its colour is the style's muted text colour (`--odl-text-muted`), as for the other secondary marks of a row, and the row's own text colour on a selected row.
+
+== Navigation
+
+.Parent
+link:../[onedrive-layout/components]
+
+.Uses
+* link:../../contexts/StarredContext/[StarredContext]

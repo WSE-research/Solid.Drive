@@ -5,6 +5,7 @@ Pure helpers for profile and access-request data. No React, no side effects.
 == Contents
 
 link:buildRequestDescription/[buildRequestDescription]:: Shared i18n description builder for inbox access requests
+link:reviewAccessRequest/[reviewAccessRequest]:: Decides whether an inbox access request may be approved and which of the owner's file rows it opens
 
 == Navigation
 

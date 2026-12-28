@@ -1,0 +1,31 @@
+= useProfileFacts
+
+The one way React code reads a Solid profile: returns what the profile document of a WebID states about that WebID, and re-renders when those statements change.
+
+Use it for the signed-in user (`useProfileFacts(session.webId)`) and for other people (a contact, the sender of a request, a file's publisher). Do not use `useSubject(SolidProfileShapeType, webId)`: LDO merges every loaded document there, so a document from another Pod could give the user a different catalog, storage root, contact list, or name. An import of the profile shape type anywhere in `src/` and `tests/` is rejected by the lint rule `@typescript-eslint/no-restricted-imports` in `eslint.config.js` and fails `tests/integration/merged-read-guard.test.ts`.
+
+The hook only reads. Loading the document stays with the caller, who does it with link:../useProfileDocument/[useProfileDocument]: that hook loads the profile under the name this one reads. A plain `useResource(webId)` stores a profile whose document is a container (`https://alice.example/#me`) under a name this hook never looks at.
+
+== Parameters
+
+`webId`:: The WebID to read; `undefined` or `null` while there is none
+
+== Returns
+
+A link:../../../infrastructure/solid/profileFacts/[ProfileFacts] object (`name`, `fn`, `img`, `knows`, `storage`, `catalog`, plus `webId` and `documentUri`), with empty lists until the document is loaded, or `undefined` when `webId` is missing or is not an `http(s)` URL.
+
+The object keeps its identity until a fact changes, also across a reload of an unchanged document, so it can be used as a dependency of `useMemo` and `useEffect`.
+
+== See also
+
+* link:../../../infrastructure/solid/profileFacts/[profileFacts] does the reading (`readProfileFacts`) and explains why one named graph is read.
+* link:../useContactProfile/[useContactProfile] builds a contact row's name and avatar on this hook.
+
+== Navigation
+
+.Parent
+link:../[shared/hooks]
+
+.Uses
+* link:../useDocumentFacts/[useDocumentFacts]
+* link:../../../infrastructure/solid/profileFacts/[profileFacts]

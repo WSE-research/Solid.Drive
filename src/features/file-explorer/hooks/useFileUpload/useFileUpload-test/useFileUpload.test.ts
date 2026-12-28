@@ -1,337 +1,229 @@
+/**
+ * Tests uploads against an in-memory Pod using the actual catalog logic.
+ * Mocks cover authentication (providing the Pod's fetch), LDO metadata
+ * writes (replaced with direct writes to `index.ttl` to track committed data),
+ * profile linking (since the Pod has no WebID document), and catalog
+ * change notifications.
+ */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { SolidContainer } from '@ldo/connected-solid';
+import { FakePod } from '@/features/file-explorer/services/softDeleteFolder/softDeleteFolder-test/fakePod';
+import { parseCatalog } from '@/infrastructure/solid/catalog';
 
-// Mock variables
-let mockSession = { webId: 'https://pod.example/profile/card#me' };
-const mockFetch = vi.fn();
-const mockCreateData = vi.fn();
-const mockCommitData = vi.fn();
-const mockGetResource = vi.fn();
+const root = 'https://pod.example/';
+const folder = `${root}my-solid-app/`;
+const catalogUri = `${root}catalog.ttl`;
+const owner = `${root}profile/card#me`;
+const photo = `${folder}photo.png/`;
+
+let pod: FakePod;
+let session = { webId: owner };
+let committed: Record<string, unknown>[] = [];
+let commitResult: { isError: boolean; message?: string } = { isError: false };
+let indexResourceType = 'SolidLeaf';
+const linkCatalogToProfile = vi.fn();
 
 vi.mock('@ldo/solid-react', () => ({
-  useSolidAuth: () => ({ session: mockSession, fetch: mockFetch }),
-  useLdo: () => ({ createData: mockCreateData, commitData: mockCommitData, getResource: mockGetResource }),
+  useSolidAuth: () => ({ session, fetch: pod.fetch }),
+  useLdo: () => ({
+    getResource: (uri: string) => ({ type: indexResourceType, uri }),
+    createData: (_shape: unknown, uri: string) => ({ '@id': uri }),
+    commitData: async (data: Record<string, unknown>) => {
+      if (commitResult.isError) return commitResult;
+      committed = [...committed, { ...data }];
+      pod.write(String(data['@id']), '<> a <http://schema.org/ImageObject> .', 'text/turtle');
+      return commitResult;
+    },
+  }),
 }));
-
-vi.mock('@/.ldo/catalogEntry.shapeTypes', () => ({
-  CatalogEntryShShapeType: 'CatalogEntryShShapeType',
+vi.mock('@/infrastructure/solid/catalog', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/infrastructure/solid/catalog')>()),
+  linkCatalogToProfile: (...args: unknown[]) => linkCatalogToProfile(...args),
 }));
-
-vi.mock('@/infrastructure/solid/resourceGuards', () => ({
-  isSolidLeaf: (res: unknown) => res != null && (res as Record<string, unknown>)._isSolidLeaf === true,
-}));
-
-const mockAppendToCatalog = vi.fn();
-const mockLinkCatalogToProfile = vi.fn();
-vi.mock('@/infrastructure/solid/catalog', () => ({
-  appendToCatalog: (...args: unknown[]) => mockAppendToCatalog(...args),
-  linkCatalogToProfile: (...args: unknown[]) => mockLinkCatalogToProfile(...args),
-}));
-
-vi.mock('@/infrastructure/validation/fileTypeRegistry', () => ({
-  resolveClass: (mimeType: string) => `http://schema.org/${mimeType === 'image/png' ? 'ImageObject' : 'DigitalDocument'}`,
-}));
-
-vi.mock('@/config', () => ({
-  INDEX_FILE: 'index.ttl',
-}));
+vi.mock('@/shared/hooks/useCatalogVersion', () => ({ notifyCatalogChanged: vi.fn() }));
 
 import { useFileUpload } from '../useFileUpload-file/useFileUpload';
 
+const mainContainer = { uri: folder, read: vi.fn(async () => undefined) } as unknown as SolidContainer;
+
+function renderUpload() {
+  return renderHook(() => useFileUpload());
+}
+
+async function upload(
+  hook: ReturnType<typeof renderUpload>,
+  { file = new File(['png bytes'], 'photo.png', { type: 'image/png' }), title = 'My Photo', description = 'A nice photo', profileHasCatalog = true } = {},
+) {
+  await act(async () => {
+    await hook.result.current.upload({ file, title, description, mainContainer, catalogUri, profileHasCatalog });
+  });
+}
+
+function catalogRows() {
+  const body = pod.body(catalogUri);
+  return body ? parseCatalog(body, catalogUri) : [];
+}
+
+beforeEach(() => {
+  pod = new FakePod(root);
+  pod.mkdir(folder);
+  session = { webId: owner };
+  committed = [];
+  commitResult = { isError: false };
+  indexResourceType = 'SolidLeaf';
+  linkCatalogToProfile.mockReset();
+  linkCatalogToProfile.mockResolvedValue(undefined);
+});
+
 describe('useFileUpload', () => {
-  const mockFile = new File(['test'], 'photo.png', { type: 'image/png' });
-  const mockMetadata = {
-    name: '',
-    encodingFormat: '',
-    contentSize: '',
-    uploadDate: '',
-    publisher: null,
-    description: '',
-  };
-
-  const mockMainContainer = {
-    uri: 'https://pod.example/my-solid-app/',
-    createChildAndOverwrite: vi.fn(),
-  };
-
-  const mockFileContainer = {
-    uploadChildAndOverwrite: vi.fn(),
-    child: vi.fn(),
-    uri: 'https://pod.example/my-solid-app/photo-png/',
-  };
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockSession = { webId: 'https://pod.example/profile/card#me' };
-    mockCreateData.mockReturnValue(mockMetadata);
-    mockCommitData.mockResolvedValue({ isError: false });
-    mockMainContainer.createChildAndOverwrite.mockResolvedValue({ isError: false, resource: mockFileContainer });
-    mockFileContainer.uploadChildAndOverwrite.mockResolvedValue({ isError: false });
-    mockFileContainer.child.mockReturnValue({ _isSolidLeaf: true, uri: 'https://pod.example/my-solid-app/photo-png/index.ttl' });
-    mockAppendToCatalog.mockResolvedValue(undefined);
-    mockLinkCatalogToProfile.mockResolvedValue(undefined);
-    mockFetch.mockResolvedValue({ ok: true });
+  it('starts with no upload running', () => {
+    expect(renderUpload().result.current.isUploading).toBe(false);
   });
 
-  it('returns isUploading false initially', () => {
-    const { result } = renderHook(() => useFileUpload());
-    expect(result.current.isUploading).toBe(false);
+  it('stores the file, its description, and a catalog row', async () => {
+    const hook = renderUpload();
+
+    await upload(hook);
+
+    expect(pod.body(`${photo}photo.png`)).toBe('png bytes');
+    expect(pod.has(`${photo}index.ttl`)).toBe(true);
+    expect(committed).toEqual([expect.objectContaining({ name: 'My Photo', encodingFormat: 'image/png', contentSize: '9', description: 'A nice photo', publisher: { '@id': owner } })]);
+    expect(catalogRows()).toEqual([
+      expect.objectContaining({ uri: `${photo}index.ttl`, accessURL: `${photo}photo.png`, title: 'My Photo', mediaType: 'image/png', byteSize: 9 }),
+    ]);
+    expect(hook.result.current.isUploading).toBe(false);
   });
 
-  it('exposes upload as a callable function for initiating file uploads', () => {
-    const { result } = renderHook(() => useFileUpload());
-    expect(typeof result.current.upload).toBe('function');
+  it('refuses to upload when nobody is signed in, and writes nothing', async () => {
+    session = { webId: '' };
+
+    await expect(upload(renderUpload())).rejects.toThrow('Not logged in');
+    expect(pod.writes()).toEqual([]);
   });
 
-  it('uploads a file by creating container, writing metadata, and appending to catalog', async () => {
-    const { result } = renderHook(() => useFileUpload());
+  it('refuses a file whose name is already taken in the folder, and leaves the existing file alone', async () => {
+    pod.write(`${photo}photo.png`, 'the first photo');
 
-    await act(async () => {
-      await result.current.upload({
-        file: mockFile,
-        title: 'My Photo',
-        description: 'A nice photo',
-        mainContainer: mockMainContainer as unknown as SolidContainer,
-        catalogUri: 'https://pod.example/catalog.ttl',
-        profileHasCatalog: true,
-      });
+    await expect(upload(renderUpload())).rejects.toThrow(expect.objectContaining({ name: 'ResourceExistsError' }));
+    expect(pod.body(`${photo}photo.png`)).toBe('the first photo');
+    expect(catalogRows()).toEqual([]);
+  });
+
+  it('leaves an empty folder of that name in place when it refuses the upload', async () => {
+    pod.mkdir(photo);
+
+    await expect(upload(renderUpload())).rejects.toThrow(expect.objectContaining({ name: 'ResourceExistsError' }));
+    expect(pod.has(photo)).toBe(true);
+  });
+
+  it('reads the folder again once the file and its catalog row are stored, so the listing shows it', async () => {
+    let storedWhenRead = false;
+    vi.mocked(mainContainer.read).mockImplementationOnce(async () => {
+      storedWhenRead = pod.has(`${photo}photo.png`) && catalogRows().length === 1;
+      return undefined as never;
     });
 
-    expect(mockMainContainer.createChildAndOverwrite).toHaveBeenCalled();
-    expect(mockFileContainer.uploadChildAndOverwrite).toHaveBeenCalled();
-    expect(mockCreateData).toHaveBeenCalled();
-    expect(mockCommitData).toHaveBeenCalled();
-    expect(mockAppendToCatalog).toHaveBeenCalled();
-    expect(result.current.isUploading).toBe(false);
+    await upload(renderUpload());
+
+    expect(storedWhenRead).toBe(true);
   });
 
-  it('throws when not logged in', async () => {
-    mockSession.webId = '';
-    const { result } = renderHook(() => useFileUpload());
+  it('fails when the folder for the file cannot be created', async () => {
+    pod.intercept = (request) => (request.url === photo ? new Response(null, { status: 403 }) : undefined);
 
-    await expect(
-      act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Not logged in');
+    await expect(upload(renderUpload())).rejects.toThrow('403');
+    expect(pod.descendants(folder)).toEqual([]);
   });
 
-  it('throws when container creation fails', async () => {
-    mockMainContainer.createChildAndOverwrite.mockResolvedValue({ isError: true, message: 'Container error' });
-    const { result } = renderHook(() => useFileUpload());
+  it('removes the folder it created when the file cannot be stored', async () => {
+    pod.intercept = (request) =>
+      request.method === 'PUT' && request.url === `${photo}photo.png` ? new Response(null, { status: 507 }) : undefined;
 
-    await expect(
-      act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Container error');
+    await expect(upload(renderUpload())).rejects.toThrow('507');
+    expect(pod.descendants(folder)).toEqual([]);
   });
 
-  it('cleans up and throws when file upload fails, swallowing a failed cleanup DELETE', async () => {
-    mockFileContainer.uploadChildAndOverwrite.mockResolvedValue({ isError: true, message: 'Upload failed' });
-    mockFetch.mockRejectedValue(new Error('DELETE failed'));
-    const { result } = renderHook(() => useFileUpload());
+  it('reports why the file could not be stored, not that the cleanup failed', async () => {
+    pod.intercept = (request) => {
+      if (request.method === 'PUT' && request.url === `${photo}photo.png`) return new Response(null, { status: 507 });
+      if (request.method === 'DELETE') return new TypeError('Failed to fetch');
+      return undefined;
+    };
 
-    await expect(
-      act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Upload failed');
-    expect(mockFetch).toHaveBeenCalled();
+    await expect(upload(renderUpload())).rejects.toThrow('507');
   });
 
-  it('cleans up and throws when index resource is not a SolidLeaf, swallowing failed cleanup DELETEs', async () => {
-    mockFileContainer.child.mockReturnValue({ _isSolidLeaf: false });
-    mockFetch.mockRejectedValue(new Error('DELETE failed'));
-    const { result } = renderHook(() => useFileUpload());
+  it('removes the file and its folder when the description cannot be written', async () => {
+    commitResult = { isError: true, message: 'shape mismatch' };
 
-    await expect(
-      act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Could not create metadata resource.');
-    expect(mockFetch).toHaveBeenCalled();
+    await expect(upload(renderUpload())).rejects.toThrow('File metadata is invalid: shape mismatch');
+    expect(pod.descendants(folder)).toEqual([]);
+    expect(catalogRows()).toEqual([]);
   });
 
-  it('throws when metadata commit fails', async () => {
-    mockCommitData.mockResolvedValue({ isError: true, message: 'Invalid metadata' });
-    const { result } = renderHook(() => useFileUpload());
+  it('removes the file and its folder when LDO cannot give a document for the description', async () => {
+    indexResourceType = 'SolidContainer';
 
-    await expect(
-      act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('File metadata is invalid');
+    await expect(upload(renderUpload())).rejects.toThrow('Could not create metadata resource.');
+    expect(pod.descendants(folder)).toEqual([]);
   });
 
-  it('cleans up and throws when catalog append fails, swallowing failed cleanup DELETEs', async () => {
-    mockAppendToCatalog.mockRejectedValue(new Error('Catalog error'));
-    mockFetch.mockRejectedValue(new Error('DELETE failed'));
-    const { result } = renderHook(() => useFileUpload());
+  it('removes everything it wrote when the catalog cannot be updated', async () => {
+    pod.intercept = (request) => (request.url === catalogUri && request.method !== 'GET' && request.method !== 'HEAD' ? new Response(null, { status: 503 }) : undefined);
 
-    await expect(
-      act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      })
-    ).rejects.toThrow('Catalog could not be updated');
-    expect(mockFetch).toHaveBeenCalled();
+    await expect(upload(renderUpload())).rejects.toThrow('Catalog could not be updated.');
+    expect(pod.descendants(folder)).toEqual([]);
   });
 
-  it('links catalog to profile when profileHasCatalog is false', async () => {
-    const { result } = renderHook(() => useFileUpload());
+  it('links the catalog to the profile when the profile does not name it yet', async () => {
+    await upload(renderUpload(), { profileHasCatalog: false });
 
-    await act(async () => {
-      await result.current.upload({
-        file: mockFile,
-        title: 'Photo',
-        description: '',
-        mainContainer: mockMainContainer as unknown as SolidContainer,
-        catalogUri: 'https://pod.example/catalog.ttl',
-        profileHasCatalog: false,
-      });
-    });
-
-    expect(mockLinkCatalogToProfile).toHaveBeenCalled();
+    expect(linkCatalogToProfile).toHaveBeenCalledWith(catalogUri, owner, pod.fetch);
   });
 
-  it('swallows a failure when linking catalog to profile fails', async () => {
-    mockLinkCatalogToProfile.mockRejectedValue(new Error('Link failed'));
-    const { result } = renderHook(() => useFileUpload());
+  it('still counts the upload as done when the profile link fails', async () => {
+    linkCatalogToProfile.mockRejectedValue(new Error('profile is read-only'));
 
-    await act(async () => {
-      await result.current.upload({
-        file: mockFile,
-        title: 'Photo',
-        description: '',
-        mainContainer: mockMainContainer as unknown as SolidContainer,
-        catalogUri: 'https://pod.example/catalog.ttl',
-        profileHasCatalog: false,
-      });
-    });
+    await upload(renderUpload(), { profileHasCatalog: false });
 
-    expect(mockLinkCatalogToProfile).toHaveBeenCalled();
-    expect(result.current.isUploading).toBe(false);
+    expect(catalogRows()).toHaveLength(1);
   });
 
-  it('does not link catalog when profileHasCatalog is true', async () => {
-    const { result } = renderHook(() => useFileUpload());
+  it('still counts the upload as done when the folder cannot be reloaded afterwards', async () => {
+    vi.mocked(mainContainer.read).mockRejectedValueOnce(new Error('offline'));
 
-    await act(async () => {
-      await result.current.upload({
-        file: mockFile,
-        title: 'Photo',
-        description: '',
-        mainContainer: mockMainContainer as unknown as SolidContainer,
-        catalogUri: 'https://pod.example/catalog.ttl',
-        profileHasCatalog: true,
-      });
-    });
+    await upload(renderUpload());
 
-    expect(mockLinkCatalogToProfile).not.toHaveBeenCalled();
+    expect(catalogRows()).toHaveLength(1);
   });
 
-  it('uses file name as title when title is empty', async () => {
-    const { result } = renderHook(() => useFileUpload());
+  it('leaves the profile alone when it already names the catalog', async () => {
+    await upload(renderUpload());
 
-    await act(async () => {
-      await result.current.upload({
-        file: mockFile,
-        title: '  ',
-        description: '',
-        mainContainer: mockMainContainer as unknown as SolidContainer,
-        catalogUri: 'https://pod.example/catalog.ttl',
-        profileHasCatalog: true,
-      });
-    });
-
-    expect(mockMetadata.name).toBe('photo.png');
+    expect(linkCatalogToProfile).not.toHaveBeenCalled();
   });
 
-  it('uses "application/octet-stream" fallback and undefined encodingFormat when file.type is empty', async () => {
-    const emptyTypeFile = new File(['data'], 'readme.bin', { type: '' });
-    const { result } = renderHook(() => useFileUpload());
+  it('uses the file name as the title when none was given', async () => {
+    await upload(renderUpload(), { title: '  ' });
 
-    await act(async () => {
-      await result.current.upload({
-        file: emptyTypeFile,
-        title: 'Binary',
-        description: '',
-        mainContainer: mockMainContainer as unknown as SolidContainer,
-        catalogUri: 'https://pod.example/catalog.ttl',
-        profileHasCatalog: true,
-      });
-    });
-
-    // Line 87: file.type || "application/octet-stream" → "application/octet-stream"
-    expect(mockFileContainer.uploadChildAndOverwrite).toHaveBeenCalledWith(
-      'readme.bin',
-      emptyTypeFile,
-      'application/octet-stream'
-    );
-    // Line 106: file.type || undefined → undefined
-    expect(mockMetadata.encodingFormat).toBeUndefined();
+    expect(committed[0]).toMatchObject({ name: 'photo.png' });
+    expect(catalogRows()[0].title).toBe('photo.png');
   });
 
-  it('sets isUploading back to false after error', async () => {
-    mockMainContainer.createChildAndOverwrite.mockResolvedValue({ isError: true, message: 'Fail' });
-    const { result } = renderHook(() => useFileUpload());
+  it('stores a file of unknown type as a plain byte stream, without a media type in its description', async () => {
+    await upload(renderUpload(), { file: new File(['?'], 'blob', { type: '' }) });
 
-    try {
-      await act(async () => {
-        await result.current.upload({
-          file: mockFile,
-          title: 'Photo',
-          description: '',
-          mainContainer: mockMainContainer as unknown as SolidContainer,
-          catalogUri: 'https://pod.example/catalog.ttl',
-          profileHasCatalog: true,
-        });
-      });
-    } catch { /* expected */ }
+    const binary = pod.requests.find((request) => request.method === 'PUT' && request.url === `${folder}blob/blob`);
+    expect(binary?.headers['content-type']).toBe('application/octet-stream');
+    expect(committed[0].encodingFormat).toBeUndefined();
+  });
 
-    expect(result.current.isUploading).toBe(false);
+  it('reports no upload running after a failed one', async () => {
+    session = { webId: '' };
+    const hook = renderUpload();
+
+    await expect(upload(hook)).rejects.toThrow();
+    expect(hook.result.current.isUploading).toBe(false);
   });
 });

@@ -22,6 +22,7 @@ import { useLayoutPreference } from '@/features/onedrive-layout/hooks/useLayoutP
 import { useRequestNotifications } from '@/features/profile/contexts/RequestNotificationsContext';
 import { NOTIFICATION_BELL_MAX_BADGE_DISPLAY, NOTIFICATION_BELL_MAX_DROPDOWN_ITEMS } from '@/config';
 import type { AccessRequest } from '@/infrastructure/inbox/inboxAccess';
+import { ErrorBoundary } from '@/shared/components/ErrorBoundary';
 import { NotificationBellItem } from './NotificationBellItem';
 import './NotificationBell.css';
 
@@ -125,12 +126,15 @@ export const NotificationBell: FunctionComponent<NotificationBellProps> = ({
           ) : (
             <notification-bell-list className="notification-bell__list">
               {recent.map((request) => (
-                <NotificationBellItem
-                  key={request.messageUri}
-                  request={request}
-                  unseen={!ctx?.isSeen(request.messageUri)}
-                  onSelect={handleSelect}
-                />
+                // A row that cannot be rendered is left out; the request
+                // itself stays in the Requests list, where it can be denied.
+                <ErrorBoundary key={request.messageUri} fallback={null}>
+                  <NotificationBellItem
+                    request={request}
+                    unseen={!ctx?.isSeen(request.messageUri)}
+                    onSelect={handleSelect}
+                  />
+                </ErrorBoundary>
               ))}
             </notification-bell-list>
           )}

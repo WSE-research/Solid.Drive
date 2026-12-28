@@ -1,0 +1,49 @@
+= deleteProtection
+
+Names the resources that Solid.Drive must never delete, because the Pod or the app stops working without them, and tells a caller whether a given URI is one of them.
+
+My Files starts at the storage root, where the user's own folders sit next to the folders of the Pod: `profile/` with the WebID document, the app's `my-solid-app/`, and `trash/`. Moving `profile/` to the Recycle bin deletes the WebID document. The identity provider can then no longer confirm the WebID, every signed-in request is refused, and the owner cannot open the Recycle bin to restore the folder. Deleting `my-solid-app/` removes the per-contact shared catalogs and their access rules.
+
+== What is protected
+
+A delete is refused for each of these resources and for every container above it:
+
+[cols="1,2,3", options="header"]
+|===
+| Kind | Resource | Why
+
+| `storageRoot` | The storage root | Everything else lies below it.
+| `profile` | The signed-in user's WebID document, wherever it is | Without it the user can no longer sign in. The folder is found from the WebID, not by the name `profile/`.
+| `catalog` | The main catalog (the one the profile links to, and `catalog.ttl` at the storage root) | It lists every file.
+| `appContainer` | `my-solid-app/` | It holds the per-contact shared catalogs.
+| `trash` | `trash/` | It holds every deleted item. Its entries are purged one by one.
+|===
+
+Everything else stays deletable: files and folders the user created at the storage root, everything inside `my-solid-app/`, every entry inside `trash/`, and other files next to the WebID document.
+
+URIs are compared in one form (no fragment or query, lower-case host, resolved dot segments, uniform percent-encoding), so a differently written URI of a protected container is still recognized.
+
+== Functions
+
+`findDeleteProtection(resourceUri, context)`:: Returns the kind of protected resource that `resourceUri` is or holds, or `null` when it may be deleted. `context` carries what the caller knows: `storageRootUri`, `webId`, and `catalogUri`, each optional. A resource can only be protected by a field that is given.
+`isDeleteProtected(resourceUri, context)`:: The same as a boolean, for the UI.
+`DELETE_PROTECTION_REASONS`:: The failure reason, per kind, that the delete services return when they refuse.
+`deleteProtectionKindOfReason(reason)`:: Maps such a reason back to its kind, so the UI can show the translated explanation (`fileExplorer.deleteProtected.*` in the locale files).
+`toComparableUri(uri)`:: The form in which URIs are compared here and in link:../resourceBoundaries/[resourceBoundaries].
+
+== Where it is used
+
+Services:: link:../softDeleteFolder/[softDeleteFolder] and link:../softDeleteFile/[softDeleteFile] refuse before they read or write anything. link:../deleteResource/[deleteResource] refuses when its caller passes the context as `protect`; every caller that deletes what a user picked does. link:../restoreTrashedFile/[restoreTrashedFile] and link:../restoreTrashedFolder/[restoreTrashedFolder] refuse a protected container as the place to restore into, through link:../resourceBoundaries/[resourceBoundaries].
+UI:: The delete action is not offered for a protected row: link:../../components/FolderEntry/[FolderEntry] and link:../../components/FileCard/[FileCard] in the classic layout, and link:../../../onedrive-layout/components/SelectionActions/[SelectionActions] in the OneDrive layout. The rows stay visible and can be opened. If a refusal still happens, link:../../hooks/useGuardedSoftDelete/[useGuardedSoftDelete] shows the translated explanation.
+
+The deletes that the trash services issue themselves (the purge of an entry, the removal of an entry after a restore, and the rollback of a failed restore) do not pass `protect`. Their targets come from a tombstone or a row of the trash catalog, which is data on the Pod that another client can write, so they are checked against narrower rules before any request: an entry must be a container directly below `trash/`, and a restore target must lie below the storage root, outside the Recycle bin, and must not be protected. See link:../resourceBoundaries/[resourceBoundaries]. The rollback of a failed file restore removes only the resources that restore wrote.
+
+== Navigation
+
+.Parent
+link:../[file-explorer/services]
+
+.Uses
+* link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]
+* link:../../../../infrastructure/solid/trashPaths/[trashPaths]
+* link:../../../../config/[config]

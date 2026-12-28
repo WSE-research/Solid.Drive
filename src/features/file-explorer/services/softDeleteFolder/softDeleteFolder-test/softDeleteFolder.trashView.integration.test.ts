@@ -28,10 +28,11 @@ vi.mock('@/infrastructure/wac/wacAllow', () => ({
 vi.mock('@/infrastructure/wac/aclSnapshot', () => ({
   snapshotAcl: vi.fn().mockResolvedValue(false),
   restoreAclFromSnapshot: vi.fn().mockResolvedValue(false),
+  restoreAclOrKeepPrivate: vi.fn().mockResolvedValue(false),
 }));
 
 vi.mock('@/infrastructure/solid/resourceCopy', () => ({
-  copyContainerTree: vi.fn().mockResolvedValue(undefined),
+  copyContainerTree: vi.fn().mockResolvedValue({ paths: [], versions: new Map() }),
   ensureContainer: vi.fn().mockResolvedValue(undefined),
   copyResource: vi.fn().mockResolvedValue(undefined),
 }));
@@ -113,7 +114,7 @@ describe('softDeleteFolder → useTrashEntries (integration)', () => {
     });
     expect(result.ok).toBe(true);
 
-    const { result: hookResult } = renderHook(() => useTrashEntries(storageRootUri));
+    const { result: hookResult } = renderHook(() => useTrashEntries(storageRootUri, catalogUri));
     await waitFor(() => expect(hookResult.current.entries).toHaveLength(1));
 
     const [entry] = hookResult.current.entries;

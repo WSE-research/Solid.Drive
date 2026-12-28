@@ -35,6 +35,8 @@ interface DetailPanelProps {
   open: boolean;
   selected: SelectedResource;
   details: ResourceDetails | null;
+  /** The catalog `details` were read from; the description editor saves there */
+  catalogUri?: string;
   onClose: () => void;
 }
 
@@ -57,21 +59,6 @@ const ResourceIcon: FunctionComponent<{ details: NonNullable<ResourceDetails> }>
   const { Icon } = pickHeaderIcon(details);
   return <Icon aria-hidden focusable={false} />;
 };
-
-type PreviewKind = 'image' | 'video' | 'audio' | 'document' | 'none';
-
-// Returns 'none' for types we can't embed safely (archives, Office
-// docs without a server-side renderer); the panel falls back to the
-// branded icon in that case.
-function pickPreviewKind(mediaType: string | undefined): PreviewKind {
-  const type = mediaType?.toLowerCase();
-  if (!type) return 'none';
-  if (type.startsWith('image/')) return 'image';
-  if (type.startsWith('video/')) return 'video';
-  if (type.startsWith('audio/')) return 'audio';
-  if (type === 'application/pdf' || type.startsWith('text/')) return 'document';
-  return 'none';
-}
 
 interface FilePreviewProps {
   details: Extract<NonNullable<ResourceDetails>, { kind: 'file' }>;
@@ -97,8 +84,13 @@ const FilePreview: FunctionComponent<FilePreviewProps> = ({ details }) => {
       );
     return leaf?.uri;
   }, [needsContainerScan, containerResource]);
-  const { previewUrl } = useFilePreview(details.binaryUri ?? scannedBinaryUri);
-  const kind = pickPreviewKind(details.mediaType);
+  // The hook picks the element and types the bytes itself; 'none' covers
+  // what cannot be shown safely or at all (HTML-like documents, archives,
+  // Office files), and the panel falls back to the branded icon.
+  const { previewUrl, previewKind: kind } = useFilePreview(
+    details.binaryUri ?? scannedBinaryUri,
+    details.mediaType,
+  );
 
   if (!previewUrl || kind === 'none') {
     return (
@@ -108,8 +100,10 @@ const FilePreview: FunctionComponent<FilePreviewProps> = ({ details }) => {
     );
   }
 
+  const isDocument = kind === 'text' || kind === 'pdf';
+
   return (
-    <detail-panel-thumbnail data-preview-kind={kind}>
+    <detail-panel-thumbnail data-preview-kind={isDocument ? 'document' : kind}>
       {kind === 'image' && (
         <img
           src={previewUrl}
@@ -124,7 +118,13 @@ const FilePreview: FunctionComponent<FilePreviewProps> = ({ details }) => {
       {kind === 'audio' && (
         <audio src={previewUrl} controls preload="metadata" />
       )}
-      {kind === 'document' && (
+      {/* Text: no script and no access to the app. */}
+      {kind === 'text' && (
+        <iframe src={previewUrl} title={details.name} sandbox="" />
+      )}
+      {/* PDF: Chromium's viewer does not load in a sandboxed frame; the
+          bytes of a 'pdf' preview are typed application/pdf and nothing else. */}
+      {kind === 'pdf' && (
         <iframe src={previewUrl} title={details.name} />
       )}
     </detail-panel-thumbnail>
@@ -141,6 +141,7 @@ export const DetailPanel: FunctionComponent<DetailPanelProps> = ({
   open,
   selected,
   details,
+  catalogUri,
   onClose,
 }) => {
   const [translate] = useTranslation();
@@ -178,7 +179,7 @@ export const DetailPanel: FunctionComponent<DetailPanelProps> = ({
           )}
         </detail-panel-empty>
       ) : (
-        <DetailPanelBody details={details} />
+        <DetailPanelBody details={details} catalogUri={catalogUri} />
       )}
     </detail-panel>
   );
@@ -186,6 +187,7 @@ export const DetailPanel: FunctionComponent<DetailPanelProps> = ({
 
 interface DetailPanelBodyProps {
   details: NonNullable<ResourceDetails>;
+  catalogUri: string | undefined;
 }
 
 type Translate = ReturnType<typeof useTranslation>[0];
@@ -240,6 +242,7 @@ const buildFolderRows = (
 
 const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
   details,
+  catalogUri,
 }) => {
   const [translate] = useTranslation();
 
@@ -253,10 +256,22 @@ const DetailPanelBody: FunctionComponent<DetailPanelBodyProps> = ({
       {details.kind === 'file' && (
         <>
           <FilePreview details={details} />
-          <EditableDescription
-            metadataUri={details.metadataUri}
-            initial={details.description}
-          />
+          {details.rowRefusal && (
+            <p className="odl-details__notice" role="note">
+              {translate('catalogRowTarget.detailsNotice', {
+                reason: translate(`catalogRowTarget.${details.rowRefusal}`),
+              })}
+            </p>
+          )}
+          {details.metadataUri && (
+            <EditableDescription
+              metadataUri={details.metadataUri}
+              containerUri={details.uri}
+              catalogUri={catalogUri}
+              catalogEntryUri={details.catalogEntryUri}
+              initial={details.description}
+            />
+          )}
         </>
       )}
       <detail-panel-section>

@@ -3,8 +3,7 @@
 `isValidIssuerUrl(value: string): boolean` — true when `value` parses as an HTTPS URL,
 or as an HTTP URL pointing at a local development host (`localhost`, `127.0.0.1`, `[::1]`).
 
-Used by `useIssuerSelection` to validate the custom-issuer input on the landing page
-before enabling the Login button.
+Used by `useIssuerSelection` and by the classic `Header` to validate the custom-issuer input before enabling the Login button, and by `checkIdentityProvider` as the rule for the requested address and for every endpoint a provider announces.
 
 == Navigation
 

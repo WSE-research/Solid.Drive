@@ -1,0 +1,51 @@
+= starredItems
+
+Reads and writes the user's starred items. They are kept in one document of the app container, `<storage root>my-solid-app/starred.ttl`, that only the owner can read, so they stay private even when the catalog is shared with contacts. Starring writes nothing else: no catalog row and no `index.ttl` changes.
+
+== The document
+
+Each star is a `bookm:Bookmark` of the W3C bookmark vocabulary (`http://www.w3.org/2002/01/bookmark#`, the one SolidOS uses) that `bookm:recalls` the starred item and says when it was starred with `dcterms:created`. The document is not registered in a type index.
+
+[source,turtle]
+----
+@prefix bookm: <http://www.w3.org/2002/01/bookmark#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<#star-6f1c…> a bookm:Bookmark ;
+  bookm:recalls <https://alice.example/documents/report/> ;
+  dcterms:created "2026-12-26T10:00:00.000Z"^^xsd:dateTime .
+----
+
+The item is named by the address Solid.Drive lists it under: the container of a file in Solid.Drive's layout (the folder that holds the file and its `index.ttl`), the container of a folder, and the file itself for a file outside that layout. An item shared by a contact is named the same way, with the contact's address. Addresses are compared in their normal form (`starKey`), so two spellings of one item are one star.
+
+== Privacy
+
+Before the first star is written, `starItem` creates the document empty (`PUT` with `If-None-Match: *`) and writes an access rule of its own (`starred.ttl.acl`) that grants the owner `acl:Read`, `acl:Write` and `acl:Control` and nobody else, with the WAC helpers of `infrastructure/wac`. A document that already has a rule of its own keeps it. A star is never written while the document has none: when the server announces no access rule, `starItem` throws `StarredDocumentNotPrivateError`, and when the document disappears between the two steps, it is made private again first.
+
+== Concurrent writes
+
+Every write goes through `rdfDocumentUpdate`: an N3 Patch that names only the statements that change, or a conditional `PUT` on a server without N3 Patch. A write that another tab or device overtook is read again and retried, so a star written in another tab at the same moment is not lost. Statements this module does not know stay as they are; only bookmarks that recall the item change. Writes of one tab to the same document run in the order they were made.
+
+== Lifecycle
+
+* `readStars` reads the stars. A document that does not exist holds none; any other error is thrown, so a caller never mistakes a failed read for an empty list.
+* `unstarItem` removes every bookmark that recalls the item.
+* `forgetStarsOfDeletedItem` runs after an item was deleted for good (deleted from the Recycle Bin, or the Recycle Bin emptied). It removes the star of the item and the stars of everything that was inside it, if it was a folder, but only those whose item the Pod reports as gone (404 or 410). An item created again at the same address since, or one that cannot be checked right now, keeps its star.
+
+Moving an item to the Recycle Bin and restoring it leave the document alone: the star stays under the item's original address and the views simply do not list it while the item is not in the owner's catalog.
+
+Solid.Drive cannot move or rename an item yet (issue #36). When it can, the move must rewrite the stars of the item and of everything inside a moved folder to the new addresses.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../preconditions/[preconditions]
+* link:../rdfDocumentUpdate/[rdfDocumentUpdate]
+* link:../rdfUtils/[rdfUtils]
+* link:../../wac/[wac]
+* link:../../../config/[config]
+* link:../../../types/[types]

@@ -4,22 +4,29 @@ import { renderHook, act } from '@testing-library/react';
 const mockSession = { webId: 'https://pod.example/profile/card#me' };
 const mockFetch = vi.fn();
 let mockWebIdResource: Record<string, unknown> = { isLoading: () => false, reload: vi.fn().mockResolvedValue(undefined) };
-let mockProfile: Record<string, unknown> | null = {
+let mockProfile: Record<string, unknown> | undefined = {
   name: 'Test User',
   fn: 'Test FN',
-  img: { '@id': 'https://pod.example/avatar.jpg' },
+  img: 'https://pod.example/avatar.jpg',
 };
+const mockUseResource = vi.fn();
 const mockSaveProfileFields = vi.fn();
 const mockEnsureProfileDocType = vi.fn();
 
 vi.mock('@ldo/solid-react', () => ({
   useSolidAuth: () => ({ session: mockSession, fetch: mockFetch }),
-  useResource: () => mockWebIdResource,
-  useSubject: () => mockProfile,
+  useResource: (uri: string | undefined, options?: { subscribe?: boolean }) => {
+    mockUseResource(uri, options);
+    return mockWebIdResource;
+  },
 }));
 
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({
-  SolidProfileShapeType: 'SolidProfileShapeType',
+const mockUseProfileFacts = vi.fn((webId: string | undefined) => {
+  void webId;
+  return mockProfile;
+});
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string | undefined) => mockUseProfileFacts(webId),
 }));
 
 vi.mock('@/infrastructure/solid/resourceGuards', () => ({
@@ -32,7 +39,7 @@ vi.mock('@/infrastructure/solid/profile', () => ({
   ensureProfileDocType: (...args: unknown[]) => mockEnsureProfileDocType(...args),
 }));
 
-import { useProfile } from '../useProfile-file/useProfile';
+import { UnsupportedAvatarTypeError, useProfile } from '../useProfile-file/useProfile';
 
 describe('useProfile', () => {
   beforeEach(() => {
@@ -43,7 +50,7 @@ describe('useProfile', () => {
     mockProfile = {
       name: 'Test User',
       fn: 'Test FN',
-      img: { '@id': 'https://pod.example/avatar.jpg' },
+      img: 'https://pod.example/avatar.jpg',
     };
     mockSession.webId = 'https://pod.example/profile/card#me';
   });
@@ -163,7 +170,7 @@ describe('useProfile', () => {
   });
 
   it('returns empty strings for name, imgUrl, and displayName when profile is null', () => {
-    mockProfile = null;
+    mockProfile = undefined;
     const { result } = renderHook(() => useProfile());
     expect(result.current.name).toBe('');
     expect(result.current.imgUrl).toBe('');
@@ -190,8 +197,19 @@ describe('useProfile', () => {
     // No error thrown
   });
 
+  it("reads the signed-in user's own profile facts", () => {
+    renderHook(() => useProfile());
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://pod.example/profile/card#me');
+  });
+
+  it("loads the profile under its document's address and keeps it subscribed", () => {
+    renderHook(() => useProfile());
+    expect(mockUseResource).toHaveBeenCalledWith('https://pod.example/profile/card', { subscribe: true });
+    expect(mockUseResource).not.toHaveBeenCalledWith('https://pod.example/profile/card#me', expect.anything());
+  });
+
   it('uploadAvatar PUTs file to storageRoot/public/avatar.<ext> and sets imgUrl on success', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [{ '@id': 'https://pod.example/' }] } };
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
     mockFetch.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useProfile());
     const file = new File(['data'], 'photo.png', { type: 'image/png' });
@@ -204,7 +222,7 @@ describe('useProfile', () => {
   });
 
   it('uploadAvatar falls back to webId-derived storageRoot when profile has no storage', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [] } };
+    mockProfile = { ...mockProfile, storage: [] };
     mockFetch.mockResolvedValue({ ok: true });
     const { result } = renderHook(() => useProfile());
     const file = new File(['data'], 'photo.png', { type: 'image/png' });
@@ -213,6 +231,50 @@ describe('useProfile', () => {
       'https://pod.example/public/avatar.png',
       expect.objectContaining({ method: 'PUT' })
     );
+  });
+
+  it.each([
+    ['image/jpeg', 'photo', 'jpg'],
+    ['image/png', 'me.png?x=1#top', 'png'],
+    ['image/gif', 'IMG.JPG', 'gif'],
+    ['image/webp', 'a.b.webp', 'webp'],
+    ['image/avif', 'portrait.avif', 'avif'],
+  ])('uploadAvatar names the copy after the media type %s, not after the file name %s', async (type, name, ext) => {
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
+    mockFetch.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useProfile());
+    const file = new File(['data'], name, { type });
+    await act(async () => { await result.current.uploadAvatar(file); });
+    expect(mockFetch).toHaveBeenCalledWith(
+      `https://pod.example/public/avatar.${ext}`,
+      expect.objectContaining({ method: 'PUT', headers: { 'Content-Type': type } }),
+    );
+    expect(result.current.imgUrl).toBe(`https://pod.example/public/avatar.${ext}`);
+  });
+
+  it.each([
+    ['an SVG picture', 'logo.svg', 'image/svg+xml'],
+    ['a file without a media type', 'photo.png', ''],
+    ['a document', 'notes.pdf', 'application/pdf'],
+  ])('uploadAvatar refuses %s and uploads nothing', async (_case, name, type) => {
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
+    mockFetch.mockResolvedValue({ ok: true });
+    const { result } = renderHook(() => useProfile());
+    const file = new File(['data'], name, { type });
+    let caught: unknown;
+    await act(async () => {
+      try {
+        await result.current.uploadAvatar(file);
+      } catch (error) {
+        caught = error;
+      }
+    });
+    expect(caught).toBeInstanceOf(UnsupportedAvatarTypeError);
+    expect((caught as UnsupportedAvatarTypeError).mediaType).toBe(type);
+    expect((caught as Error).message).toBe(`Unsupported avatar type: ${type || 'unknown'}`);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(result.current.isUploadingAvatar).toBe(false);
+    expect(result.current.imgUrl).toBe('https://pod.example/avatar.jpg');
   });
 
   it('uploadAvatar does nothing when webId is empty', async () => {
@@ -224,7 +286,7 @@ describe('useProfile', () => {
   });
 
   it('uploadAvatar throws when response is not ok', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [{ '@id': 'https://pod.example/' }] } };
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
     mockFetch.mockResolvedValue({ ok: false, status: 403, statusText: 'Forbidden' });
     const { result } = renderHook(() => useProfile());
     const file = new File(['data'], 'photo.png', { type: 'image/png' });
@@ -234,7 +296,7 @@ describe('useProfile', () => {
   });
 
   it('uploadAvatar sets isUploadingAvatar true during upload and false after', async () => {
-    mockProfile = { ...mockProfile, storage: { toArray: () => [{ '@id': 'https://pod.example/' }] } };
+    mockProfile = { ...mockProfile, storage: ['https://pod.example/'] };
     let resolveFetch!: () => void;
     mockFetch.mockReturnValue(
       new Promise<{ ok: boolean }>((resolve) => { resolveFetch = () => resolve({ ok: true }); })

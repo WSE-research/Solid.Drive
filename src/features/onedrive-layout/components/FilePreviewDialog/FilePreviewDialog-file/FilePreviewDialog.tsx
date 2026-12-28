@@ -4,6 +4,10 @@
  * {@link FilePreviewBody}, and lets Radix handle the overlay, focus
  * trap, Esc, and scroll lock.
  *
+ * The bytes come from another person's Pod. The object URL is built by
+ * `createPreviewSource`, which types them itself and drops the
+ * `Content-Type` the server sent.
+ *
  * @packageDocumentation
  */
 
@@ -12,6 +16,7 @@ import type { FunctionComponent } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useTranslation } from 'react-i18next';
 import { CloseIcon, DownloadIcon } from '@/features/onedrive-layout/icons';
+import { createPreviewSource } from '@/features/file-explorer/services/previewSource';
 import { FilePreviewBody } from './FilePreviewBody';
 import { IDLE_STATE, LOADING_STATE, UNKNOWN_ERROR_REASON, type LoadState } from './loadState';
 
@@ -33,8 +38,9 @@ interface FilePreviewDialogProps {
 }
 
 /**
- * Renders the modal shell, fetches the binary into an object URL, and
- * hands the result to {@link FilePreviewBody} for display.
+ * Renders the modal shell, fetches the binary into an object URL typed
+ * for `mediaType`, and hands the result to {@link FilePreviewBody} for
+ * display.
  *
  * @public
  */
@@ -68,8 +74,9 @@ export const FilePreviewDialog: FunctionComponent<FilePreviewDialogProps> = ({
         }
         const responseBody = await response.blob();
         if (cancelled) return;
-        createdObjectUrl = URL.createObjectURL(responseBody);
-        setLoad({ status: 'ready', objectUrl: createdObjectUrl });
+        const preview = createPreviewSource(responseBody, mediaType);
+        createdObjectUrl = preview.url;
+        setLoad({ status: 'ready', objectUrl: preview.url, kind: preview.kind });
       } catch (error) {
         if (cancelled) return;
         const reason = error instanceof Error ? error.message : UNKNOWN_ERROR_REASON;
@@ -80,7 +87,7 @@ export const FilePreviewDialog: FunctionComponent<FilePreviewDialogProps> = ({
       cancelled = true;
       if (createdObjectUrl) URL.revokeObjectURL(createdObjectUrl);
     };
-  }, [open, binaryUri, solidFetch]);
+  }, [open, binaryUri, mediaType, solidFetch]);
 
   const closeLabel = translate('oneDriveLayout.details.close', 'Close');
   const downloadLabel = translate('oneDriveLayout.action.download', 'Download');
@@ -118,7 +125,7 @@ export const FilePreviewDialog: FunctionComponent<FilePreviewDialogProps> = ({
               </Dialog.Close>
             </file-preview-actions>
           </file-preview-header>
-          <FilePreviewBody load={load} title={title} mediaType={mediaType} />
+          <FilePreviewBody load={load} title={title} />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

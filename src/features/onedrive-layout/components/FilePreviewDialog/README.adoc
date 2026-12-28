@@ -4,6 +4,8 @@ In app preview for a shared file. SharedView opens it when the user hits Open on
 
 The dialog fetches the binary with the session bound `solidFetch`, turns the blob into an object URL, and hands it to `FileMediaPreview` — the same component the My Files FileCard already uses for inline previews. Radix Dialog takes care of focus trap, Esc, overlay click, and scroll lock.
 
+The file comes from another person's Pod. The object URL is built by link:../../../file-explorer/services/previewSource/[previewSource] from `mediaType`: the app chooses its type and the element it is shown in, and drops the `Content-Type` the server sent. A file that gets no preview (SVG, archives, unknown types) shows a short notice instead; the Download button stays.
+
 There's a Download button in the header that just calls the `onDownload` passed in by the parent, so the in dialog Download and the toolbar Download stay one handler.
 
 == Props
@@ -16,7 +18,7 @@ There's a Download button in the header that just calls the `onDownload` passed 
 | `onOpenChange` | Fires when the user closes the dialog
 | `binaryUri` | URL the dialog fetches
 | `title` | Header text
-| `mediaType` | MIME type forwarded to `FileMediaPreview`
+| `mediaType` | Declared MIME type; decides the preview element and the type of the object URL
 | `solidFetch` | Session bound fetch
 | `onDownload` | Reused from the SharedView selection toolbar
 |===
@@ -24,7 +26,7 @@ There's a Download button in the header that just calls the `onDownload` passed 
 == Files
 
 `FilePreviewDialog-file/FilePreviewDialog.tsx`:: Owns the fetch lifecycle and the modal shell.
-`FilePreviewDialog-file/FilePreviewBody.tsx`:: Renders the loading, error, or ready branch.
+`FilePreviewDialog-file/FilePreviewBody.tsx`:: Renders the loading, error, no-preview, or ready branch.
 `FilePreviewDialog-file/loadState.ts`:: Load state union shared between the two.
 
 == Navigation
@@ -34,4 +36,5 @@ link:../[onedrive-layout/components]
 
 .Uses
 * link:../../../file-explorer/components/FileCard/[FileCard] for `FileMediaPreview`
+* link:../../../file-explorer/services/previewSource/[previewSource]
 * link:../../icons/[icons]

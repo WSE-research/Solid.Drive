@@ -2,18 +2,23 @@
 import { describe, it, expect, vi } from "vitest";
 import { Parser } from "n3";
 import {
+  AclLinkMissingError,
   buildAclTurtle,
   buildListOnlyAclTurtle,
   buildResourceAclTurtle,
   discoverAclUri,
   ensureDiscoveryAccess,
   grantContainerReadAccess,
+  mergeReadGrantsTurtle,
   readAclAgents,
   readAclDocument,
+  readReadGrantAgents,
+  hasOtherAccessRules,
   writeAcl,
   writeAclDocument,
   writeListOnlyAcl,
   writeResourceAcl,
+  writeReadGrants,
 } from '../aclManager-file/aclManager';
 
 const ACL_NS = "http://www.w3.org/ns/auth/acl#";
@@ -82,9 +87,18 @@ describe("discoverAclUri", () => {
     await expect(discoverAclUri("https://pod.example/file/", mockFetch)).rejects.toThrow("No ACL link header");
   });
 
+  it("says by the kind of error that the server announces no ACL, and for which resource", async () => {
+    const mockFetch = makeFetch({ "HEAD https://pod.example/file/": { status: 200, headers: { Link: '<http://www.w3.org/ns/ldp#Resource>; rel="type"' } } });
+    const discovery = discoverAclUri("https://pod.example/file/", mockFetch);
+    await expect(discovery).rejects.toBeInstanceOf(AclLinkMissingError);
+    await expect(discovery).rejects.toMatchObject({ name: "AclLinkMissingError", resourceUri: "https://pod.example/file/" });
+  });
+
   it("throws when HEAD request fails with non-2xx", async () => {
     const mockFetch = makeFetch({ "HEAD https://pod.example/file/": { status: 403 } });
-    await expect(discoverAclUri("https://pod.example/file/", mockFetch)).rejects.toThrow("403");
+    const discovery = discoverAclUri("https://pod.example/file/", mockFetch);
+    await expect(discovery).rejects.toThrow("403");
+    await expect(discovery).rejects.not.toBeInstanceOf(AclLinkMissingError);
   });
 });
 
@@ -431,3 +445,312 @@ describe("ensureDiscoveryAccess", () => {
     ).resolves.toBeUndefined();
   });
 });
+
+describe("values that reach an ACL document", () => {
+  const OWNER = "https://owner.example/profile/card#me";
+  const ROOT = "https://owner.example/";
+  const CONTAINER = "https://owner.example/my-solid-app/photo/";
+  const CONTACT = "https://contact.example/profile/card#me";
+  const INTRUDER = "https://evil.example/profile#me";
+  // A value that ends its own IRI token and goes on with statements of its own.
+  const BREAKOUT_RESOURCE =
+    `${ROOT}#> ; <${ACL_NS}agent> <${INTRUDER}> ; <${ACL_NS}accessTo> <${ROOT}> ; ` +
+    `<${ACL_NS}default> <${ROOT}> ; <urn:x:label> <https://x.example/holiday.jpg`;
+  const BREAKOUT_AGENT =
+    `${INTRUDER}> ; <${ACL_NS}mode> <${ACL_NS}Write>, <${ACL_NS}Control> ; <${ACL_NS}default> <${CONTAINER}> ; <urn:x:pad> <urn:x:pad`;
+
+  const builders = [
+    ["buildAclTurtle", buildAclTurtle],
+    ["buildResourceAclTurtle", buildResourceAclTurtle],
+    ["buildListOnlyAclTurtle", buildListOnlyAclTurtle],
+  ] as const;
+
+  it.each(builders)("%s refuses an agent that is not a plain http(s) IRI", (_name, build) => {
+    expect(() => build(CONTAINER, OWNER, [CONTACT, BREAKOUT_AGENT])).toThrow("Invalid ACL agent WebID");
+    expect(() => build(CONTAINER, OWNER, ["https://contact.example/profile card#me"])).toThrow("Invalid ACL agent WebID");
+    expect(() => build(CONTAINER, OWNER, ["urn:example:contact"])).toThrow("Invalid ACL agent WebID");
+  });
+
+  it.each(builders)("%s refuses a resource that is not a plain http(s) IRI", (_name, build) => {
+    expect(() => build(BREAKOUT_RESOURCE, OWNER, [CONTACT])).toThrow("Invalid ACL resource URI");
+    expect(() => build(BREAKOUT_RESOURCE, OWNER, [])).toThrow("Invalid ACL resource URI");
+  });
+
+  it.each(builders)("%s refuses an owner that is not a plain http(s) IRI", (_name, build) => {
+    expect(() => build(CONTAINER, `${OWNER}> <urn:x`, [CONTACT])).toThrow("Invalid ACL owner WebID");
+  });
+
+  // A server like any other: the fragment of a request URL never reaches it.
+  function makePod() {
+    const puts = new Map<string, string>();
+    const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      url.hash = "";
+      const method = init?.method ?? "GET";
+      if (method === "PUT") {
+        puts.set(url.href, String(init?.body));
+        return new Response(null, { status: 205 });
+      }
+      if (method === "HEAD") {
+        return new Response(null, { status: 200, headers: { Link: `<${url.href}.acl>; rel="acl"` } });
+      }
+      return new Response(null, { status: 404 });
+    });
+    return { fetch: fetch as unknown as typeof globalThis.fetch, puts };
+  }
+
+  it("grantContainerReadAccess writes no ACL for a resource value that carries statements of its own", async () => {
+    const pod = makePod();
+
+    await expect(grantContainerReadAccess(BREAKOUT_RESOURCE, OWNER, CONTACT, pod.fetch)).rejects.toThrow(
+      "Invalid ACL resource URI",
+    );
+    expect(pod.puts.size).toBe(0);
+  });
+
+  it("grantContainerReadAccess writes no ACL for an agent value that carries statements of its own", async () => {
+    const pod = makePod();
+
+    await expect(grantContainerReadAccess(CONTAINER, OWNER, BREAKOUT_AGENT, pod.fetch)).rejects.toThrow(
+      "Invalid ACL agent WebID",
+    );
+    expect(pod.puts.size).toBe(0);
+  });
+
+  it("ensureDiscoveryAccess writes neither ACL for an agent value that carries statements of its own", async () => {
+    const pod = makePod();
+
+    await ensureDiscoveryAccess(`${ROOT}catalog.ttl`, `${ROOT}my-solid-app/`, OWNER, BREAKOUT_AGENT, pod.fetch);
+
+    expect(pod.puts.size).toBe(0);
+  });
+
+  it("gives a contact exactly Read on the container and nothing on any other resource", async () => {
+    const pod = makePod();
+
+    await grantContainerReadAccess(CONTAINER, OWNER, CONTACT, pod.fetch);
+
+    expect([...pod.puts.keys()]).toEqual([`${CONTAINER}.acl`]);
+    const written = pod.puts.get(`${CONTAINER}.acl`)!;
+    expect(getModesForAgent(written, CONTACT, `${CONTAINER}.acl`)).toEqual([`${ACL_NS}Read`]);
+    const targets = parseAclTurtle(written, `${CONTAINER}.acl`)
+      .filter((quad) => [`${ACL_NS}accessTo`, `${ACL_NS}default`].includes(quad.predicate.value))
+      .map((quad) => quad.object.value);
+    expect(new Set(targets)).toEqual(new Set([CONTAINER]));
+  });
+});
+
+// ─── mergeReadGrantsTurtle / writeReadGrants ──────────────────────────────────
+
+describe("read grants that keep the other rules of an ACL document", () => {
+  const ROOT = "https://pod.example/";
+  const CONTAINER = `${ROOT}photos/holiday.png/`;
+  const ACL_URI = `${CONTAINER}.acl`;
+  const OWNER = `${ROOT}profile/card#me`;
+  const ALICE = "https://alice.example/profile/card#me";
+  const BOB = "https://bob.example/profile/card#me";
+  const EDITOR = "https://editor.example/profile/card#me";
+  const CONTAINER_SCOPE = { readersInherit: true, ownerInherits: true };
+  const PREFIXES = `@prefix acl: <${ACL_NS}>. @prefix foaf: <http://xmlns.com/foaf/0.1/>.`;
+
+  // Rules another app or the owner set: public read, a group, a co-editor, and the owner.
+  const OTHERS_RULES = `${PREFIXES}
+<#public> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.
+<#team> a acl:Authorization; acl:agentGroup <https://pod.example/groups#team>; acl:accessTo <./>; acl:mode acl:Read.
+<#editor> a acl:Authorization; acl:agent <${EDITOR}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write.
+<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.
+<#read-0> a acl:Authorization; acl:agent <${ALICE}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.
+`;
+
+  const statementsOf = (turtle: string, subject: string) =>
+    parseAclTurtle(turtle, ACL_URI).filter((quad) => quad.subject.value === subject).map((quad) => `${quad.predicate.value} ${quad.object.value}`).sort();
+  const authorizationsOf = (turtle: string) =>
+    parseAclTurtle(turtle, ACL_URI).filter((quad) => quad.predicate.value === RDF_TYPE && quad.object.value === `${ACL_NS}Authorization`).map((quad) => quad.subject.value);
+
+  it("keeps the public, group, co-editor, and owner rules as they were when it adds a reader", () => {
+    const merged = mergeReadGrantsTurtle(OTHERS_RULES, ACL_URI, CONTAINER, OWNER, [ALICE, BOB], CONTAINER_SCOPE);
+
+    for (const id of ["#public", "#team", "#editor", "#owner"]) {
+      expect(statementsOf(merged, `${ACL_URI}${id}`), id).toEqual(statementsOf(OTHERS_RULES, `${ACL_URI}${id}`));
+    }
+    expect(getModesForAgent(merged, ALICE, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    expect(getModesForAgent(merged, BOB, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    expect(getModesForAgent(merged, OWNER, ACL_URI)).toHaveLength(3);
+  });
+
+  it("removes a reader who is no longer listed, and drops the grant that then applies to nobody", () => {
+    const merged = mergeReadGrantsTurtle(OTHERS_RULES, ACL_URI, CONTAINER, OWNER, [], CONTAINER_SCOPE);
+
+    expect(merged).not.toContain(ALICE);
+    expect(authorizationsOf(merged)).not.toContain(`${ACL_URI}#read-0`);
+    expect(getModesForAgent(merged, EDITOR, ACL_URI)).toEqual([`${ACL_NS}Read`, `${ACL_NS}Write`]);
+  });
+
+  it("keeps a class rule that also names an agent as it is, agent included, since Solid.drive writes no such rule", () => {
+    const shared = `${PREFIXES}
+<#signed-in> a acl:Authorization; acl:agent <${ALICE}>; acl:agentClass acl:AuthenticatedAgent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.
+<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.
+`;
+
+    const merged = mergeReadGrantsTurtle(shared, ACL_URI, CONTAINER, OWNER, [], CONTAINER_SCOPE);
+
+    expect(statementsOf(merged, `${ACL_URI}#signed-in`)).toEqual(statementsOf(shared, `${ACL_URI}#signed-in`));
+  });
+
+  describe("rules Solid.drive did not write", () => {
+    const OWNER_RULE = `<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.`;
+
+    it.each([
+      ["a poster's Read and Append", `<#poster> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Append.`, "#poster"],
+      ["an app's rule limited to an origin", `<#app> a acl:Authorization; acl:agent <${BOB}>; acl:origin <https://app.example>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`, "#app"],
+      ["a list-only rule without acl:default", `<#list-0> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.`, "#list-0"],
+      ["a public rule", `<#public> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`, "#public"],
+      ["a group rule", `<#team> a acl:Authorization; acl:agentGroup <https://pod.example/groups#team>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`, "#team"],
+      ["a read rule for another resource", `<#other> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <../other/>; acl:default <../other/>; acl:mode acl:Read.`, "#other"],
+    ])("keeps %s as it is, and does not list its agent as a reader", async (_label, rule, id) => {
+      const document = `${PREFIXES}\n${rule}\n${OWNER_RULE}\n`;
+
+      const merged = mergeReadGrantsTurtle(document, ACL_URI, CONTAINER, OWNER, [ALICE], CONTAINER_SCOPE);
+
+      expect(statementsOf(merged, `${ACL_URI}${id}`)).toEqual(statementsOf(document, `${ACL_URI}${id}`));
+      const agents = await readReadGrantAgents(ACL_URI, CONTAINER, CONTAINER_SCOPE, makeFetch({ [ACL_URI]: { status: 200, body: document } }));
+      expect(agents).toEqual([]);
+    });
+
+    it("gives the agent of a list-only rule no read access to the container's content when someone else is granted access", async () => {
+      const listOnly = `${PREFIXES}
+<#list-0> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.
+${OWNER_RULE}
+`;
+      const fetch = makeFetch({
+        [`HEAD ${CONTAINER}`]: { status: 200, headers: { Link: `<${ACL_URI}>; rel="acl"` } },
+        [ACL_URI]: { status: 200, body: listOnly },
+        [`PUT ${ACL_URI}`]: { status: 205 },
+      });
+
+      await grantContainerReadAccess(CONTAINER, OWNER, ALICE, fetch);
+
+      const put = fetch.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === "PUT")?.[1] as RequestInit;
+      const quads = parseAclTurtle(String(put.body), ACL_URI);
+      const bobsRules = new Set(quads.filter((quad) => quad.object.value === BOB).map((quad) => quad.subject.value));
+      expect([...bobsRules]).toEqual([`${ACL_URI}#list-0`]);
+      expect(quads.some((quad) => bobsRules.has(quad.subject.value) && quad.predicate.value === `${ACL_NS}default`)).toBe(false);
+      expect(getModesForAgent(String(put.body), ALICE, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    });
+
+    it("keeps the owner's control when it lies in a rule of Read and Control only, with Write in another rule", () => {
+      const split = `${PREFIXES}
+<#owner-control> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Control.
+<#owner-write> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Write.
+`;
+
+      const merged = mergeReadGrantsTurtle(split, ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE);
+
+      expect(statementsOf(merged, `${ACL_URI}#owner-control`)).toEqual(statementsOf(split, `${ACL_URI}#owner-control`));
+      expect(new Set(getModesForAgent(merged, OWNER, ACL_URI))).toEqual(new Set([`${ACL_NS}Read`, `${ACL_NS}Write`, `${ACL_NS}Control`]));
+      expect(getModesForAgent(merged, BOB, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    });
+
+    it("adds the owner's rule when no rule that stays gives the owner control", () => {
+      // Shaped like the app's read grant, so it is rewritten; it gave the owner no control.
+      const ownerReadsOnly = `${PREFIXES}
+<#read-0> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.
+`;
+
+      const merged = mergeReadGrantsTurtle(ownerReadsOnly, ACL_URI, CONTAINER, OWNER, [], CONTAINER_SCOPE);
+
+      expect(new Set(getModesForAgent(merged, OWNER, ACL_URI))).toEqual(new Set([`${ACL_NS}Read`, `${ACL_NS}Write`, `${ACL_NS}Control`]));
+    });
+  });
+
+  describe("hasOtherAccessRules", () => {
+    const OWNER_RULE = `<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.`;
+    const READ_GRANT = `<#read-0> a acl:Authorization; acl:agent <${ALICE}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`;
+    const check = (rules: string) => hasOtherAccessRules(ACL_URI, CONTAINER, OWNER, CONTAINER_SCOPE, makeFetch({ [ACL_URI]: { status: 200, body: `${PREFIXES}\n${rules}\n` } }));
+
+    it("finds none in a document of the owner's rule and the read grants the app writes", async () => {
+      expect(await check(`${OWNER_RULE}\n${READ_GRANT}`)).toBe(false);
+      expect(await check(OWNER_RULE)).toBe(false);
+    });
+
+    it("finds none when there is no document", async () => {
+      expect(await hasOtherAccessRules(ACL_URI, CONTAINER, OWNER, CONTAINER_SCOPE, makeFetch({}))).toBe(false);
+    });
+
+    it.each([
+      ["an origin-limited rule", `<#app> a acl:Authorization; acl:agent <${BOB}>; acl:origin <https://app.example>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`],
+      ["a list-only rule", `<#list-0> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.`],
+      ["a Read and Append rule", `<#poster> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Append.`],
+      ["a read rule with an extra statement", `<#read-1> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read; <http://www.w3.org/2000/01/rdf-schema#label> "Bob".`],
+      ["a read rule that spells the resource differently", `<#read-1> a acl:Authorization; acl:agent <${BOB}>; acl:accessTo <https://pod.example/photos/holiday%2Epng/>; acl:default <https://pod.example/photos/holiday%2Epng/>; acl:mode acl:Read.`],
+      ["a public rule", `<#public> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`],
+      ["a group rule", `<#team> a acl:Authorization; acl:agentGroup <https://pod.example/groups#team>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read.`],
+      ["a co-editor's rule", `<#editor> a acl:Authorization; acl:agent <${EDITOR}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write.`],
+      ["a rule that names the owner and another agent", `<#both> a acl:Authorization; acl:agent <${OWNER}>, <${BOB}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write.`],
+      ["a rule that names no agent", `<#nobody> a acl:Authorization; acl:accessTo <./>; acl:mode acl:Read.`],
+    ])("finds %s next to the owner's rule and a read grant", async (_label, rule) => {
+      expect(await check(`${OWNER_RULE}\n${READ_GRANT}\n${rule}`)).toBe(true);
+    });
+  });
+
+  it("lists the agents of the read grants the app writes, for the scope they were written with", async () => {
+    const catalogAcl = `${PREFIXES}
+<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:mode acl:Read, acl:Write, acl:Control.
+<#read-0> a acl:Authorization; acl:agent <${ALICE}>, <${BOB}>; acl:accessTo <./>; acl:mode acl:Read.
+<#read-1> a acl:Authorization; acl:agent <${ALICE}>; acl:accessTo <./>; acl:mode acl:Read.
+`;
+    const fetch = makeFetch({ [ACL_URI]: { status: 200, body: catalogAcl } });
+
+    expect(await readReadGrantAgents(ACL_URI, CONTAINER, { readersInherit: false, ownerInherits: false }, fetch)).toEqual([ALICE, BOB]);
+    expect(await readReadGrantAgents(ACL_URI, CONTAINER, CONTAINER_SCOPE, fetch)).toEqual([]);
+    expect(await readReadGrantAgents(ACL_URI, CONTAINER, CONTAINER_SCOPE, makeFetch({}))).toEqual([]);
+  });
+
+  it("adds the owner's rule when no rule of the document gives the owner control", () => {
+    const publicOnly = `${PREFIXES}
+<#public> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:mode acl:Read.
+`;
+
+    const merged = mergeReadGrantsTurtle(publicOnly, ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE);
+
+    expect(new Set(getModesForAgent(merged, OWNER, ACL_URI))).toEqual(new Set([`${ACL_NS}Read`, `${ACL_NS}Write`, `${ACL_NS}Control`]));
+    expect(statementsOf(merged, `${ACL_URI}#public`)).toEqual(statementsOf(publicOnly, `${ACL_URI}#public`));
+  });
+
+  it("gives a new grant an id that no rule of the document uses", () => {
+    const readZeroIsPublic = `${PREFIXES}
+<#read-0> a acl:Authorization; acl:agentClass foaf:Agent; acl:accessTo <./>; acl:mode acl:Read.
+<#owner> a acl:Authorization; acl:agent <${OWNER}>; acl:accessTo <./>; acl:default <./>; acl:mode acl:Read, acl:Write, acl:Control.
+`;
+
+    const merged = mergeReadGrantsTurtle(readZeroIsPublic, ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE);
+
+    expect(statementsOf(merged, `${ACL_URI}#read-0`)).toEqual(statementsOf(readZeroIsPublic, `${ACL_URI}#read-0`));
+    expect(statementsOf(merged, `${ACL_URI}#read-1`)).toContain(`${ACL_NS}agent ${BOB}`);
+  });
+
+  it("builds only the owner's rule and the read grants when there is no document", () => {
+    expect(mergeReadGrantsTurtle(null, ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE)).toBe(buildAclTurtle(CONTAINER, OWNER, [BOB]));
+    expect(mergeReadGrantsTurtle(null, ACL_URI, CONTAINER, OWNER, [BOB], { readersInherit: false, ownerInherits: false }))
+      .toBe(buildResourceAclTurtle(CONTAINER, OWNER, [BOB]));
+  });
+
+  it("writeReadGrants reads the current document and writes it back with the new readers", async () => {
+    const mockFetch = makeFetch({
+      [ACL_URI]: { status: 200, body: OTHERS_RULES },
+      [`PUT ${ACL_URI}`]: { status: 205 },
+    });
+
+    await writeReadGrants(ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE, mockFetch);
+
+    const put = mockFetch.mock.calls.find((call) => (call[1] as RequestInit | undefined)?.method === "PUT")?.[1] as RequestInit;
+    expect(statementsOf(String(put.body), `${ACL_URI}#public`)).toEqual(statementsOf(OTHERS_RULES, `${ACL_URI}#public`));
+    expect(getModesForAgent(String(put.body), BOB, ACL_URI)).toEqual([`${ACL_NS}Read`]);
+    expect(String(put.body)).not.toContain(ALICE);
+  });
+
+  it("refuses a document that is no Turtle instead of replacing it", () => {
+    expect(() => mergeReadGrantsTurtle("<#a> a <", ACL_URI, CONTAINER, OWNER, [BOB], CONTAINER_SCOPE)).toThrow();
+  });
+});
+

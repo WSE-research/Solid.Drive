@@ -16,9 +16,14 @@ import { useTranslation } from "react-i18next";
 import type { AccessRequest } from "@/infrastructure/inbox/inboxAccess";
 import { useRequestNotifications } from "@/features/profile/contexts/RequestNotificationsContext";
 import { useRequesterProfile } from "@/features/profile/hooks/useRequesterProfile";
-import { buildRequestDescription } from "@/features/profile/utils/buildRequestDescription";
+import {
+  buildInvalidRequestNotice,
+  buildRequestDescription,
+  buildRequestTargetLine,
+} from "@/features/profile/utils/buildRequestDescription";
 import { DEFAULT_LOCALE, SHORT_DATE_FORMAT_OPTIONS } from "@/config";
 import { Avatar } from "@/shared/components/Avatar";
+import { ErrorBoundary } from "@/shared/components/ErrorBoundary";
 import { getInitial, truncateDisplayName } from "@/shared/utils";
 
 const CHEVRON_STYLE_OPEN: CSSProperties = {
@@ -77,6 +82,8 @@ const RequestItem: FunctionComponent<RequestItemProps> = ({
   const [translate] = useTranslation();
   const formattedDate = formatTimestamp(request.timestamp);
   const description = buildRequestDescription(request, translate);
+  const targetLine = buildRequestTargetLine(request, translate);
+  const invalidNotice = buildInvalidRequestNotice(request, translate);
 
   const handleApprove = () => onApprove(request);
   const handleDeny = () => onDeny(request);
@@ -85,18 +92,56 @@ const RequestItem: FunctionComponent<RequestItemProps> = ({
     <requests-panel-item
       ref={itemRef}
       data-highlighted={highlighted ? "true" : undefined}
+      data-invalid={invalidNotice ? "true" : undefined}
     >
       <RequesterRow webId={request.requesterWebId} />
       <p className="requests-panel__description">{description}</p>
+      {targetLine && <p className="requests-panel__target">{targetLine}</p>}
+      {invalidNotice && (
+        <p className="requests-panel__invalid" role="note">
+          {invalidNotice}
+        </p>
+      )}
       {formattedDate && <p className="requests-panel__timestamp">{formattedDate}</p>}
       <requests-panel-actions>
+        {!invalidNotice && (
+          <button
+            className="btn btn--primary btn--small"
+            onClick={handleApprove}
+            disabled={isBusy}
+          >
+            {translate("requestsPanel.approve")}
+          </button>
+        )}
         <button
-          className="btn btn--primary btn--small"
-          onClick={handleApprove}
+          className="btn btn--delete btn--small"
+          onClick={handleDeny}
           disabled={isBusy}
         >
-          {translate("requestsPanel.approve")}
+          {translate("requestsPanel.deny")}
         </button>
+      </requests-panel-actions>
+    </requests-panel-item>
+  );
+};
+
+/**
+ * Stand-in for a {@link RequestItem} that failed to render. Shows nothing
+ * of the request, so nothing in it can fail again, and keeps Deny so the
+ * message can still be removed from the inbox.
+ */
+const UnreadableRequestItem: FunctionComponent<
+  Pick<RequestItemProps, "request" | "onDeny" | "isBusy">
+> = ({ request, onDeny, isBusy }) => {
+  const [translate] = useTranslation();
+  const handleDeny = () => onDeny(request);
+
+  return (
+    <requests-panel-item data-unreadable="true">
+      <p className="requests-panel__invalid" role="note">
+        {translate("requestsPanel.unreadableRequest")}
+      </p>
+      <requests-panel-actions>
         <button
           className="btn btn--delete btn--small"
           onClick={handleDeny}
@@ -207,17 +252,28 @@ export const RequestsPanel: FunctionComponent = () => {
             </p>
           )}
           {!loading &&
-            requests.map((request) => (
-              <RequestItem
-                key={request.messageUri}
-                request={request}
-                onApprove={approve}
-                onDeny={deny}
-                isBusy={busyMessageUri === request.messageUri}
-                highlighted={request.messageUri === selectedRequestId}
-                itemRef={registerItem(request.messageUri)}
-              />
-            ))}
+            requests.map((request) => {
+              const isBusy = busyMessageUri === request.messageUri;
+              // One request that cannot be rendered must not take the
+              // panel down, and has to stay deniable.
+              return (
+                <ErrorBoundary
+                  key={request.messageUri}
+                  fallback={
+                    <UnreadableRequestItem request={request} onDeny={deny} isBusy={isBusy} />
+                  }
+                >
+                  <RequestItem
+                    request={request}
+                    onApprove={approve}
+                    onDeny={deny}
+                    isBusy={isBusy}
+                    highlighted={request.messageUri === selectedRequestId}
+                    itemRef={registerItem(request.messageUri)}
+                  />
+                </ErrorBoundary>
+              );
+            })}
           {!loading && (
             <button
               className="btn btn--ghost btn--small requests-panel__refresh"

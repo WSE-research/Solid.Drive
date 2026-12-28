@@ -52,6 +52,19 @@ function buildEmptyCatalogTurtle(catalogUri: string): string {
 `;
 }
 
+/**
+ * A Turtle string literal of `text`, quotes included: backslashes, double
+ * quotes and line breaks are escaped, so any title stays one literal.
+ */
+function turtleString(text: string): string {
+  const escaped = text
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r");
+  return `"${escaped}"`;
+}
+
 const SDCAT_NAMESPACE = "https://purl.org/solid-drive/catalog#";
 const FOLDER_CLASS_URI = `${SDCAT_NAMESPACE}Folder`;
 
@@ -172,7 +185,7 @@ export type SeedFileArgs = {
   authedFetch: typeof fetch;
   /** Pod the file is uploaded into. */
   pod: PodIdentity;
-  /** File name; used both for the container slug and for the binary resource name. */
+  /** File name; names both the file's container and the file in it, encoded as Solid.Drive stores them. */
   fileName: string;
   /** schema.org dataset class IRI; recorded in `dcterms:conformsTo`. */
   classUri: string;
@@ -203,9 +216,9 @@ export type SeededFile = {
  */
 export async function seedFile(args: SeedFileArgs): Promise<SeededFile> {
   const { authedFetch, pod, fileName, classUri, mediaType, title, asset } = args;
-  const slug = encodeURIComponent(fileName);
-  const containerUri = `${pod.appContainer}${slug}/`;
-  const binaryUri = `${containerUri}${slug}`;
+  const segment = encodeURIComponent(fileName);
+  const containerUri = `${pod.appContainer}${segment}/`;
+  const binaryUri = `${containerUri}${segment}`;
   const instanceUri = `${containerUri}index.ttl`;
 
   const body = readFileSync(join(HELPERS_DIR, "..", "fixtures", "assets", asset));
@@ -228,7 +241,7 @@ export async function seedFile(args: SeedFileArgs): Promise<SeededFile> {
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 <> a <${classUri}> ;
-  schema:name "${title.replace(/"/g, '\\"')}" ;
+  schema:name ${turtleString(title)} ;
   schema:encodingFormat "${mediaType}" ;
   schema:contentSize "${body.byteLength}" ;
   schema:uploadDate "${new Date().toISOString()}"^^xsd:dateTime ;
@@ -255,7 +268,7 @@ INSERT DATA {
   <${pod.catalogUri}> dcat:dataset <${instanceUri}> .
   <${instanceUri}> a dcat:Dataset ;
     dcterms:conformsTo <${classUri}> ;
-    dcterms:title "${title.replace(/"/g, '\\"')}" ;
+    dcterms:title ${turtleString(title)} ;
     dcterms:modified "${new Date().toISOString()}"^^xsd:dateTime ;
     dcterms:publisher <${pod.webId}> ;
     sd:hasParent <${pod.appContainer}> ;
@@ -276,6 +289,95 @@ INSERT DATA {
   }
 
   return { instanceUri, binaryUri, containerUri };
+}
+
+/** One catalog row for {@link seedCatalogRows}. */
+export type CatalogRowSeed = {
+  /** The item's name; names its container, encoded as Solid.Drive stores it. */
+  name: string;
+  /** Written to `dcterms:title`. */
+  title: string;
+  /** Written to `dcterms:modified`. */
+  modified: Date;
+  /** A folder gets a folder row and an empty container; a file gets a file row only, without a file behind it. */
+  folder?: boolean;
+  /** The container the item is in; the app container when left out. */
+  parentUri?: string;
+};
+
+/**
+ * Writes many catalog rows at once, with the modified dates given, for the
+ * lists that only read the catalog (Recent, Home's folders). A file row has
+ * the shape {@link seedFile} writes, but no `index.ttl` and no binary, so it
+ * must not be opened. A folder row has the shape the app's "New folder"
+ * writes, and its container is created, so it opens in My Files.
+ *
+ * @param authedFetch - DPoP-bound fetch authenticated as the pod owner
+ * @param pod - the pod whose catalog gets the rows
+ * @param rows - the rows to write
+ * @returns the row addresses: a file's `index.ttl`, a folder's container
+ */
+export async function seedCatalogRows(
+  authedFetch: typeof fetch,
+  pod: PodIdentity,
+  rows: readonly CatalogRowSeed[],
+): Promise<string[]> {
+  await ensureCatalogExists(authedFetch, pod);
+  const statements: string[] = [];
+  const uris: string[] = [];
+  for (const row of rows) {
+    const parentUri = row.parentUri ?? pod.appContainer;
+    const segment = encodeURIComponent(row.name);
+    const title = turtleString(row.title);
+    const modified = `"${row.modified.toISOString()}"^^xsd:dateTime`;
+    if (row.folder) {
+      const folderUri = `${parentUri}${segment}/`;
+      const put = await authedFetch(folderUri, { method: "PUT", headers: { "Content-Type": TURTLE }, body: "" });
+      if (!put.ok) throw new Error(`PUT ${folderUri} returned ${put.status}`);
+      statements.push(`  <${pod.catalogUri}> dcat:dataset <${folderUri}> .
+  <${folderUri}> a dcat:Dataset, sd:Folder ;
+    dcterms:conformsTo <${FOLDER_CLASS_URI}> ;
+    dcterms:title ${title} ;
+    dcterms:modified ${modified} ;
+    dcterms:publisher <${pod.webId}> ;
+    sd:hasParent <${parentUri}> .`);
+      uris.push(folderUri);
+      continue;
+    }
+    const instanceUri = `${parentUri}${segment}/index.ttl`;
+    const distUri = `${instanceUri}#distribution`;
+    statements.push(`  <${pod.catalogUri}> dcat:dataset <${instanceUri}> .
+  <${instanceUri}> a dcat:Dataset ;
+    dcterms:conformsTo <http://schema.org/DigitalDocument> ;
+    dcterms:title ${title} ;
+    dcterms:modified ${modified} ;
+    dcterms:publisher <${pod.webId}> ;
+    sd:hasParent <${parentUri}> ;
+    dcat:distribution <${distUri}> .
+  <${distUri}> a dcat:Distribution ;
+    dcat:accessURL <${parentUri}${segment}/${segment}> ;
+    dcat:mediaType "application/pdf" ;
+    dcat:byteSize 0 .`);
+    uris.push(instanceUri);
+  }
+
+  const sparqlUpdate = `PREFIX dcat: <http://www.w3.org/ns/dcat#>
+PREFIX dcterms: <http://purl.org/dc/terms/>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX sd: <${SDCAT_NAMESPACE}>
+
+INSERT DATA {
+${statements.join("\n")}
+}`;
+  const response = await authedFetch(pod.catalogUri, {
+    method: "PATCH",
+    headers: { "Content-Type": SPARQL_UPDATE },
+    body: sparqlUpdate,
+  });
+  if (!response.ok) {
+    throw new Error(`PATCH ${pod.catalogUri} returned ${response.status} ${response.statusText}`);
+  }
+  return uris;
 }
 
 async function discoverAclUri(authedFetch: typeof fetch, resourceUri: string): Promise<string> {
@@ -550,7 +652,8 @@ export async function unshareFileWith(
 
 /**
  * Adds the contact to the viewer's profile via `foaf:knows`, so the viewer's
- * Contacts list picks them up the same way `addContact` does in production.
+ * Contacts list picks them up the same way `addContact` does in production:
+ * stated about the viewer's full WebID, not about `<#me>`.
  *
  * @param authedFetch - DPoP-bound fetch authenticated as the viewer
  * @param viewerWebId - WebID of the viewer whose profile is being patched
@@ -562,7 +665,36 @@ export async function addContact(
   contactWebId: string,
 ): Promise<void> {
   const profileDocUri = viewerWebId.split("#")[0];
-  await patchProfile(authedFetch, profileDocUri, `<#me> foaf:knows <${contactWebId}> .`);
+  await patchProfile(authedFetch, profileDocUri, `<${viewerWebId}> foaf:knows <${contactWebId}> .`);
+}
+
+/**
+ * Removes a contact that {@link addContact} added, so a contact a test
+ * made up does not stay in the profile for the next tests.
+ *
+ * @param authedFetch - DPoP-bound fetch authenticated as the viewer
+ * @param viewerWebId - WebID of the viewer whose profile is being patched
+ * @param contactWebId - WebID being removed as a contact
+ */
+export async function removeContact(
+  authedFetch: typeof fetch,
+  viewerWebId: string,
+  contactWebId: string,
+): Promise<void> {
+  const profileDocUri = viewerWebId.split("#")[0];
+  const body = `@prefix foaf: <http://xmlns.com/foaf/0.1/> .
+@prefix solid: <http://www.w3.org/ns/solid/terms#> .
+
+<> a solid:InsertDeletePatch;
+  solid:deletes { <${viewerWebId}> foaf:knows <${contactWebId}> . } .`;
+  const response = await authedFetch(profileDocUri, {
+    method: "PATCH",
+    headers: { "Content-Type": N3_PATCH },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(`PATCH ${profileDocUri} returned ${response.status} ${response.statusText}`);
+  }
 }
 
 /**
@@ -588,6 +720,45 @@ export async function postCatalogAccessRequest(
 <> a solid:CatalogAccessRequest ;
    acl:agent <${requesterWebId}> ;
    acl:accessTo <${contactWebId}> ;
+   dcterms:created "${new Date().toISOString()}"^^xsd:dateTime .
+`;
+  const response = await requesterFetch(targetInboxUri, {
+    method: "POST",
+    headers: { "Content-Type": TURTLE },
+    body,
+  });
+  if (!response.ok) {
+    throw new Error(
+      `POST ${targetInboxUri} returned ${response.status} ${response.statusText}`,
+    );
+  }
+}
+
+/**
+ * Posts a file-level access request to a contact's inbox, naming any
+ * resource as its target. Like {@link postCatalogAccessRequest}, this
+ * writes the message directly, so a test can send a request the app's own
+ * "Request" button would never produce.
+ *
+ * @param requesterFetch - DPoP-bound fetch authenticated as the requester
+ * @param targetInboxUri - the inbox container URI to POST into
+ * @param requesterWebId - the requester's WebID, written as `acl:agent`
+ * @param resourceUri - the resource the request asks for, written as `acl:accessTo`
+ */
+export async function postFileAccessRequest(
+  requesterFetch: typeof fetch,
+  targetInboxUri: string,
+  requesterWebId: string,
+  resourceUri: string,
+): Promise<void> {
+  const body = `@prefix acl: <http://www.w3.org/ns/auth/acl#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix solid: <http://www.w3.org/ns/solid/access#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<> a solid:FileAccessRequest ;
+   acl:agent <${requesterWebId}> ;
+   acl:accessTo <${resourceUri}> ;
    dcterms:created "${new Date().toISOString()}"^^xsd:dateTime .
 `;
   const response = await requesterFetch(targetInboxUri, {

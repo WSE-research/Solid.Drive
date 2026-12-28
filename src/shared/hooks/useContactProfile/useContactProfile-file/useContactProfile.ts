@@ -6,8 +6,8 @@
  * all three render the same name and avatar for a given WebID.
  */
 
-import { useResource, useSubject } from "@ldo/solid-react";
-import { SolidProfileShapeType } from "@/.ldo/solidProfile.shapeTypes";
+import { useProfileFacts } from "@/shared/hooks/useProfileFacts";
+import { useProfileDocument } from "@/shared/hooks/useProfileDocument";
 import { getInitial, getProfileDisplayName } from "@/shared/utils";
 
 /**
@@ -40,22 +40,21 @@ function isResourceLoading(resource: unknown): boolean {
 
 /**
  * Loads a contact's Solid profile and exposes the fields a row needs to
- * render. Splits the WebID fragment so `useResource` always points at
- * the profile document, and runs through the shared display-name helper
- * so every caller produces the same name and initial.
+ * render. Loads the profile document through `useProfileDocument`, the
+ * name `useProfileFacts` reads it from, and runs through the shared
+ * display-name helper so every caller produces the same name and initial.
  *
  * @param webId - Contact WebID (with or without `#me` fragment).
  *
  * @public
  */
 export function useContactProfile(webId: string): ContactProfileView {
-  const profileDocumentUri = webId.split("#")[0];
-  const profileResource = useResource(profileDocumentUri);
-  const profile = useSubject(SolidProfileShapeType, webId);
-  const displayName = getProfileDisplayName(profile ?? undefined, webId);
+  const profileResource = useProfileDocument(webId);
+  const profile = useProfileFacts(webId);
+  const displayName = getProfileDisplayName(profile, webId);
   return {
     displayName,
-    avatarUrl: profile?.img?.["@id"],
+    avatarUrl: profile?.img,
     initial: getInitial(displayName),
     isLoading: isResourceLoading(profileResource),
   };

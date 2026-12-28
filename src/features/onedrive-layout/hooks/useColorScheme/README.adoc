@@ -3,9 +3,9 @@
 Reads and persists the user's accent *color scheme* for the OneDrive
 layout: `indigo` (default), `emerald`, `amber`, or `rose`.
 
-Orthogonal to link:../useThemePreference/[useThemePreference] (dark/light):
+Orthogonal to link:../useThemePreference/[useThemePreference] (style and appearance):
 the scheme only re-tints the accent and brand design tokens, so it
-combines with either theme. The value is stored in `localStorage` under
+combines with every style and appearance. The value is stored in `localStorage` under
 `solid-drive.color-scheme` and mirrored onto `document.documentElement`
 as `data-scheme="…"`, which the `OneDriveLayout.schemes.css` token
 overrides key off.

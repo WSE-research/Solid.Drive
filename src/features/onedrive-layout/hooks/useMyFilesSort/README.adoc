@@ -1,6 +1,6 @@
 = useMyFilesSort
 
-Tracks the current sort order for the My Files table.
+Tracks the current sort order for the My Files table. The toolbar Sort menu and the column header buttons of the table both write to it, and it is kept when the user navigates into another folder.
 Persists for the browser session in `sessionStorage`, so a reload inside the same tab restores the user's choice and a new tab starts on the default.
 
 Defaults to `{ key: 'name', direction: 'asc' }`.

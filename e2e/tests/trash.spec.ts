@@ -71,12 +71,15 @@ async function findTrashItemContainerUri(
  * disappears from its original folder.
  *
  * @param alreadyInFolder Whether the page is already inside `my-solid-app`.
- * 
+ * @param settleTimeout How long the move may take after the confirmation.
+ *   A file takes a few requests; a container that is moved as a whole
+ *   folder takes many more, so its callers pass a longer limit.
  */
 async function moveToBinViaUi(
   page: import("@playwright/test").Page,
   title: string,
   alreadyInFolder = false,
+  settleTimeout: number = UI_TIMEOUTS.medium,
 ): Promise<void> {
   if (!alreadyInFolder) {
     await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
@@ -86,23 +89,24 @@ async function moveToBinViaUi(
   await fileRow.click();
   await page.locator("selection-actions").getByRole("button", { name: "Move to bin", exact: true }).click();
   await page.locator("confirm-dialog").getByRole("button", { name: "Confirm" }).click();
-  await expect(fileRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+  await expect(fileRow).toHaveCount(0, { timeout: settleTimeout });
   // The row can disappear from a live container listing before the soft
   // delete's own catalog/tombstone writes have landed; the success toast
   // only fires once that full write has settled, so callers that close
   // the page or navigate away right after this must wait for it too.
-  await expect(page.locator(".toast").last()).toContainText("moved to the Recycle bin", { timeout: UI_TIMEOUTS.medium });
+  await expect(page.locator(".toast").last()).toContainText("moved to the Recycle bin", { timeout: settleTimeout });
   await shot(page, `${title} moved to recycle bin`);
 }
 
 /**
  * Creates a folder via the Create menu, in whatever container is currently
- * open, and returns its (already slug-shaped) name.
+ * open, and returns its name. The name needs no URL encoding, so it is also
+ * the folder's last path segment.
  */
 async function createFolderViaUi(page: import("@playwright/test").Page): Promise<string> {
   const folderName = `e2e-folder-${Date.now()}`;
   await page
-    .locator("nav-rail")
+    .locator("create-slot")
     .getByRole("button", { name: "Create or upload", exact: true })
     .click();
   await page.getByRole("menuitem", { name: "New folder" }).click();
@@ -165,6 +169,60 @@ test("Restore returns a folder to My Files and removes it from the Recycle bin",
   await shot(after.page, `${folderName} back at its original location`);
 
   await after.close();
+});
+
+test("Move to bin on a folder of another app that is shown as a file keeps everything in it, and Restore brings it all back", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.long);
+
+  // An address book as another Solid app lays it out: an index.ttl next to
+  // data files and a subfolder. It has no catalog row. Because it holds an
+  // index.ttl, My Files shows the folder as a file.
+  const name = `contacts-${Date.now()}`;
+  const book = `${peach.pod.appContainer}${name}/`;
+  // Path, Turtle body, and a word of the body to recognize it by (the server re-serializes Turtle).
+  const resources: Array<[path: string, body: string, marker: string]> = [
+    ["index.ttl", '<#this> a <http://www.w3.org/2006/vcard/ns#AddressBook> .', "AddressBook"],
+    ["people.ttl", '<#index> <http://purl.org/dc/terms/title> "People" .', "People"],
+    ["groups.ttl", '<#index> <http://purl.org/dc/terms/title> "Groups" .', "Groups"],
+    ["Person/a1/index.ttl", '<#this> <http://www.w3.org/2006/vcard/ns#fn> "Ada" .', "Ada"],
+  ];
+  for (const [path, body] of resources) {
+    const put = await peach.authedFetch(`${book}${path}`, { method: "PUT", headers: { "Content-Type": "text/turtle" }, body });
+    expect(put.ok).toBe(true);
+  }
+
+  const { page, close } = await freshLogin(browser, peach);
+  await openMyFiles(page);
+  // The address book goes to the Recycle Bin as a whole folder (copy of
+  // every resource, catalog snapshot, tombstone), which on a busy CI runner
+  // takes longer than a single file.
+  await moveToBinViaUi(page, name, false, UI_TIMEOUTS.long * 2);
+
+  // Nothing is left in place, and every resource is in the trash entry: none exists nowhere.
+  expect((await peach.authedFetch(book)).status).toBe(404);
+  const trashItem = await findTrashItemContainerUri(peach.authedFetch, peach.pod, name);
+  for (const [path, , marker] of resources) {
+    const trashed = await peach.authedFetch(`${trashItem}payload/${path}`);
+    expect(trashed.status).toBe(200);
+    expect(await trashed.text()).toContain(marker);
+  }
+
+  await navigateToView(page, "Recycle bin");
+  const trashRow = page.locator("trash-row").filter({ hasText: name });
+  await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await shot(page, "folder of another app in the recycle bin");
+
+  await trashRow.getByRole("button", { name: /^Restore/ }).click();
+  await expect(trashRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+  await expect(page.locator(".toast").last()).toContainText(name);
+
+  for (const [path, , marker] of resources) {
+    const restored = await peach.authedFetch(`${book}${path}`);
+    expect(restored.status).toBe(200);
+    expect(await restored.text()).toContain(marker);
+  }
+
+  await close();
 });
 
 test("Delete permanently from the Recycle bin removes a trashed folder for good", async ({ browser, peach }) => {
@@ -242,23 +300,92 @@ test("Restore returns the file to My Files, removes it from the Recycle bin, and
 });
 
 /**
+ * Names whose URL needs encoding. The upload's description document is
+ * written by LDO, which only these end-to-end tests run for real, so each
+ * escape (`%20`, `%23`, `%25`, `%2B`) goes through it once.
+ */
+const AWKWARD_NAMES = [
+  { label: "# and a space", fileName: (stamp: number) => `Track #${stamp}.mp3` },
+  { label: "a percent sign", fileName: (stamp: number) => `100% done ${stamp}.txt` },
+  { label: "a plus sign", fileName: (stamp: number) => `a+b ${stamp}.txt` },
+];
+
+for (const { label, fileName: nameFor } of AWKWARD_NAMES) {
+  test(`A file whose name holds ${label} is stored where its row says, and comes back to the same URL from the Recycle bin`, async ({ browser, peach }) => {
+    test.setTimeout(TEST_TIMEOUTS.long);
+
+    const fileName = nameFor(Date.now());
+    const segment = encodeURIComponent(fileName);
+    const binaryUri = `${peach.pod.appContainer}${segment}/${segment}`;
+    const content = "not really audio";
+
+    const { page, close } = await freshLogin(browser, peach);
+    await openMyFiles(page);
+    await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
+    await page.locator("create-slot").getByRole("button", { name: "Create or upload", exact: true }).click();
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("menuitem", { name: "Upload files" }).click();
+    await (await chooser).setFiles({ name: fileName, mimeType: "text/plain", buffer: Buffer.from(content) });
+    // One file opens the upload form, which asks for a title.
+    await page.getByPlaceholder("Add a title…").fill(fileName);
+    await page.getByRole("button", { name: "Upload", exact: true }).click();
+
+    // The row shows up without a reload, and the URL the catalog names holds the file.
+    await expect(page.locator(".odl-files-row--file").filter({ hasText: fileName })).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await shot(page, `file with ${label} in its name uploaded`);
+    const stored = await peach.authedFetch(binaryUri);
+    expect(stored.status).toBe(200);
+    expect(await stored.text()).toBe(content);
+
+    await moveToBinViaUi(page, fileName, true);
+    expect((await peach.authedFetch(binaryUri)).status).toBe(404);
+
+    await navigateToView(page, "Recycle bin");
+    const trashRow = page.locator("trash-row").filter({ hasText: fileName });
+    await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+    await trashRow.getByRole("button", { name: /^Restore/ }).click();
+    await expect(trashRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+    await shot(page, `file with ${label} in its name restored`);
+
+    const restored = await peach.authedFetch(binaryUri);
+    expect(restored.status).toBe(200);
+    expect(await restored.text()).toBe(content);
+
+    await close();
+  });
+}
+
+/**
  * Deletes "Holiday Snapshot", recreates a file under the exact same name,
  * and returns a fresh browser context sitting on the Recycle bin with the
  * trashed item's Restore button ready to click. The shared setup for every
  * restore-conflict test below.
+ *
+ * @param shareWithWebId When given, the file is shared with this contact
+ * before it is deleted, so the trash entry carries an access-rule snapshot.
  */
 async function setUpRestoreConflict(
   browser: import("@playwright/test").Browser,
   peach: import("../helpers/fixtures").UserFixture,
-): Promise<{ page: import("@playwright/test").Page; close: () => Promise<void>; trashRow: import("@playwright/test").Locator }> {
+  shareWithWebId?: string,
+): Promise<{
+  page: import("@playwright/test").Page;
+  close: () => Promise<void>;
+  trashRow: import("@playwright/test").Locator;
+  /** The file as it was before it was deleted. */
+  trashed: import("../helpers/seed").SeededFile;
+}> {
   const fileName = `holiday-${Date.now()}.png`;
-  await seedFile({
+  const trashed = await seedFile({
     authedFetch: peach.authedFetch,
     pod: peach.pod,
     fileName,
     title: "Holiday Snapshot",
     ...SEEDED_FILE,
   });
+  if (shareWithWebId) {
+    await shareFileWith(peach.authedFetch, peach.pod, shareWithWebId, trashed.containerUri);
+  }
 
   const started = await freshLogin(browser, peach);
   await openMyFiles(started.page);
@@ -289,7 +416,7 @@ async function setUpRestoreConflict(
   await expect(dialog).toBeVisible({ timeout: UI_TIMEOUTS.medium });
   await expect(dialog).toContainText('"Holiday Snapshot" already exists');
 
-  return { page, close, trashRow };
+  return { page, close, trashRow, trashed };
 }
 
 test("Restore conflict: cancelling leaves both the trashed and the current version untouched", async ({ browser, peach }) => {
@@ -304,7 +431,7 @@ test("Restore conflict: cancelling leaves both the trashed and the current versi
   // Nothing moved: the trashed copy is still there, and My Files still
   // shows exactly the one file that was already occupying the location.
   await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
-  await navigateToView(page, "My Files");
+  await navigateToView(page, "My files");
   await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
   await expect(page.locator(".odl-files-row--file").filter({ hasText: "Holiday Snapshot" })).toHaveCount(1, { timeout: UI_TIMEOUTS.medium });
   await shot(page, "restore conflict cancelled");
@@ -332,6 +459,34 @@ test("Restore conflict: keep both restores the trashed file alongside the curren
   await shot(after.page, "restore conflict kept both");
 
   await after.close();
+});
+
+test("Restore conflict: keep both of a shared file leaves the owner in control of the restored copy, and the contact can still read it", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.long);
+
+  const { page, close, trashRow, trashed } = await setUpRestoreConflict(browser, peach, parni.pod.webId);
+
+  await page.locator(".odl-dialog--restore-conflict").getByRole("button", { name: "Keep both" }).click();
+  await expect(trashRow).toHaveCount(0, { timeout: UI_TIMEOUTS.medium });
+  // The last toast is the success message: no warning that sharing was not restored follows it.
+  await expect(page.locator(".toast").last()).toContainText("Holiday Snapshot");
+  await shot(page, "shared file restored next to the current one");
+  await close();
+
+  // The restored copy has a new URL, and its saved access rule was written
+  // for the old one. Restored unchanged, nothing in the rule would apply
+  // to the copy, and the server would refuse everyone, the owner included.
+  const restoredContainerUri = `${trashed.containerUri.replace(/\/$/, "")}%20(restored)/`;
+  const restoredBinaryUri = `${restoredContainerUri}${trashed.binaryUri.slice(trashed.containerUri.length)}`;
+  expect((await peach.authedFetch(restoredBinaryUri)).status).toBe(200);
+  const restoredAcl = await peach.authedFetch(`${restoredContainerUri}.acl`);
+  expect(restoredAcl.status).toBe(200);
+  const restoredAclBody = await restoredAcl.text();
+  expect(restoredAclBody).toContain(`<${restoredContainerUri}>`);
+  expect(restoredAclBody).not.toContain(`<${trashed.containerUri}>`);
+  expect((await parni.authedFetch(restoredBinaryUri)).status).toBe(200);
+  // The owner can also remove it again.
+  expect((await peach.authedFetch(restoredBinaryUri, { method: "DELETE" })).ok).toBe(true);
 });
 
 test("Restore conflict: replace moves the current file to the Recycle bin and restores the trashed one in its place", async ({ browser, peach }) => {

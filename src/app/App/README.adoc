@@ -2,7 +2,8 @@
 
 Root component. Sets up providers and picks the shell the user sees.
 
-The provider stack is always the same: `<BrowserRouter>` > `<BrowserSolidLdoProvider>` > `<NotificationProvider>` > `<RequestNotificationsGate>`.
+The provider stack is always the same: `<BrowserRouter>` > `<BrowserSolidLdoProvider>` > `<NotificationProvider>` > `<ErrorBoundary>` > `<RequestNotificationsGate>`.
+The link:../../shared/components/ErrorBoundary/[ErrorBoundary] around the shell shows a message when rendering or an effect below it fails, instead of leaving the page blank.
 What changes is what gets rendered inside it, based on auth state and the saved layout preference.
 
 == Which shell renders

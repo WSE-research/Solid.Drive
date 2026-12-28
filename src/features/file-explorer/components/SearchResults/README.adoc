@@ -5,7 +5,8 @@ Flat list of catalog entries shown while the user is actively searching.
 == Behaviour
 
 . When `results` is empty, shows an empty-state with the query interpolated via `fileExplorer.searchNoResults`.
-. Otherwise renders a pluralized match count (`fileExplorer.searchMatchCount` with i18next `_one` / `_other` plural keys) followed by one link:../FileCard/[FileCard] per entry; each entry URI is converted to a container URI with `toContainerUri`.
+. Otherwise renders a pluralized match count (`fileExplorer.searchMatchCount` with i18next `_one` / `_other` plural keys) followed by one link:../FileCard/[FileCard] per entry that link:../../../../infrastructure/solid/catalogRowTarget/[catalogRowTarget] accepts. A file row's card is for the file's own container and gets the row, so that its delete and share act only when the container holds that one file. A folder row's card is for the folder, without a row, as before.
+. An entry the rule refuses, such as a row of another app for a plain file in a folder or for the profile, gets no card and so no delete or share action; it shows its title and why Solid.drive does not act on it (`catalogRowTarget.detailsNotice`). Before, such a row got a card for its parent container, named after that folder and offering a download of the first file in it.
 
 == Props
 
@@ -16,6 +17,7 @@ Flat list of catalog entries shown while the user is actively searching.
 | `query`       | `string`         | Debounced query used for the empty-state message
 | `results`     | `CatalogEntry[]` | Matching entries from link:../../hooks/useFileSearch/[useFileSearch]
 | `catalogUri`  | `string`         | Catalog URI passed through to each `FileCard`
+| `rowContext`  | `RowTargetContext` | Storage root, WebID, and catalog, to check each entry against the rule for catalog rows
 |===
 
 == Navigation

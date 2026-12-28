@@ -1,10 +1,12 @@
 # Auto-merge Dependabot patch/minor PRs once the required status checks pass.
-# GitHub waits for the existing test/coverage/playwright gates before merging.
-# Enable "Allow auto-merge" in Settings -> General and make the test workflows
-# required checks via branch protection.
+# Auto-merge waits for the required e2e and unit checks in protect-main.
+# Requires "Allow auto-merge" in the repository settings.
 name: Dependabot auto-merge
 
-on: pull_request_target
+# Not pull_request_target: GitHub blocks this trigger on public repositories by default,
+# and this job runs no code from the pull request, so the
+# Dependabot token of pull_request with the permissions below is enough.
+on: pull_request
 
 permissions:
   contents: write
@@ -12,7 +14,7 @@ permissions:
 
 jobs:
   auto-merge:
-    if: ${{ github.actor == 'dependabot[bot]' }}
+    if: ${{ github.event.pull_request.user.login == 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     steps:
       - name: Fetch Dependabot metadata

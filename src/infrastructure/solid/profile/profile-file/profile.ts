@@ -1,23 +1,33 @@
 /**
  * @packageDocumentation
  * Updates Solid profile fields via SPARQL patches.
+ *
+ * @remarks
+ * Every statement is made about the WebID itself, written out in full.
+ * A relative `<#me>` would name the user only when the WebID ends in
+ * `#me`; for `https://pod.example/profile/card#i` it names
+ * `…/card#me`, a subject that the profile reader (`readProfileFacts`) and
+ * other Solid apps never look at.
  */
 
 import type { FetchFn, ProfileFields } from "@/types";
 import { RDF_NAMESPACES, CONTENT_TYPES } from "@/config";
+import { assertSafeIri } from "@/infrastructure/solid/rdfUtils";
 
 export type { ProfileFields };
 
 type FetchFnLocal = FetchFn;
 
-function assertSafeIri(iri: string, label: string): void {
-  if (!/^https?:\/\/[^\s<>"{}|\\^`[\]]*$/.test(iri)) {
-    throw new Error(`Invalid ${label}: must be a valid http(s):// URL without special characters`);
-  }
-}
-
 function escapeN3String(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+}
+
+/**
+ * The WebID as the subject of a patch, after `assertSafeIri` accepted it.
+ * The fragment stays: it is part of the WebID.
+ */
+function webIdTerm(webId: string): string {
+  return `<${webId}>`;
 }
 
 /**
@@ -38,21 +48,22 @@ export async function saveProfileFields(
 ): Promise<void> {
   assertSafeIri(webId, "webId");
   const profileDocUri = webId.split("#")[0];
+  const me = webIdTerm(webId);
 
   const deleteTriples: string[] = [];
   if (original.name.trim())
-    deleteTriples.push(`<#me> foaf:name "${escapeN3String(original.name.trim())}" .`);
+    deleteTriples.push(`${me} foaf:name "${escapeN3String(original.name.trim())}" .`);
   if (original.imgUrl.trim()) {
     assertSafeIri(original.imgUrl.trim(), "original image URL");
-    deleteTriples.push(`<#me> foaf:img <${original.imgUrl.trim()}> .`);
+    deleteTriples.push(`${me} foaf:img <${original.imgUrl.trim()}> .`);
   }
 
   const insertTriples: string[] = [];
   if (fields.name.trim())
-    insertTriples.push(`<#me> foaf:name "${escapeN3String(fields.name.trim())}" .`);
+    insertTriples.push(`${me} foaf:name "${escapeN3String(fields.name.trim())}" .`);
   if (fields.imgUrl.trim()) {
     assertSafeIri(fields.imgUrl.trim(), "image URL");
-    insertTriples.push(`<#me> foaf:img <${fields.imgUrl.trim()}> .`);
+    insertTriples.push(`${me} foaf:img <${fields.imgUrl.trim()}> .`);
   }
 
   if (deleteTriples.length === 0 && insertTriples.length === 0) return;
@@ -88,14 +99,15 @@ export async function saveProfileFields(
 export async function ensureProfileDocType(webId: string, fetchFn: FetchFnLocal): Promise<void> {
   assertSafeIri(webId, "webId");
   const profileDocUri = webId.split("#")[0];
+  const me = webIdTerm(webId);
   const body = `@prefix foaf: <${RDF_NAMESPACES.FOAF}> .
 @prefix solid: <${RDF_NAMESPACES.SOLID_TERMS}> .
 
 <> a solid:InsertDeletePatch;
   solid:inserts {
     <> a foaf:PersonalProfileDocument .
-    <> foaf:primaryTopic <#me> .
-    <#me> a foaf:Person .
+    <> foaf:primaryTopic ${me} .
+    ${me} a foaf:Person .
   } .`;
 
   const response = await fetchFn(profileDocUri, {
@@ -107,7 +119,11 @@ export async function ensureProfileDocType(webId: string, fetchFn: FetchFnLocal)
 }
 
 /**
- * Adds a foaf:knows triple to the profile.
+ * Adds `<webId> foaf:knows <contactWebId>` to the profile document.
+ *
+ * @param webId - User's WebID, the subject of the statement
+ * @param contactWebId - WebID of the contact
+ * @param fetchFn - Authenticated fetch function
  *
  * @public
  */
@@ -119,7 +135,7 @@ export async function addContact(webId: string, contactWebId: string, fetchFn: F
 @prefix solid: <${RDF_NAMESPACES.SOLID_TERMS}> .
 
 <> a solid:InsertDeletePatch;
-  solid:inserts { <#me> foaf:knows <${contactWebId}> . } .`;
+  solid:inserts { ${webIdTerm(webId)} foaf:knows <${contactWebId}> . } .`;
 
   const response = await fetchFn(profileDocUri, {
     method: "PATCH",
@@ -130,7 +146,11 @@ export async function addContact(webId: string, contactWebId: string, fetchFn: F
 }
 
 /**
- * Removes a foaf:knows triple from the profile.
+ * Removes `<webId> foaf:knows <contactWebId>` from the profile document.
+ *
+ * @param webId - User's WebID, the subject of the statement
+ * @param contactWebId - WebID of the contact
+ * @param fetchFn - Authenticated fetch function
  *
  * @public
  */
@@ -142,7 +162,7 @@ export async function removeContact(webId: string, contactWebId: string, fetchFn
 @prefix solid: <${RDF_NAMESPACES.SOLID_TERMS}> .
 
 <> a solid:InsertDeletePatch;
-  solid:deletes { <#me> foaf:knows <${contactWebId}> . } .`;
+  solid:deletes { ${webIdTerm(webId)} foaf:knows <${contactWebId}> . } .`;
 
   const response = await fetchFn(profileDocUri, {
     method: "PATCH",

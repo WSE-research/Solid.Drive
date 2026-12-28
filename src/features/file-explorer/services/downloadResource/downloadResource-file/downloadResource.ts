@@ -9,6 +9,7 @@
  */
 
 import type { FetchFn } from "@/types/solid";
+import { createDownloadUrl } from "@/features/file-explorer/services/previewSource";
 
 export type DownloadResult =
   | { ok: true }
@@ -29,8 +30,9 @@ export async function downloadResource(
     if (!response.ok) {
       return { ok: false, reason: `${response.status} ${response.statusText}` };
     }
-    const blob = await response.blob();
-    const blobUrl = URL.createObjectURL(blob);
+    // Typed as plain binary, never as what the server sent, so the URL is
+    // saved and never shown as a page of the app.
+    const blobUrl = createDownloadUrl(await response.blob());
     const anchor = document.createElement("a");
     anchor.href = blobUrl;
     anchor.download = fileName;

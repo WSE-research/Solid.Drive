@@ -4,16 +4,18 @@ SPARQL/N3 Patch operations for modifying Solid profile documents.
 All WebID and image URL parameters are validated to be safe `http(s)://` URIs before being inserted into patch bodies.
 String literals are escaped to prevent injection.
 
+Every statement is made about the WebID itself, written out in full with its fragment, and is sent to the WebID's document (the WebID without its fragment). A relative `<#me>` names the user only when the WebID ends in `#me`: for `https://pod.example/profile/card#i` it would name `https://pod.example/profile/card#me`, which link:../profileFacts/[profileFacts] and other Solid apps never read, so an added contact would be lost after a reload (#272). Statements that earlier versions wrote about `<#me>` for such a WebID are left as they are, because they cannot be told from statements about another agent described in the same document.
+
 == Functions
 
 [cols="1,3", options="header"]
 |===
 | Function | Description
 
-| `saveProfileFields(webId, original, fields, fetch)` | Patches `foaf:name` and `foaf:img` (deletes old values, inserts new ones)
-| `ensureProfileDocType(webId, fetch)` | Adds `foaf:PersonalProfileDocument` and `foaf:Person` type triples if missing
-| `addContact(webId, contactWebId, fetch)` | Inserts a `foaf:knows` triple
-| `removeContact(webId, contactWebId, fetch)` | Deletes a `foaf:knows` triple
+| `saveProfileFields(webId, original, fields, fetch)` | Patches `foaf:name` and `foaf:img` of `<webId>` (deletes old values, inserts new ones)
+| `ensureProfileDocType(webId, fetch)` | Adds `foaf:PersonalProfileDocument`, `foaf:primaryTopic <webId>`, and `<webId> a foaf:Person` if missing
+| `addContact(webId, contactWebId, fetch)` | Inserts `<webId> foaf:knows <contactWebId>`
+| `removeContact(webId, contactWebId, fetch)` | Deletes `<webId> foaf:knows <contactWebId>`
 |===
 
 

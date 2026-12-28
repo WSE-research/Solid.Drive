@@ -24,6 +24,8 @@ describe("config/index exports", () => {
     "APP_CONTAINER_PATH",
     "SHARED_CATALOG_PREFIX",
     "DEFAULT_CATALOG_FILENAME",
+    "STARRED_DOCUMENT_FILENAME",
+    "SOLID_DRIVE_SPECIFICATION_URI",
     "SYSTEM_FILES",
     "AVATAR_UPLOAD_PATH",
     "INDEX_FILE",
@@ -57,8 +59,11 @@ describe("config/index exports", () => {
     "TRASH_CATALOG_SNAPSHOT_FILE",
     "TRASH_TOMBSTONE_FILE",
     "TRASH_ACL_SNAPSHOT_FILE",
+    "TRASH_NESTED_ACL_SNAPSHOTS_CONTAINER_NAME",
     "TRASH_RETENTION_DAYS",
     "TRASH_TERMS",
+    "TRASH_TERM_NAMES",
+    "TRASH_READ_NAMESPACES",
     "CATALOG_TOMBSTONE_LOG_FILENAME",
     "CATALOG_TOMBSTONE_RETENTION_DAYS",
   ] as const;
@@ -68,7 +73,7 @@ describe("config/index exports", () => {
   });
 
   it("exports exactly the expected number of runtime values", () => {
-    // 53 constants + ENV
-    expect(Object.keys(Config)).toHaveLength(54);
+    // 58 constants + ENV
+    expect(Object.keys(Config)).toHaveLength(59);
   });
 });

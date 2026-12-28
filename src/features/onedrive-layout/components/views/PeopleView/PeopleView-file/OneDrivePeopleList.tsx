@@ -17,7 +17,7 @@
 
 import { useMemo, useState } from 'react';
 import type { ChangeEvent, FunctionComponent, KeyboardEvent, ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { useSolidAuth } from '@ldo/solid-react';
 import { Avatar } from '@/shared/components/Avatar';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
@@ -80,7 +80,7 @@ const PersonRow: FunctionComponent<PersonRowProps> = ({
   onSelect,
   onRemove,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { fetch: solidFetch } = useSolidAuth();
   const { displayName, avatarUrl, initial, isLoading } = useContactProfile(webId);
   const { failed, request, requestAgain } = useContactRequest({
@@ -183,7 +183,7 @@ export const OneDrivePeopleList: FunctionComponent<OneDrivePeopleListProps> = ({
   ownerWebId,
   onSelect,
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { contacts, addContact, removeContact, isAdding } = useContacts(ownerWebId);
   const { fileRejections, fileApprovals, handleClearRejection } = useContactRejections(ownerWebId);
   const { showError, confirm } = useNotifications();

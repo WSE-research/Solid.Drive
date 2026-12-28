@@ -1,7 +1,8 @@
 /**
  * Single OneDrive-style card for one pending access request.
  *
- * Avatar | requester name + description + timestamp | Approve / Deny.
+ * Avatar | requester name + description + full target + timestamp |
+ * Approve / Deny. A request found invalid shows why and offers Deny only.
  *
  * @packageDocumentation
  */
@@ -11,7 +12,11 @@ import { useTranslation } from "react-i18next";
 import { Avatar } from "@/shared/components/Avatar";
 import { getInitial, truncateDisplayName } from "@/shared/utils";
 import { useRequesterProfile } from "@/features/profile/hooks/useRequesterProfile";
-import { buildRequestDescription } from "@/features/profile/utils/buildRequestDescription";
+import {
+  buildInvalidRequestNotice,
+  buildRequestDescription,
+  buildRequestTargetLine,
+} from "@/features/profile/utils/buildRequestDescription";
 import { DEFAULT_LOCALE, SHORT_DATE_FORMAT_OPTIONS } from "@/config";
 import type { AccessRequest } from "@/infrastructure/inbox/inboxAccess";
 
@@ -55,6 +60,8 @@ export const RequestCard: FunctionComponent<RequestCardProps> = ({
   const truncatedName = truncateDisplayName(displayName);
   const initial = getInitial(displayName);
   const description = buildRequestDescription(request, translate);
+  const targetLine = buildRequestTargetLine(request, translate);
+  const invalidNotice = buildInvalidRequestNotice(request, translate);
   const formattedDate = formatTimestamp(request.timestamp);
 
   const handleApprove = () => onApprove(request);
@@ -66,6 +73,7 @@ export const RequestCard: FunctionComponent<RequestCardProps> = ({
       data-testid="request-card"
       data-busy={busy ? "true" : undefined}
       data-highlighted={highlighted ? "true" : undefined}
+      data-invalid={invalidNotice ? "true" : undefined}
     >
       <Avatar
         src={avatarUrl}
@@ -77,6 +85,12 @@ export const RequestCard: FunctionComponent<RequestCardProps> = ({
       <request-card-body>
         <h3 className="odl-request-card__name">{truncatedName}</h3>
         <p className="odl-request-card__description">{description}</p>
+        {targetLine && <p className="odl-request-card__target">{targetLine}</p>}
+        {invalidNotice && (
+          <p className="odl-request-card__invalid" role="note">
+            {invalidNotice}
+          </p>
+        )}
         {formattedDate && (
           <time className="odl-request-card__time" dateTime={request.timestamp}>
             {formattedDate}
@@ -84,14 +98,16 @@ export const RequestCard: FunctionComponent<RequestCardProps> = ({
         )}
       </request-card-body>
       <request-card-actions>
-        <button
-          type="button"
-          className="odl-request-card__action odl-request-card__action--approve"
-          onClick={handleApprove}
-          disabled={busy}
-        >
-          {translate("requestsPanel.approve", "Approve")}
-        </button>
+        {!invalidNotice && (
+          <button
+            type="button"
+            className="odl-request-card__action odl-request-card__action--approve"
+            onClick={handleApprove}
+            disabled={busy}
+          >
+            {translate("requestsPanel.approve", "Approve")}
+          </button>
+        )}
         <button
           type="button"
           className="odl-request-card__action odl-request-card__action--deny"

@@ -7,8 +7,9 @@
 
 import { useRef, type ChangeEvent, type FunctionComponent } from 'react';
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useTranslation } from 'react-i18next';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
 import { PlusIcon } from '@/features/onedrive-layout/icons';
+import type { CreatePlacement } from './createPlacement';
 
 interface CreateMenuProps {
   /** "New folder" handler. */
@@ -21,6 +22,12 @@ interface CreateMenuProps {
   labelShort?: string;
   /** Override for the expanded label and accessible name. Defaults to `oneDriveLayout.createOrUpload`. */
   labelLong?: string;
+  /**
+   * `rail` (default) is the rail's circle or pill; `title-row` is the filled
+   * button on the page-title row; `top-bar` is the button at the left of the
+   * top bar. The title-row and top-bar buttons always show their label.
+   */
+  placement?: CreatePlacement;
 }
 
 /**
@@ -35,14 +42,20 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
   expanded = false,
   labelShort,
   labelLong,
+  placement = 'rail',
 }) => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const shortLabel = labelShort ?? translate('oneDriveLayout.create', 'Create');
   const longLabel = labelLong ?? translate('oneDriveLayout.createOrUpload', 'Create or upload');
-  const accessibleLabel = expanded ? longLabel : shortLabel;
-  const triggerClass = expanded ? 'rail-create rail-create--expanded' : 'rail-create';
+  const outsideRail = placement !== 'rail';
+  const labelled = expanded || outsideRail;
+  const accessibleLabel = labelled ? longLabel : shortLabel;
+  const triggerClass = outsideRail
+    ? 'odl-create-button'
+    : expanded ? 'rail-create rail-create--expanded' : 'rail-create';
+  const labelClass = outsideRail ? 'odl-create-button__label' : 'rail-create__label';
 
   const openFilePicker = () => fileInputRef.current?.click();
 
@@ -62,11 +75,16 @@ export const CreateMenu: FunctionComponent<CreateMenuProps> = ({
             aria-label={accessibleLabel}
           >
             <PlusIcon aria-hidden focusable={false} />
-            {expanded && <span className="rail-create__label">{longLabel}</span>}
+            {labelled && <span className={labelClass}>{longLabel}</span>}
           </button>
         </DropdownMenu.Trigger>
         <DropdownMenu.Portal>
-          <DropdownMenu.Content side="right" sideOffset={8} className="odl-create-menu">
+          <DropdownMenu.Content
+            side={outsideRail ? 'bottom' : 'right'}
+            align={placement === 'title-row' ? 'end' : outsideRail ? 'start' : 'center'}
+            sideOffset={8}
+            className="odl-create-menu"
+          >
             <DropdownMenu.Item
               className="odl-create-menu__item"
               onSelect={onNewFolder}

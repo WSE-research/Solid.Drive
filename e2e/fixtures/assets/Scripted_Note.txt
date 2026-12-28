@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Scripted note</title>
+  </head>
+  <body>
+    <p>A note that carries a script.</p>
+    <script>
+      // A preview must show this file as text and never run it. If it runs,
+      // it leaves a mark that the test looks for.
+      document.title = "script ran";
+      try {
+        parent.document.title = "script ran in the app";
+      } catch (error) {
+        // A frame without access to the app cannot reach its parent.
+      }
+    </script>
+  </body>
+</html>

@@ -17,6 +17,7 @@ Commit errors are pushed through the notification context.
 | `parentContainer` | LDP container that the new folder is created under
 | `catalogUri` | Catalog the new folder is registered in
 | `profileHasCatalog` | Whether the profile already links to `catalogUri`
+| `folderTitles` | Each folder's address and title as the catalog lists them, so a title the parent already holds is refused
 | `onOpenChange` | Fired when the user closes the dialog, or after a successful create
 |===
 

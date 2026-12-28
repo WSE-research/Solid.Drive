@@ -7,9 +7,11 @@ Thin wrapper around `useSolidAuth` that exposes the fields most components actua
 Most components use this hook instead of calling `useSolidAuth` directly.
 This makes the intent clearer and helps keep coupling to the LDO library contained.
 
+`login` goes through link:../../utils/loginWithCheckedProvider/[loginWithCheckedProvider]: the provider's OpenID configuration is checked first, and the returned promise rejects with a `ProviderRefusedError` when the provider fails that check. Components with a login button use link:../useLoginWithFeedback/[useLoginWithFeedback] instead, which also shows the reason to the user.
+
 == See also
 
-* link:../../components/Header/[Header] is the main consumer of this hook, driving the login and logout UI.
+* link:../useLoginWithFeedback/[useLoginWithFeedback] is the hook the login buttons of `Header` and `LandingPage` use.
 
 == Navigation
 

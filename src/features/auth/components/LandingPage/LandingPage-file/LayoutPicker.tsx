@@ -1,6 +1,14 @@
 import type { FunctionComponent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EXPERIENCES, type Experience } from '@/features/onedrive-layout';
+import {
+  APPEARANCES,
+  EXPERIENCES,
+  hasDarkVariant,
+  useAppearancePreference,
+  useStylePreference,
+  type Appearance,
+  type Experience,
+} from '@/features/onedrive-layout';
 
 interface ExperienceOption {
   readonly value: Experience;
@@ -15,19 +23,18 @@ interface LayoutPickerProps {
 
 /**
  * Label key per experience. A `Record<Experience, string>` on purpose:
- * when a fifth theme joins the union, this line stops compiling until it
+ * when another style joins the union, this line stops compiling until it
  * gets a landing card label — the picker cannot silently fall behind the
  * theme list, mirroring the guard in ThemeToggle and ExperienceSwitcher.
  */
 const EXPERIENCE_LABEL_KEYS: Record<Experience, string> = {
   classic: 'landing.layoutPicker.classic.label',
-  light: 'landing.layoutPicker.onedriveLight.label',
-  dark: 'landing.layoutPicker.onedriveDark.label',
+  onedrive: 'landing.layoutPicker.onedrive.label',
   dropbox: 'landing.layoutPicker.dropbox.label',
   gdrive: 'landing.layoutPicker.gdrive.label',
 };
 
-/* Derived from EXPERIENCES so a new theme appears here by construction,
+/* Derived from EXPERIENCES so a new style appears here by construction,
    in the same order the in-app switchers offer it. */
 const EXPERIENCE_OPTIONS: readonly ExperienceOption[] = EXPERIENCES.map((value) => ({
   value,
@@ -38,6 +45,66 @@ const buildCardClassName = (active: boolean): string =>
   active
     ? 'landing__layout-card landing__layout-card--active'
     : 'landing__layout-card';
+
+const APPEARANCE_LABEL_KEYS: Record<Appearance, string> = {
+  system: 'landing.layoutPicker.appearance.system',
+  light: 'landing.layoutPicker.appearance.light',
+  dark: 'landing.layoutPicker.appearance.dark',
+};
+
+const APPEARANCE_HINT_ID = 'landing-appearance-hint';
+
+/**
+ * The appearance choice (System, Light, Dark) as a second radio group under
+ * the style cards. It is a separate setting from the style; when the chosen
+ * style has no dark variant, a note says it is shown light.
+ */
+const AppearancePicker: FunctionComponent<{ readonly headingId: string }> = ({ headingId }) => {
+  const [translate] = useTranslation();
+  const [appearance, setAppearance] = useAppearancePreference();
+  const [style] = useStylePreference();
+  const showHint = appearance === 'dark' && !hasDarkVariant(style);
+
+  return (
+    <>
+      <p id={headingId} className="landing__appearance-heading">
+        {translate('landing.layoutPicker.appearance.heading')}
+      </p>
+      <landing-layout-grid
+        className="landing__appearance-grid"
+        role="radiogroup"
+        aria-labelledby={headingId}
+        aria-describedby={showHint ? APPEARANCE_HINT_ID : undefined}
+      >
+        {APPEARANCES.map((value) => {
+          const isActive = value === appearance;
+          return (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={isActive}
+              className={buildCardClassName(isActive)}
+              onClick={() => setAppearance(value)}
+            >
+              <landing-layout-radio aria-hidden="true" />
+              <landing-layout-info>
+                <span className="landing__layout-label">
+                  {translate(APPEARANCE_LABEL_KEYS[value])}
+                </span>
+              </landing-layout-info>
+            </button>
+          );
+        })}
+      </landing-layout-grid>
+      {showHint && (
+        <p id={APPEARANCE_HINT_ID} className="landing__appearance-hint">
+          {translate('landing.layoutPicker.appearance.darkUnavailable')}
+        </p>
+      )}
+    </>
+  );
+};
 
 export const LayoutPicker: FunctionComponent<LayoutPickerProps> = ({
   headingId,
@@ -81,6 +148,7 @@ export const LayoutPicker: FunctionComponent<LayoutPickerProps> = ({
           );
         })}
       </landing-layout-grid>
+      <AppearancePicker headingId={`${headingId}-appearance`} />
     </section>
   );
 };

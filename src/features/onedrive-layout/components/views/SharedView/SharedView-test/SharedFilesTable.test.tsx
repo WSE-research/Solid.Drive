@@ -8,11 +8,10 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => [(_key: string, fallback?: string) => fallback ?? _key],
 }));
 
-vi.mock('@ldo/solid-react', () => ({
-  useSubject: vi.fn(() => null),
+const mockUseProfileFacts = vi.fn<(webId: string) => { name?: string } | undefined>(() => undefined);
+vi.mock('@/shared/hooks/useProfileFacts', () => ({
+  useProfileFacts: (webId: string) => mockUseProfileFacts(webId),
 }));
-
-vi.mock('@/.ldo/solidProfile.shapeTypes', () => ({ SolidProfileShapeType: {} }));
 
 const mockSharedCatalog = vi.fn<
   (contactWebId: string, viewerWebId: string) => {
@@ -145,6 +144,21 @@ describe('SharedFilesTable:row rendering', () => {
       catalogAccessible: true,
       isProfileLoading: false,
     });
+  });
+
+  it("names the sharer from that contact's own profile facts", () => {
+    render(
+      <SharedFilesTable
+        contacts={['https://alice.example/profile/card#me']}
+        viewerWebId="https://owner.example/profile/card#me"
+        filters={passingFilters()}
+        chips={NO_CHIPS}
+        onObserve={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(mockUseProfileFacts).toHaveBeenCalledWith('https://alice.example/profile/card#me');
+    expect(mockUseProfileFacts).not.toHaveBeenCalledWith('https://owner.example/profile/card#me');
   });
 
   it('renders one row per shared entry (title + sharer)', () => {
@@ -605,5 +619,165 @@ describe('SharedFilesTable:by-you direction', () => {
     });
     const [reportKey] = onObserve.mock.calls[0];
     expect(reportKey).toBe('by-you::https://alice.example/profile/card#me');
+  });
+});
+
+describe('SharedFilesTable:folders a contact shares', () => {
+  const ALICE = 'https://alice.example/profile/card#me';
+  const FOLDER = 'https://purl.org/solid-drive/catalog#Folder';
+  const trips = makeEntry({
+    uri: 'https://alice.example/trips/',
+    title: 'Trips',
+    conformsTo: FOLDER,
+    mediaType: '',
+    parentUri: 'https://alice.example/',
+  });
+  const rome = makeEntry({
+    uri: 'https://alice.example/trips/rome/',
+    title: 'Rome',
+    conformsTo: FOLDER,
+    mediaType: '',
+    parentUri: 'https://alice.example/trips/',
+  });
+  const menu = makeEntry({
+    uri: 'https://alice.example/trips/menu/index.ttl',
+    title: 'Menu',
+    conformsTo: 'http://schema.org/ImageObject',
+    mediaType: 'image/png',
+    accessURL: 'https://alice.example/trips/menu/menu.png',
+    parentUri: 'https://alice.example/trips/',
+  });
+  const photo = makeEntry({
+    uri: 'https://alice.example/trips/rome/photo/index.ttl',
+    title: 'Photo',
+    conformsTo: 'http://schema.org/ImageObject',
+    mediaType: 'image/png',
+    parentUri: 'https://alice.example/trips/rome/',
+  });
+  const notes = makeEntry({ uri: 'https://alice.example/notes/index.ttl', title: 'Notes', parentUri: 'https://alice.example/' });
+
+  const shares = (entries: CatalogEntry[]) =>
+    mockSharedCatalog.mockReturnValue({
+      sharedEntries: entries,
+      grantedEntries: entries,
+      typeGroups: new Map(),
+      resolvedCatalogUri: null,
+      catalogAccessible: true,
+      isProfileLoading: false,
+    });
+  const titles = () => [...document.querySelectorAll('.odl-shared-row__title')].map((node) => node.textContent);
+  const renderTable = (props: Partial<Parameters<typeof SharedFilesTable>[0]> = {}) =>
+    render(
+      <SharedFilesTable
+        contacts={[ALICE]}
+        viewerWebId="https://owner.example/profile/card#me"
+        filters={passingFilters()}
+        chips={NO_CHIPS}
+        onObserve={vi.fn()}
+        onSelect={vi.fn()}
+        {...props}
+      />,
+    );
+
+  it('marks a folder row as a folder, and gives it the folder chip when filtering', () => {
+    shares([trips, notes]);
+    const matchesEntry = vi.fn(() => true);
+    renderTable({ filters: passingFilters({ matchesEntry }) });
+    const rows = document.querySelectorAll('shared-files-row');
+    expect([...rows].map((row) => row.getAttribute('data-kind'))).toEqual(['folder', 'file']);
+    expect(matchesEntry).toHaveBeenCalledWith(expect.objectContaining({ isFolder: true, name: 'trips' }), NO_CHIPS);
+    expect(matchesEntry).toHaveBeenCalledWith(expect.objectContaining({ isFolder: false, name: 'index.ttl' }), NO_CHIPS);
+  });
+
+  it('reports folders as such, not their class, so the toolbar shows the Folder chip', async () => {
+    shares([trips, menu]);
+    const onObserve = vi.fn();
+    renderTable({ onObserve });
+    await waitFor(() => expect(onObserve).toHaveBeenCalled());
+    const [, report] = onObserve.mock.calls[onObserve.mock.calls.length - 1];
+    expect(report.hasFolder).toBe(true);
+    expect([...report.classes]).toEqual(['http://schema.org/ImageObject']);
+  });
+
+  it('selects a folder with the folder it opens, and a file without one', () => {
+    shares([trips, menu]);
+    const onSelect = vi.fn();
+    renderTable({ onSelect });
+    fireEvent.click(screen.getByText('Trips'));
+    expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ entryUri: trips.uri, folderUri: 'https://alice.example/trips/' }));
+    fireEvent.click(screen.getByText('Menu'));
+    expect(onSelect.mock.calls[1][0]).not.toHaveProperty('folderUri');
+  });
+
+  it("opens the folder of a contact's shared catalog row, which names the folder's index.ttl", () => {
+    const granted = { ...trips, uri: 'https://alice.example/trips/index.ttl', accessURL: 'https://alice.example/trips/' };
+    shares([granted]);
+    const onSelect = vi.fn();
+    renderTable({ onSelect });
+    fireEvent.click(screen.getByText('Trips'));
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ folderUri: 'https://alice.example/trips/' }));
+  });
+
+  it('opens a folder row on a double click, and nothing on a double click of a file row', () => {
+    shares([trips, menu]);
+    const onOpenFolder = vi.fn();
+    renderTable({ onOpenFolder });
+    fireEvent.doubleClick(screen.getByText('Menu'));
+    expect(onOpenFolder).not.toHaveBeenCalled();
+    fireEvent.doubleClick(screen.getByText('Trips'));
+    expect(onOpenFolder).toHaveBeenCalledWith(expect.objectContaining({ folderUri: 'https://alice.example/trips/' }));
+  });
+
+  it('does nothing on a double click without onOpenFolder', () => {
+    shares([trips]);
+    const onSelect = vi.fn();
+    renderTable({ onSelect });
+    fireEvent.doubleClick(screen.getByText('Trips'));
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(screen.getByText('Trips')).toBeInTheDocument();
+  });
+
+  it('lists only the rows directly in the open folder', () => {
+    shares([trips, rome, menu, photo, notes]);
+    renderTable({ folderUri: 'https://alice.example/trips/' });
+    expect(titles()).toEqual(['Rome', 'Menu']);
+  });
+
+  it('lists every row at the top, as before', () => {
+    shares([trips, rome, menu, photo, notes]);
+    renderTable();
+    expect(titles()).toEqual(['Trips', 'Rome', 'Menu', 'Photo', 'Notes']);
+  });
+
+  it('reports the path to the open folder once, from the contact whose rows hold it', async () => {
+    shares([trips, rome, photo]);
+    const onFolderTrail = vi.fn();
+    const { rerender } = renderTable({ folderUri: 'https://alice.example/trips/rome/', onFolderTrail });
+    await waitFor(() => expect(onFolderTrail).toHaveBeenCalledTimes(1));
+    expect(onFolderTrail).toHaveBeenCalledWith('https://alice.example/trips/rome/', [
+      { uri: 'https://alice.example/trips/', title: 'Trips' },
+      { uri: 'https://alice.example/trips/rome/', title: 'Rome' },
+    ]);
+    rerender(
+      <SharedFilesTable
+        contacts={[ALICE]}
+        viewerWebId="https://owner.example/profile/card#me"
+        filters={passingFilters()}
+        chips={NO_CHIPS}
+        onObserve={vi.fn()}
+        onSelect={vi.fn()}
+        folderUri="https://alice.example/trips/rome/"
+        onFolderTrail={onFolderTrail}
+      />,
+    );
+    expect(onFolderTrail).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports no path when no row is the open folder, or no folder is open', () => {
+    shares([trips]);
+    const onFolderTrail = vi.fn();
+    renderTable({ folderUri: 'https://alice.example/elsewhere/', onFolderTrail });
+    renderTable({ onFolderTrail });
+    expect(onFolderTrail).not.toHaveBeenCalled();
   });
 });

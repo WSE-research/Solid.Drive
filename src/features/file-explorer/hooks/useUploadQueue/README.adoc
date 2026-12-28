@@ -18,7 +18,7 @@ Owns the bulk-upload tray queue. Each enqueued file flows through `validateFile`
 
 | `catalogUri`        | `string`  | DCAT catalog URI passed to each upload
 | `profileHasCatalog` | `boolean` | Whether the profile already links the catalog
-| `catalogEntries`    | `CatalogEntry[]` | Current catalog entries; used to reject duplicate filenames before any upload runs.
+| `catalogEntries`    | `CatalogEntry[]` | Current catalog entries; a dropped file is refused before any upload runs when its destination folder already holds a file of that name. The same name in another folder is accepted, as in the single-file upload form.
 |===
 
 == Returns
@@ -38,6 +38,8 @@ Owns the bulk-upload tray queue. Each enqueued file flows through `validateFile`
 
 * link:../../../../infrastructure/validation/validateFile/[validateFile]
 * link:../useFileUpload/[useFileUpload]
+* link:../../services/catalogNameMatch/[catalogNameMatch] finds a file of the dropped name in the destination folder, in either container layout.
+* link:../../services/uploadErrorMessage/[uploadErrorMessage] words the message for a name that is taken or that the Pod cannot hold.
 
 == Navigation
 

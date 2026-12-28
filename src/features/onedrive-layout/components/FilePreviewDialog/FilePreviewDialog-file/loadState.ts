@@ -6,15 +6,18 @@
  * @packageDocumentation
  */
 
+import type { PreviewKind } from '@/features/file-explorer/services/previewSource';
+
 /**
- * Lifecycle states for the binary backing the preview.
+ * Lifecycle states for the binary backing the preview. A ready state
+ * carries the object URL together with the element it was built for.
  *
  * @public
  */
 export type LoadState =
   | { status: 'idle' }
   | { status: 'loading' }
-  | { status: 'ready'; objectUrl: string }
+  | { status: 'ready'; objectUrl: string; kind: PreviewKind }
   | { status: 'error'; reason: string };
 
 /** Fallback reason used when the binary fetch throws something that is not an Error. */

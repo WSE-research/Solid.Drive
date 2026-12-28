@@ -3,6 +3,8 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { SelectedResource } from '@/features/onedrive-layout/hooks/useSelectedResource';
 import { SelectionActions } from '../SelectionActions-file/SelectionActions';
+import { StarredContext } from '@/features/onedrive-layout/contexts/StarredContext/StarredContext-file/starredContextValue';
+import { starredValue } from '@/features/onedrive-layout/components/StarredItems/StarredItems-test/starredTestContext';
 
 /**
  * Drives the ResizeObserver-based overflow logic from tests by
@@ -81,6 +83,14 @@ describe('SelectionActions', () => {
   it('renders all six action buttons for a folder selection, delete also relabeled "Move to bin"', () => {
     render(<SelectionActions selection={folderSelection} {...baseHandlers} />);
     for (const label of ACTION_LABELS) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
+    }
+  });
+
+  it('offers no "Move to bin" for a selection that must not be deleted, and keeps every other action', () => {
+    render(<SelectionActions selection={folderSelection} {...baseHandlers} canDelete={false} />);
+    expect(screen.queryByRole('button', { name: 'Move to bin' })).not.toBeInTheDocument();
+    for (const label of ACTION_LABELS.filter((action) => action !== 'Move to bin')) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument();
     }
   });
@@ -229,6 +239,17 @@ describe('SelectionActions', () => {
       expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
     });
 
+    it('offers no "Move to bin" in the overflow menu either for a selection that must not be deleted', async () => {
+      restore = installResizeObserverStub();
+      const user = userEvent.setup();
+      render(<SelectionActions selection={folderSelection} {...baseHandlers} canDelete={false} />);
+      // Force every action into the kebab.
+      act(() => triggerResize?.(80));
+      await user.click(screen.getByRole('button', { name: /more actions/i }));
+      expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+      expect(screen.queryByRole('menuitem', { name: 'Move to bin' })).not.toBeInTheDocument();
+    });
+
     it('forwards a click on a kebab menu item to that action\'s own click handler', async () => {
       restore = installResizeObserverStub();
       const user = userEvent.setup();
@@ -273,5 +294,77 @@ describe('SelectionActions', () => {
         (globalThis as unknown as { ResizeObserver?: unknown }).ResizeObserver = originalRO;
       }
     });
+  });
+});
+
+describe('SelectionActions star action', () => {
+  let restore: (() => void) | null = null;
+  afterEach(() => {
+    restore?.();
+    restore = null;
+  });
+
+  const renderWithStars = (value = starredValue(), selection: SelectedResource = fileSelection) =>
+    render(
+      <StarredContext.Provider value={value}>
+        <SelectionActions selection={selection} {...baseHandlers} />
+      </StarredContext.Provider>,
+    );
+
+  const inlineLabels = () =>
+    screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
+
+  it('offers "Add to starred" after Download and before the placeholders, and stars the selection', async () => {
+    const user = userEvent.setup();
+    const value = starredValue();
+    renderWithStars(value);
+    expect(inlineLabels()).toEqual(['Share', 'Copy link', 'Move to bin', 'Download', 'Add to starred', 'Move to', 'Rename']);
+    await user.click(screen.getByRole('button', { name: 'Add to starred' }));
+    expect(value.setStarred).toHaveBeenCalledWith('https://pod/app/doc/', true, 'doc.pdf');
+  });
+
+  it('offers "Remove from starred" for a starred selection, and removes its star', async () => {
+    const user = userEvent.setup();
+    const value = starredValue({ isStarred: (uri) => uri === 'https://pod/app/folder/' });
+    renderWithStars(value, folderSelection);
+    await user.click(screen.getByRole('button', { name: 'Remove from starred' }));
+    expect(value.setStarred).toHaveBeenCalledWith('https://pod/app/folder/', false, 'folder');
+  });
+
+  it('offers no star action for an address that cannot be starred', () => {
+    renderWithStars(starredValue({ canStar: () => false }));
+    expect(screen.queryByRole('button', { name: /starred/ })).toBeNull();
+    expect(inlineLabels()).toEqual(ACTION_LABELS);
+  });
+
+  it('counts the star action by its longer words, so starring does not move it to or from the menu', () => {
+    restore = installResizeObserverStub();
+    const { rerender } = renderWithStars();
+    // 4 actions of 110px and the star estimated at 48 + 7.5 * 19 ("Remove from starred") = 191px fit 680 - 44.
+    act(() => triggerResize?.(680));
+    expect(screen.getByRole('button', { name: 'Add to starred' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Move to' })).toBeNull();
+
+    // At 620 the star goes to the menu, whether the selection is starred or not.
+    act(() => triggerResize?.(620));
+    expect(screen.queryByRole('button', { name: 'Add to starred' })).toBeNull();
+    rerender(
+      <StarredContext.Provider value={starredValue({ isStarred: () => true })}>
+        <SelectionActions selection={fileSelection} {...baseHandlers} />
+      </StarredContext.Provider>,
+    );
+    expect(screen.queryByRole('button', { name: 'Remove from starred' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeInTheDocument();
+  });
+
+  it('stars from the overflow menu', async () => {
+    restore = installResizeObserverStub();
+    const user = userEvent.setup();
+    const value = starredValue();
+    renderWithStars(value);
+    act(() => triggerResize?.(80));
+    await user.click(screen.getByRole('button', { name: /more actions/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Add to starred' }));
+    expect(value.setStarred).toHaveBeenCalledWith('https://pod/app/doc/', true, 'doc.pdf');
   });
 });

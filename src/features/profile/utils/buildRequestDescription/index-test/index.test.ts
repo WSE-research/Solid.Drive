@@ -8,7 +8,13 @@ describe("features/profile/utils/buildRequestDescription/index exports", () => {
     expect(typeof Module.getTypeLabel).toBe("function");
   });
 
-  it("exports exactly 3 runtime values", () => {
-    expect(Object.keys(Module)).toHaveLength(3);
+  it("exports getRequestTarget, buildRequestTargetLine, buildInvalidRequestNotice", () => {
+    expect(typeof Module.getRequestTarget).toBe("function");
+    expect(typeof Module.buildRequestTargetLine).toBe("function");
+    expect(typeof Module.buildInvalidRequestNotice).toBe("function");
+  });
+
+  it("exports exactly 6 runtime values", () => {
+    expect(Object.keys(Module)).toHaveLength(6);
   });
 });

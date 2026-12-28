@@ -178,6 +178,34 @@ export const SHARED_CATALOG_PREFIX = ".shared-";
 export const DEFAULT_CATALOG_FILENAME = "catalog.ttl";
 
 /**
+ * Name of the document in the app container that holds the user's
+ * starred items: `<storage root>my-solid-app/starred.ttl`.
+ *
+ * @remarks
+ * The document has an access rule of its own that lets only the owner read
+ * it, so the stars stay private even when the catalog is shared. It is
+ * hidden from file lists by its exact address, not by this name: a user's
+ * own file called `starred.ttl` elsewhere stays visible.
+ *
+ * @public
+ */
+export const STARRED_DOCUMENT_FILENAME = "starred.ttl";
+
+/**
+ * The Solid.Drive specification, as the marker of a catalog names it:
+ * `<catalog> dcterms:conformsTo <https://purl.org/solid-drive/spec>`.
+ *
+ * @remarks
+ * Names the specification in `docs/spec/` as a whole, not one of its
+ * versions, so that every version of every client recognizes a catalog
+ * that any other version marked. It is not the SHACL shape of a catalog,
+ * which any DCAT catalog would match.
+ *
+ * @public
+ */
+export const SOLID_DRIVE_SPECIFICATION_URI = "https://purl.org/solid-drive/spec";
+
+/**
  * System files that should be hidden from the user in the file explorer.
  *
  * @remarks
@@ -265,6 +293,8 @@ export const SHORT_DATE_FORMAT_OPTIONS: Intl.DateTimeFormatOptions = {
 export const RDF_NAMESPACES = {
   /** Web Access Control namespace */
   ACL: "http://www.w3.org/ns/auth/acl#",
+  /** W3C bookmark vocabulary, as SolidOS uses it: a starred item is a `bookm:Bookmark` that `bookm:recalls` the item */
+  BOOKMARK: "http://www.w3.org/2002/01/bookmark#",
   /** Activity Streams 2.0 namespace (W3C Recommendation) — reused for `Tombstone`, `formerType`, `deleted` */
   ACTIVITY_STREAMS: "https://www.w3.org/ns/activitystreams#",
   /** Dublin Core Terms namespace */
@@ -305,6 +335,12 @@ export const RDF_NAMESPACES = {
    * Vocabulary for the trash bookkeeping.
    */
   TRASH: "https://w3id.org/trash#",
+  /**
+   * The namespace the soft-delete specification (Section 9) moves the trash
+   * terms to. Readers accept it next to {@link RDF_NAMESPACES.TRASH}; writers
+   * keep writing the legacy namespace until Solid.Sync reads both.
+   */
+  TRASH_SOLID_DRIVE: "https://purl.org/solid-drive/trash#",
 } as const;
 
 /**
@@ -364,6 +400,16 @@ export const TRASH_TOMBSTONE_FILE = "tombstone.ttl";
 export const TRASH_ACL_SNAPSHOT_FILE = "acl-snapshot.ttl";
 
 /**
+ * Container name holding the raw ACL snapshots of the resources inside a
+ * trashed folder that had an access rule of their own, each under the
+ * resource's path relative to the folder. The folder's own rule stays in
+ * {@link TRASH_ACL_SNAPSHOT_FILE}.
+ *
+ * @public
+ */
+export const TRASH_NESTED_ACL_SNAPSHOTS_CONTAINER_NAME = "acl-snapshots/";
+
+/**
  * Default retention period for soft-deleted resources.
  *
  * @public
@@ -389,6 +435,22 @@ export const TRASH_TERMS = {
   /** Distinguishes a single trashed file from a whole trashed folder. */
   kind: `${RDF_NAMESPACES.TRASH}kind`,
 } as const;
+
+/**
+ * Local names of the four trash terms that the soft-delete specification
+ * (Section 9) lets a tombstone state in either trash namespace.
+ *
+ * @public
+ */
+export const TRASH_TERM_NAMES = ["kind", "originalParent", "originalCatalog", "originalInstance"] as const;
+
+/**
+ * The trash namespaces a reader accepts with the same meaning (M1). The first
+ * is the one writers use ({@link TRASH_TERMS}).
+ *
+ * @public
+ */
+export const TRASH_READ_NAMESPACES = [RDF_NAMESPACES.TRASH, RDF_NAMESPACES.TRASH_SOLID_DRIVE] as const;
 
 // ============================================================================
 // CATALOG TOMBSTONES (DELETE TRACKING)
@@ -524,6 +586,8 @@ export const CONTENT_TYPES = {
   TURTLE: "text/turtle",
   /** N3 RDF format */
   N3: "text/n3",
+  /** JSON-LD RDF format */
+  JSON_LD: "application/ld+json",
   /** SPARQL Update format */
   SPARQL_UPDATE: "application/sparql-update",
   /** Generic binary fallback */

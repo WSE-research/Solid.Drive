@@ -15,6 +15,8 @@ using the folder's own URI as both the container and the catalog key,
 same rule `FileCard` applies for files. Either way, a failed delete surfaces
 a toast instead of failing silently.
 
+A folder the Pod or the app needs gets no delete button, whatever props are given: the folder of the signed-in user's WebID document, the app's own folder, the Recycle bin, and the storage root (see link:../../services/deleteProtection/[deleteProtection]). The row itself stays, and the folder can still be opened.
+
 == Navigation
 
 .Parent
@@ -23,4 +25,5 @@ link:../[file-explorer/components]
 .Uses
 * link:../../services/softDeleteFolder/[softDeleteFolder]
 * link:../../services/deleteResource/[deleteResource]
+* link:../../services/deleteProtection/[deleteProtection]
 * link:../../hooks/useGuardedSoftDelete/[useGuardedSoftDelete]

@@ -6,6 +6,7 @@ import {
   shareFileWith,
 } from "../helpers/seed";
 import { enterOneDriveLayout } from "../helpers/onedrive";
+import { shot } from "../helpers/screenshots";
 import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
 
 /**
@@ -77,6 +78,27 @@ test("selecting a shared row swaps the toolbar for the selection actions strip",
   await close();
 });
 
+test("the Shared view lists the file a contact shares, not the contact's whole Pod", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+
+  // The contact's catalog has a row for the storage root, which a Pod that
+  // lets others read its root makes readable to the viewer. It stands for
+  // the whole Pod and must not show up as a shared item.
+  await seedAndShareWithParni(peach, parni.pod.webId, "Holiday Snapshot");
+  await addContact(parni.authedFetch, parni.pod.webId, peach.pod.webId);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await enterOneDriveLayout(page, "shared");
+
+  await expect(page.locator("shared-files-row").filter({ hasText: "Holiday Snapshot" })).toBeVisible({
+    timeout: UI_TIMEOUTS.long,
+  });
+  await expect(page.locator(".odl-shared-row__title")).toHaveText(["Holiday Snapshot"]);
+  await shot(page, "shared view lists only what a contact shares");
+
+  await close();
+});
+
 test("Open shows the in-app preview dialog with the file content and a close control", async ({ browser, peach, parni }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);
 
@@ -106,6 +128,55 @@ test("Open shows the in-app preview dialog with the file content and a close con
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".odl-preview-dialog")).toHaveCount(0);
   await expect(fileRow).toHaveAttribute("aria-selected", "true");
+
+  await close();
+});
+
+test("Open shows a shared HTML file as plain text and does not run its script", async ({ browser, peach, parni }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+
+  // Both the declared media type and the Content-Type of the file are
+  // text/html, as for any .html file a contact uploads and shares. The
+  // fixture has a .txt name on disk because Vite scans every .html file in
+  // the project as an entry point of the app.
+  const seeded = await seedFile({
+    authedFetch: peach.authedFetch,
+    pod: peach.pod,
+    fileName: `shared-${Date.now()}.html`,
+    title: "Scripted Note",
+    classUri: "http://schema.org/TextDigitalDocument",
+    mediaType: "text/html",
+    asset: "Scripted_Note.txt",
+  });
+  await grantDiscoveryAccess(peach.authedFetch, peach.pod, parni.pod.webId);
+  await shareFileWith(peach.authedFetch, peach.pod, parni.pod.webId, seeded.containerUri);
+  await addContact(parni.authedFetch, parni.pod.webId, peach.pod.webId);
+
+  const { page, close } = await freshLogin(browser, parni);
+  await enterOneDriveLayout(page, "shared");
+
+  const fileRow = page.locator("shared-files-row").filter({ hasText: "Scripted Note" });
+  await expect(fileRow).toBeVisible({ timeout: UI_TIMEOUTS.long });
+  await fileRow.click();
+  const titleBefore = await page.title();
+  await page.locator("selection-actions").getByRole("button", { name: "Open", exact: true }).click();
+
+  // The file is shown in a frame that grants nothing: an empty sandbox
+  // attribute means no script and no access to the app.
+  const dialog = page.locator(".odl-preview-dialog");
+  const frame = dialog.locator("file-preview-body iframe.file-card__preview--text");
+  await expect(frame).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await expect(frame).toHaveAttribute("sandbox", "");
+  await expect(frame).toHaveAttribute("src", /^blob:/);
+
+  // The markup arrives as text: the tags are on screen, nothing was built
+  // from them, and the script left no mark in the frame or in the app.
+  const framed = dialog.frameLocator("iframe.file-card__preview--text");
+  await expect(framed.locator("body")).toContainText("<script>", { timeout: UI_TIMEOUTS.medium });
+  await expect(framed.locator("body")).toContainText("A note that carries a script.");
+  await expect(framed.locator("p")).toHaveCount(0);
+  await expect(framed.locator("script")).toHaveCount(0);
+  expect(await page.title()).toBe(titleBefore);
 
   await close();
 });

@@ -10,9 +10,9 @@
  */
 
 import type { FunctionComponent } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useSolidAuth, useSubject } from '@ldo/solid-react';
-import { SolidProfileShapeType } from '@/.ldo/solidProfile.shapeTypes';
+import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
+import { useSolidAuth } from '@ldo/solid-react';
+import { useProfileFacts } from '@/shared/hooks/useProfileFacts';
 import { useDriveInitialization } from '@/features/file-explorer/hooks/useDriveInitialization';
 import { resolveCatalogUri } from '@/infrastructure/solid/catalog';
 import { RequestsList } from './RequestsList';
@@ -23,10 +23,10 @@ import { RequestsList } from './RequestsList';
  * @public
  */
 export const RequestsView: FunctionComponent = () => {
-  const [translate] = useTranslation();
+  const translate = useStyleLabel();
   const { session } = useSolidAuth();
   const { storageRootUri } = useDriveInitialization();
-  const profile = useSubject(SolidProfileShapeType, session.webId);
+  const profile = useProfileFacts(session.webId);
   const catalogUri = resolveCatalogUri(profile, storageRootUri);
 
   if (!storageRootUri || !catalogUri) {

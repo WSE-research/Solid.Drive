@@ -158,8 +158,8 @@ Each file card shows an inline preview automatically (currently only inside the 
 Image:: Thumbnail rendered directly on the card
 Video:: Playable video player
 Audio:: Audio player
-PDF / text:: Embedded viewer
-Other:: Download button only
+PDF / text:: Embedded viewer. HTML and other markup is shown as plain text and is never rendered
+SVG / other:: Download button only
 
 All previews are loaded from your Pod directly into your browser.
 

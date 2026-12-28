@@ -5,4 +5,5 @@ export type {
   RestoreResolution,
   RestoreConflict,
   RestoreConflictVersion,
+  RestoreFailureNotes,
 } from './restoreTrashedFile-file/restoreTrashedFile';
