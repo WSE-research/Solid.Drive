@@ -73,6 +73,13 @@ vi.mock('@/features/onedrive-layout/components/views/SharedView/SharedView-file/
 }));
 
 let lastBodyProps: Record<string, unknown> | undefined;
+const FOLDER_SELECTION = {
+  entryUri: 'https://alice.example/trips/',
+  binaryUri: 'https://alice.example/trips/',
+  title: 'Trips',
+  mediaType: '',
+  folderUri: 'https://alice.example/trips/',
+};
 vi.mock('@/features/onedrive-layout/components/views/SharedView/SharedView-file/SharedBody', () => ({
   SharedBody: (props: Record<string, unknown>) => {
     lastBodyProps = props;
@@ -88,7 +95,40 @@ vi.mock('@/features/onedrive-layout/components/views/SharedView/SharedView-file/
         data-tab={String(props.tab)}
         data-contact-count={(props.contacts as string[]).length}
         data-selected-entry={String(props.selectedEntryUri ?? '')}
+        data-folder-uri={String(props.folderUri ?? '')}
+        data-trail={JSON.stringify(props.folderTrail ?? [])}
       >
+        <button data-testid="select-folder" onClick={() => onSelect(FOLDER_SELECTION)}>
+          select folder
+        </button>
+        <button
+          data-testid="double-click-folder"
+          onClick={() => (props.onOpenFolder as (next: typeof FOLDER_SELECTION) => void)(FOLDER_SELECTION)}
+        >
+          open folder
+        </button>
+        <button
+          data-testid="double-click-file"
+          onClick={() => (props.onOpenFolder as (next: object) => void)({ ...FOLDER_SELECTION, folderUri: undefined })}
+        >
+          open file as folder
+        </button>
+        <button
+          data-testid="navigate-top"
+          onClick={() => (props.onNavigateFolder as (next: string | null) => void)(null)}
+        >
+          top
+        </button>
+        <button
+          data-testid="report-trail"
+          onClick={() =>
+            (props.onFolderTrail as (folderUri: string, trail: object[]) => void)(FOLDER_SELECTION.folderUri, [
+              { uri: FOLDER_SELECTION.folderUri, title: 'Trips' },
+            ])
+          }
+        >
+          trail
+        </button>
         <button
           data-testid="select-entry"
           onClick={() =>
@@ -109,7 +149,11 @@ vi.mock('@/features/onedrive-layout/components/views/SharedView/SharedView-file/
 
 vi.mock('@/features/onedrive-layout/components/views/SharedView/SharedView-file/SharedSelectionToolbar', () => ({
   SharedSelectionToolbar: (props: Record<string, unknown>) => (
-    <page-header data-testid="shared-selection-toolbar" data-count={String(props.count)}>
+    <page-header
+      data-testid="shared-selection-toolbar"
+      data-count={String(props.count)}
+      data-can-download={String(props.canDownload)}
+    >
       <button
         data-testid="selection-open"
         onClick={() => (props.onOpen as () => void)()}
@@ -144,6 +188,7 @@ describe('SharedView', () => {
     mockDownloadResource.mockReset();
     mockDownloadResource.mockResolvedValue({ ok: true });
     mockSolidFetch.mockReset();
+    window.history.replaceState({}, '', '/?view=shared');
   });
 
   it('renders both the toolbar and the body siblings', () => {
@@ -301,5 +346,93 @@ describe('SharedView', () => {
     expect(mockShowError).toHaveBeenCalledWith(
       expect.stringContaining('404 Not Found'),
     );
+  });
+
+  describe('folders', () => {
+    const folderParam = () => new URLSearchParams(window.location.search).get('shared-folder');
+
+    it('offers no Download for a folder, and opens it in the view instead of the preview', () => {
+      render(<SharedView />);
+      fireEvent.click(screen.getByTestId('select-entry'));
+      expect(screen.getByTestId('shared-selection-toolbar').getAttribute('data-can-download')).toBe('true');
+      fireEvent.click(screen.getByTestId('select-entry'));
+      fireEvent.click(screen.getByTestId('select-folder'));
+      expect(screen.getByTestId('shared-selection-toolbar').getAttribute('data-can-download')).toBe('false');
+      fireEvent.click(screen.getByTestId('selection-open'));
+      expect(screen.queryByTestId('preview-dialog')).not.toBeInTheDocument();
+      expect(folderParam()).toBe('https://alice.example/trips/');
+      expect(screen.getByTestId('shared-body').getAttribute('data-folder-uri')).toBe('https://alice.example/trips/');
+      // Opening leaves the selection, so the toolbar is back.
+      expect(screen.getByTestId('shared-toolbar')).toBeInTheDocument();
+    });
+
+    it('downloads nothing for a folder', async () => {
+      render(<SharedView />);
+      fireEvent.click(screen.getByTestId('select-folder'));
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('selection-download'));
+      });
+      expect(mockDownloadResource).not.toHaveBeenCalled();
+    });
+
+    it('opens a folder row on a double click, and ignores a row that is no folder', () => {
+      render(<SharedView />);
+      fireEvent.click(screen.getByTestId('double-click-file'));
+      expect(folderParam()).toBeNull();
+      fireEvent.click(screen.getByTestId('double-click-folder'));
+      expect(folderParam()).toBe('https://alice.example/trips/');
+    });
+
+    it('shows the folder the address names, and goes back to the top through the path', () => {
+      window.history.replaceState({}, '', `/?view=shared&shared-folder=${encodeURIComponent('https://alice.example/trips/')}`);
+      render(<SharedView />);
+      expect(screen.getByTestId('shared-body').getAttribute('data-folder-uri')).toBe('https://alice.example/trips/');
+      fireEvent.click(screen.getByTestId('navigate-top'));
+      expect(folderParam()).toBeNull();
+      expect(screen.getByTestId('shared-body').getAttribute('data-folder-uri')).toBe('');
+    });
+
+    it('passes the reported path on only for the open folder', () => {
+      render(<SharedView />);
+      fireEvent.click(screen.getByTestId('report-trail'));
+      expect(screen.getByTestId('shared-body').getAttribute('data-trail')).toBe('[]');
+      fireEvent.click(screen.getByTestId('double-click-folder'));
+      expect(JSON.parse(screen.getByTestId('shared-body').getAttribute('data-trail') ?? '')).toEqual([
+        { uri: 'https://alice.example/trips/', title: 'Trips' },
+      ]);
+    });
+
+    it('opens either tab at its top, also the one already open', () => {
+      window.history.replaceState({}, '', `/?view=shared&shared-folder=${encodeURIComponent('https://alice.example/trips/')}`);
+      render(<SharedView />);
+      fireEvent.click(screen.getByTestId('select-by-you'));
+      expect(folderParam()).toBeNull();
+      expect(screen.getByTestId('shared-body').getAttribute('data-folder-uri')).toBe('');
+      act(() => (lastToolbarProps?.onTabChange as (next: string) => void)('with-you'));
+      fireEvent.click(screen.getByTestId('double-click-folder'));
+      expect(folderParam()).toBe('https://alice.example/trips/');
+      act(() => (lastToolbarProps?.onTabChange as (next: string) => void)('with-you'));
+      expect(folderParam()).toBeNull();
+    });
+
+    it('shows no folder of a contact on the By-you tab, and opens an own folder there in My Files', () => {
+      window.history.replaceState({}, '', `/?view=shared&shared-folder=${encodeURIComponent('https://alice.example/trips/')}`);
+      const onOpenOwnFolder = vi.fn();
+      render(<SharedView onOpenOwnFolder={onOpenOwnFolder} />);
+      fireEvent.click(screen.getByTestId('select-by-you'));
+      fireEvent.click(screen.getByTestId('select-folder'));
+      fireEvent.click(screen.getByTestId('selection-open'));
+      expect(onOpenOwnFolder).toHaveBeenCalledWith('https://alice.example/trips/');
+      expect(folderParam()).toBeNull();
+      expect(screen.getByTestId('shared-body').getAttribute('data-folder-uri')).toBe('');
+      expect(screen.getByTestId('shared-toolbar')).toBeInTheDocument();
+    });
+
+    it('does nothing for an own folder without onOpenOwnFolder', () => {
+      render(<SharedView />);
+      fireEvent.click(screen.getByTestId('select-by-you'));
+      fireEvent.click(screen.getByTestId('double-click-folder'));
+      expect(folderParam()).toBeNull();
+    });
   });
 });

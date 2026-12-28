@@ -41,6 +41,14 @@ const VIEW_IDS: readonly ViewId[] = [
 const DEFAULT_VIEW: ViewId = 'recent';
 const CHANGE_EVENT = 'solid-drive:view-changed';
 
+/**
+ * Query parameter naming the folder a contact shares that the Shared view
+ * shows (`?view=shared&shared-folder=<address>`).
+ *
+ * @public
+ */
+export const SHARED_FOLDER_PARAM = 'shared-folder';
+
 const isViewId = (value: unknown): value is ViewId =>
   typeof value === 'string' && (VIEW_IDS as readonly string[]).includes(value);
 
@@ -78,11 +86,57 @@ export const useViewParam = (): readonly [ViewId, (next: ViewId) => void] => {
     setView(next);
     const url = new URL(window.location.href);
     url.searchParams.set('view', next);
+    // A view is opened at its top: a folder the Shared view showed is left.
+    url.searchParams.delete(SHARED_FOLDER_PARAM);
     window.history.replaceState({}, '', url);
     window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
   }, []);
 
   return [view, update] as const;
+};
+
+const readSharedFolderFromUrl = (): string | null => {
+  const raw = new URLSearchParams(window.location.search).get(SHARED_FOLDER_PARAM);
+  return raw && /^https?:\/\//i.test(raw) ? raw : null;
+};
+
+/**
+ * Returns the folder a contact shares that the Shared view shows, or null
+ * for the view's top, and a setter that writes `?shared-folder=` to the URL.
+ *
+ * @remarks
+ * Kept in the URL like the view itself, so that Home and the starred lists
+ * can open a contact's folder in the Shared view, and a reload stays in it.
+ * Only an http(s) address is taken. The address only picks which rows of
+ * the contacts' catalogs are shown (those whose parent it is); nothing is
+ * requested from it. Changing the view ({@link useViewParam}) leaves the
+ * folder, so call this setter after it.
+ *
+ * @public
+ */
+export const useSharedFolderParam = (): readonly [string | null, (next: string | null) => void] => {
+  const [folder, setFolder] = useState<string | null>(readSharedFolderFromUrl);
+
+  useEffect(() => {
+    const sync = () => setFolder(readSharedFolderFromUrl());
+    window.addEventListener('popstate', sync);
+    window.addEventListener(CHANGE_EVENT, sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener(CHANGE_EVENT, sync);
+    };
+  }, []);
+
+  const update = useCallback((next: string | null) => {
+    setFolder(next);
+    const url = new URL(window.location.href);
+    if (next) url.searchParams.set(SHARED_FOLDER_PARAM, next);
+    else url.searchParams.delete(SHARED_FOLDER_PARAM);
+    window.history.replaceState({}, '', url);
+    window.dispatchEvent(new CustomEvent(CHANGE_EVENT));
+  }, []);
+
+  return [folder, update] as const;
 };
 
 /**

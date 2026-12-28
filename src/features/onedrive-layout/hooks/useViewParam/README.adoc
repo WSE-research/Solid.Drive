@@ -14,7 +14,11 @@ A tuple `[view, setView]`.
 
 * `view` is one of `'recent'`, `'recently-changed'`, `'my-files'`, `'shared'`, `'starred'`, `'requests'`, `'people'`, `'trash'`. `'recent'` is Home in every style; the id predates the separate Recent view and stays, so a bookmarked `?view=recent` still opens Home. `'recently-changed'` is the Recent view of the Google Drive style (issue #279).
 * `viewForStyle(view, style)` gives the view a style shows, and `OneDriveLayout` and `NavRail` both use it. The Dropbox style has no `'starred'` view (its starred items are a group in the sidebar), so it shows Home for it. Only a style with a Recent destination of its own (`hasSeparateRecent(style)`, true for Google Drive only) shows `'recently-changed'`; Dropbox and OneDrive show Home, which is their recent list. A bookmarked or reloaded address therefore lands on Home in those styles.
-* `setView(next)` writes the param, dispatches the change event, and re renders every subscribed component.
+* `setView(next)` writes the param, dispatches the change event, and re renders every subscribed component. It also removes `?shared-folder=`, so every view opens at its top.
+
+== useSharedFolderParam
+
+`useSharedFolderParam()` gives `[folder, setFolder]` for `?shared-folder=`: the address of a folder a contact shares that the Shared view shows, or `null` for the view's top (`SHARED_FOLDER_PARAM`). Home and the starred lists open a contact's folder by calling `setView('shared')` and then `setFolder(address)`. Only an http(s) address is taken. The address only picks which rows of the contacts' catalogs the Shared view shows, those whose parent it is; nothing is requested from it. Instances stay in sync through the same change event as `useViewParam`.
 
 == Navigation
 

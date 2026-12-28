@@ -16,7 +16,7 @@ import { useContactProfile } from '@/shared/hooks/useContactProfile';
 import { useNotifications } from '@/shared/contexts/NotificationContext';
 import { SHORT_DATE_FORMAT_OPTIONS } from '@/config';
 import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
-import { useViewParam } from '@/features/onedrive-layout/hooks/useViewParam';
+import { useSharedFolderParam, useViewParam } from '@/features/onedrive-layout/hooks/useViewParam';
 import { FilePreviewDialog } from '@/features/onedrive-layout/components/FilePreviewDialog';
 import { StarMark } from '@/features/onedrive-layout/components/StarMark';
 import {
@@ -160,6 +160,7 @@ export const SharedWithYouSection: FunctionComponent = () => {
   const { session, fetch: solidFetch } = useSolidAuth();
   const { showError } = useNotifications();
   const [, setView] = useViewParam();
+  const [, setSharedFolder] = useSharedFolderParam();
   const contacts = useContacts();
   const viewerWebId = session.webId ?? '';
   const otherContacts = useMemo(() => contacts.filter((webId) => webId !== viewerWebId), [contacts, viewerWebId]);
@@ -182,10 +183,11 @@ export const SharedWithYouSection: FunctionComponent = () => {
   const waiting = reported.length < otherContacts.length;
 
   // A file opens in the preview, as in the Shared view; a folder a contact
-  // shares opens the Shared view, as a starred one does.
+  // shares opens in the Shared view, as a starred one does.
   const open = useCallback((item: SharedItem) => {
     if (item.isFolder) {
       setView('shared');
+      setSharedFolder(containerUriFromCatalogUri(item.entry.uri));
       return;
     }
     setPreview({
@@ -193,7 +195,7 @@ export const SharedWithYouSection: FunctionComponent = () => {
       title: item.title,
       mediaType: item.entry.mediaType ?? '',
     });
-  }, [setView]);
+  }, [setView, setSharedFolder]);
 
   const download = useCallback(async () => {
     if (!preview) return;

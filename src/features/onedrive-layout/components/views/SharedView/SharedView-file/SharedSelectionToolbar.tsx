@@ -28,12 +28,14 @@ export interface SharedSelectionToolbarProps {
   /** The address the selected item is starred under (its container), and its name. Without it, no star action. */
   starUri?: string;
   starName?: string;
+  /** False for a folder, which cannot be downloaded: no Download action then. Defaults to true. */
+  canDownload?: boolean;
 }
 
 /**
  * Renders the Open, Download and Star (or Unstar) buttons next to a
  * clearable selection count, wrapped in the standard selection-mode
- * page-header shell.
+ * page-header shell. Download is left out for a folder (`canDownload`).
  *
  * @public
  */
@@ -44,6 +46,7 @@ export const SharedSelectionToolbar: FunctionComponent<SharedSelectionToolbarPro
   onClear,
   starUri,
   starName = '',
+  canDownload = true,
 }) => {
   const [translate] = useTranslation();
   const styleLabel = useStyleLabel();
@@ -78,15 +81,17 @@ export const SharedSelectionToolbar: FunctionComponent<SharedSelectionToolbarPro
           <OpenIcon aria-hidden focusable={false} />
           <span>{openLabel}</span>
         </button>
-        <button
-          type="button"
-          className="odl-toolbar-button"
-          aria-label={downloadLabel}
-          onClick={onDownload}
-        >
-          <DownloadIcon aria-hidden focusable={false} />
-          <span>{downloadLabel}</span>
-        </button>
+        {canDownload && (
+          <button
+            type="button"
+            className="odl-toolbar-button"
+            aria-label={downloadLabel}
+            onClick={onDownload}
+          >
+            <DownloadIcon aria-hidden focusable={false} />
+            <span>{downloadLabel}</span>
+          </button>
+        )}
         {starrable && (
           <button
             type="button"

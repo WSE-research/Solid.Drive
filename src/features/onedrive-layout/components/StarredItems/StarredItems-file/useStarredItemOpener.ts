@@ -9,7 +9,7 @@ import { resolveCatalogRowTarget, rowBinaryUri } from '@/infrastructure/solid/ca
 import { downloadResource } from '@/features/file-explorer/services/downloadResource';
 import { useStarred } from '@/features/onedrive-layout/contexts/StarredContext';
 import { useStyleLabel } from '@/features/onedrive-layout/hooks/useStyleLabel';
-import { useViewParam } from '@/features/onedrive-layout/hooks/useViewParam';
+import { useSharedFolderParam, useViewParam } from '@/features/onedrive-layout/hooks/useViewParam';
 import type { StarredItem } from './resolveStarredItems';
 
 /**
@@ -49,7 +49,7 @@ export interface StarredItemOpener {
  * - An own file outside Solid.Drive's layout opens through its address.
  * - An item a contact shares opens like a row of the Shared view: a file
  *   in the preview, through the address the contact's catalog names; a
- *   folder opens the Shared view.
+ *   folder in the Shared view, which then lists what is in it.
  *
  * @param onOpenFolder - Opens an own folder in My Files.
  *
@@ -59,13 +59,16 @@ export function useStarredItemOpener(onOpenFolder: (uri: string) => void): Starr
   const translate = useStyleLabel();
   const { storageRootUri, catalogUri, webId, solidFetch, reportError: showError } = useStarred();
   const [, setView] = useViewParam();
+  const [, setSharedFolder] = useSharedFolderParam();
   const [preview, setPreview] = useState<StarredPreview | null>(null);
 
   const open = useCallback(
     (item: StarredItem) => {
       if (item.kind === 'folder') {
-        if (item.sharedBy) setView('shared');
-        else onOpenFolder(item.uri);
+        if (item.sharedBy) {
+          setView('shared');
+          setSharedFolder(item.uri);
+        } else onOpenFolder(item.uri);
         return;
       }
       if (item.sharedBy) {
@@ -89,7 +92,7 @@ export function useStarredItemOpener(onOpenFolder: (uri: string) => void): Starr
       }
       setPreview({ binaryUri, title: item.name, mediaType: row.mediaType });
     },
-    [onOpenFolder, setView, storageRootUri, webId, catalogUri, showError, translate],
+    [onOpenFolder, setView, setSharedFolder, storageRootUri, webId, catalogUri, showError, translate],
   );
 
   const closePreview = useCallback(() => setPreview(null), []);

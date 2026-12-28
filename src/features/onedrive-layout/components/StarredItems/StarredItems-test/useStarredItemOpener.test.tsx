@@ -12,8 +12,10 @@ vi.mock('@/features/onedrive-layout/hooks/useStyleLabel', () => ({
 }));
 
 const mockSetView = vi.fn();
+const mockSetSharedFolder = vi.fn();
 vi.mock('@/features/onedrive-layout/hooks/useViewParam', () => ({
   useViewParam: () => ['starred', mockSetView],
+  useSharedFolderParam: () => [null, mockSetSharedFolder],
 }));
 
 const mockDownloadResource = vi.fn();
@@ -78,13 +80,15 @@ beforeEach(() => {
 });
 
 describe('useStarredItemOpener', () => {
-  it('opens an own folder in My Files and a shared folder in the Shared view', () => {
+  it('opens an own folder in My Files and a shared folder in the Shared view, inside that folder', () => {
     const onOpenFolder = vi.fn();
     const { result } = renderHook(() => useStarredItemOpener(onOpenFolder), { wrapper });
     act(() => result.current.open(item({ uri: `${APP}holidays/`, kind: 'folder', row: row({ uri: `${APP}holidays/`, conformsTo: FOLDER_CLASS_URI }) })));
     expect(onOpenFolder).toHaveBeenCalledWith(`${APP}holidays/`);
     act(() => result.current.open(item({ uri: 'https://bob.example/x/', kind: 'folder', sharedBy: BOB })));
     expect(mockSetView).toHaveBeenCalledWith('shared');
+    expect(mockSetSharedFolder).toHaveBeenCalledWith('https://bob.example/x/');
+    expect(mockSetView.mock.invocationCallOrder[0]).toBeLessThan(mockSetSharedFolder.mock.invocationCallOrder[0]);
     expect(onOpenFolder).toHaveBeenCalledTimes(1);
     expect(result.current.preview).toBeNull();
   });

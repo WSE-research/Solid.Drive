@@ -20,6 +20,11 @@ export interface SharedSelection {
   binaryUri: string;
   title: string;
   mediaType: string;
+  /**
+   * Set for a folder row: the folder Open opens. A folder is not shown in
+   * the preview and not downloaded.
+   */
+  folderUri?: string;
 }
 
 export interface UseSharedSelection {

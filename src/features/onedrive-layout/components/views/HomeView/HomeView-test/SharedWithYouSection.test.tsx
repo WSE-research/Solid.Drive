@@ -73,8 +73,10 @@ vi.mock('@/features/onedrive-layout/components/FilePreviewDialog', () => ({
 }));
 
 const mockSetView = vi.fn();
+const mockSetSharedFolder = vi.fn();
 vi.mock('@/features/onedrive-layout/hooks/useViewParam', () => ({
   useViewParam: () => ['recent', mockSetView],
+  useSharedFolderParam: () => [null, mockSetSharedFolder],
 }));
 
 vi.mock('@/features/onedrive-layout/components/StarMark', () => ({
@@ -243,7 +245,7 @@ describe('SharedWithYouSection', () => {
     expect(showError).toHaveBeenCalledWith('Download failed: HTTP 403');
   });
 
-  it('opens a folder a contact shares in the Shared view', () => {
+  it('opens a folder a contact shares in the Shared view, inside that folder', () => {
     const folder = (uri: string, title: string, modified: string, parentUri?: string): CatalogEntry => ({
       ...entry('bob', title, modified),
       uri,
@@ -266,6 +268,8 @@ describe('SharedWithYouSection', () => {
     expect(row).toHaveClass('odl-files-row--folder');
     fireEvent.click(row);
     expect(mockSetView).toHaveBeenCalledWith('shared');
+    expect(mockSetSharedFolder).toHaveBeenCalledWith('https://bob.example/trips/');
+    expect(mockSetView.mock.invocationCallOrder[0]).toBeLessThan(mockSetSharedFolder.mock.invocationCallOrder[0]);
     expect(screen.queryByTestId('preview')).toBeNull();
   });
 
