@@ -5,7 +5,7 @@
  * such a name keep working, so they can still be restored.
  */
 import { describe, it, expect } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { childResourceUri, whyNameCannotBeUploaded, whyNameCannotBeStored } from '../resourceName-file/resourceName';
 
 const WINDOWS_RESERVED = [':', '*', '?', '"', '<', '>', '|'];
