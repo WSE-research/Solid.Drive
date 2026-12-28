@@ -370,6 +370,59 @@ describe('useSharedCatalog', () => {
     expect(result.current.typeGroups.get('http://schema.org/ImageObject')?.map((entry) => entry.title)).toEqual(['Locked']);
   });
 
+  describe("the contact's storage root", () => {
+    const root = { uri: 'https://contact.example/', title: '', conformsTo: FOLDER_CLASS };
+    const trips = { uri: 'https://contact.example/trips/', title: 'Trips', conformsTo: FOLDER_CLASS, parentUri: 'https://contact.example/' };
+    const menu = { uri: 'https://contact.example/trips/menu/index.ttl', title: 'Menu', conformsTo: 'http://schema.org/ImageObject' };
+    const serve = (rows: Record<string, unknown[]>) => {
+      mockFetch.mockImplementation((url: string) =>
+        Promise.resolve(url in rows ? { ok: true, text: () => Promise.resolve(url) } : { ok: false, status: 404 }));
+      mockParseCatalog.mockImplementation((text: string) => rows[text] ?? []);
+    };
+    const render = () => renderHook(() =>
+      useSharedCatalog('https://contact.example/profile/card#me', 'https://viewer.example/profile/card#me'));
+
+    beforeEach(() => mockHasAccess.mockResolvedValue(true));
+
+    it('is not listed from the main catalog next to the per-viewer catalog, and is not probed', async () => {
+      serve({
+        'https://contact.example/my-solid-app/.shared-viewer.ttl': [menu],
+        'https://contact.example/catalog.ttl': [root, trips, menu],
+      });
+      const { result } = render();
+      await waitFor(() => expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['Menu', 'Trips']));
+      expect(mockHasAccess).not.toHaveBeenCalledWith('https://contact.example/', expect.anything());
+    });
+
+    it('is not listed when only the main catalog can be read', async () => {
+      serve({ 'https://contact.example/catalog.ttl': [root, trips, menu] });
+      const { result } = render();
+      await waitFor(() => expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['Trips', 'Menu']));
+      expect(result.current.catalogAccessible).toBe(true);
+    });
+
+    it('is not listed when the row spells the address in another form', async () => {
+      const spelledOtherwise = { ...root, uri: 'https://CONTACT.example:443/' };
+      serve({ 'https://contact.example/catalog.ttl': [spelledOtherwise, menu] });
+      const { result } = render();
+      await waitFor(() => expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['Menu']));
+    });
+
+    it('is not listed among the granted entries of the per-viewer catalog', async () => {
+      serve({ 'https://contact.example/my-solid-app/.shared-viewer.ttl': [root, menu] });
+      const { result } = render();
+      await waitFor(() => expect(result.current.grantedEntries.map((entry) => entry.title)).toEqual(['Menu']));
+      expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['Menu']);
+    });
+
+    it('keeps a row whose address is not a URL, since it cannot name the storage root', async () => {
+      const odd = { uri: 'not a url', title: 'Odd', conformsTo: '' };
+      serve({ 'https://contact.example/catalog.ttl': [root, odd] });
+      const { result } = render();
+      await waitFor(() => expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['Odd']));
+    });
+  });
+
   it('returns empty when no catalogs are accessible', async () => {
     mockFetch.mockResolvedValue({ ok: false });
 

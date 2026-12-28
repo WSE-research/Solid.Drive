@@ -70,14 +70,31 @@ interface Reach {
   unreachable: boolean;
 }
 
+// True when `uri` names the contact's storage root once both are written in
+// normal form (host in lower case, no default port), the way the contact's
+// app writes the root's row (`ensureCatalogRootEntry`). A URI that is not a
+// URL matches only as written.
+function isStorageRoot(uri: string, storageRoot: string): boolean {
+  try {
+    return new URL(uri).href === new URL(storageRoot).href;
+  } catch {
+    return uri === storageRoot;
+  }
+}
+
 // Read like the file list reads a catalog (`readCatalog`). Null when there
 // is no catalog to read: none at the address, or not readable for this user.
 // A read that could not reach the Pod is noted in `reach`.
-async function readVisibleCatalog(catalogUri: string, solidFetch: SolidFetch, reach: Reach): Promise<CatalogEntry[] | null> {
+//
+// The row of the contact's storage root is left out. The contact's app
+// writes it so that every folder path ends there, and it stands for the
+// whole Pod, not for something the contact shares: a Pod that lets the
+// user read its root would otherwise list the whole Pod as a shared item.
+async function readVisibleCatalog(catalogUri: string, storageRoot: string, solidFetch: SolidFetch, reach: Reach): Promise<CatalogEntry[] | null> {
   const read = await readCatalog(catalogUri, solidFetch);
   if (read.unreachable) reach.unreachable = true;
   if (!read.exists || read.failure === "unreadable") return null;
-  return read.entries.filter((entry) => isVisibleResourceUri(entry.uri));
+  return read.entries.filter((entry) => isVisibleResourceUri(entry.uri) && !isStorageRoot(entry.uri, storageRoot));
 }
 
 // Groups the entries a viewer can ask access to. Folders are left out: an
@@ -104,6 +121,7 @@ function bucketByClass(entries: CatalogEntry[]): Map<string, CatalogEntry[]> {
 async function loadSharedCatalog(
   catalogUris: string[],
   mainCatalogUri: string | null,
+  storageRoot: string,
   solidFetch: SolidFetch,
 ): Promise<ResolvedSharedCatalog> {
   let foundShared: CatalogEntry[] = [];
@@ -114,7 +132,7 @@ async function loadSharedCatalog(
 
   for (const [index, catalogUri] of catalogUris.entries()) {
     try {
-      const parsed = await readVisibleCatalog(catalogUri, solidFetch, reach);
+      const parsed = await readVisibleCatalog(catalogUri, storageRoot, solidFetch, reach);
       if (!parsed) continue;
       perContactAccessible = true;
       if (parsed.length > 0 || index === 0) {
@@ -150,7 +168,7 @@ async function loadSharedCatalog(
     const extraAccessible: CatalogEntry[] = [];
     if (mainCatalogUri) {
       try {
-        const allMainEntries = await readVisibleCatalog(mainCatalogUri, solidFetch, reach);
+        const allMainEntries = await readVisibleCatalog(mainCatalogUri, storageRoot, solidFetch, reach);
         if (allMainEntries) {
           const sharedUris = new Set(listed.map((entry) => entry.uri));
           const notYetShared = allMainEntries.filter((entry) => !sharedUris.has(entry.uri));
@@ -184,7 +202,7 @@ async function loadSharedCatalog(
 
   if (mainCatalogUri) {
     try {
-      const parsed = await readVisibleCatalog(mainCatalogUri, solidFetch, reach);
+      const parsed = await readVisibleCatalog(mainCatalogUri, storageRoot, solidFetch, reach);
       if (parsed) {
         if (parsed.length > 0) {
           const accessChecks = await Promise.all(
@@ -223,7 +241,8 @@ async function loadSharedCatalog(
  * @remarks
  * Tries the per-viewer shared catalog first, under its current name and
  * then under the names of earlier versions, then falls back to the
- * contact's main catalog and probes file accessibility.
+ * contact's main catalog and probes file accessibility. The row of the
+ * contact's storage root is never listed: it stands for the whole Pod.
  *
  * Where the contact's storage and catalog are is read from the contact's
  * own profile document only, so a third party's document cannot point
@@ -282,7 +301,7 @@ export function useSharedCatalog(contactWebId: string, viewerWebId: string): Use
     if (!promise) {
       promise = (async () => {
         try {
-          const result = await loadSharedCatalog(catalogUris, mainCatalogUri, solidFetch);
+          const result = await loadSharedCatalog(catalogUris, mainCatalogUri, storageRoot, solidFetch);
           sharedCatalogCache.set(key, result);
           return result;
         } finally {
@@ -300,7 +319,7 @@ export function useSharedCatalog(contactWebId: string, viewerWebId: string): Use
     });
 
     return () => { cancelled = true; };
-  }, [key, catalogUris, mainCatalogUri, solidFetch]);
+  }, [key, catalogUris, mainCatalogUri, storageRoot, solidFetch]);
 
   return {
     sharedEntries: resolved.sharedEntries,

@@ -243,7 +243,7 @@ describe('SharedWithYouSection', () => {
     expect(showError).toHaveBeenCalledWith('Download failed: HTTP 403');
   });
 
-  it('leaves out a contact\'s storage root, and opens a folder a contact shares in the Shared view', () => {
+  it('opens a folder a contact shares in the Shared view', () => {
     const folder = (uri: string, title: string, modified: string, parentUri?: string): CatalogEntry => ({
       ...entry('bob', title, modified),
       uri,
@@ -255,7 +255,6 @@ describe('SharedWithYouSection', () => {
     shares.set(
       BOB,
       loaded([
-        folder('https://bob.example/', '', ''),
         folder('https://bob.example/trips/', 'Trips', '2026-12-02T10:00:00Z', 'https://bob.example/'),
         entry('bob', 'b1', '2026-12-01T10:00:00Z'),
       ]),
