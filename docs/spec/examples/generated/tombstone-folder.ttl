@@ -13,11 +13,11 @@
     as:deleted "2026-11-01T12:09:00.000Z"^^xsd:dateTime;
     prov:invalidatedAtTime "2026-11-01T12:09:00.000Z"^^xsd:dateTime;
     as:formerType sd:Folder;
-    dcterms:title "projects";
-    dcterms:source <https://pod.example/alice/projects/>;
+    dcterms:title "Projects";
+    dcterms:source <https://pod.example/alice/Projects/>;
     dcterms:valid "2026-12-01T12:09:00.000Z"^^xsd:dateTime;
     dcterms:hasPart <https://pod.example/alice/trash/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/payload/>, <https://pod.example/alice/trash/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb/catalog-snapshot.ttl>;
     w3idtrash:kind "folder";
     w3idtrash:originalParent <https://pod.example/alice/>;
     w3idtrash:originalCatalog <https://pod.example/alice/catalog.ttl>;
-    w3idtrash:originalInstance <https://pod.example/alice/projects/>.
+    w3idtrash:originalInstance <https://pod.example/alice/Projects/>.

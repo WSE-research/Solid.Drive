@@ -26,7 +26,7 @@ import type { Quad } from "n3";
 import { RDF_NAMESPACES } from "@/config";
 import { checkDocument, LEGACY_TRASH_NS, roleOf, SPEC_DIR, TRASH_NS, type DocumentReport, type DocumentRole } from "./specValidation";
 import {
-  canonical, CATALOG, generateDocuments, REPORT_NAME, ROOT, TRASH_CATALOG, TRASH_IDS,
+  canonical, CATALOG, generateDocuments, REPORT_CONTAINER, REPORT_NAME, ROOT, TRASH_CATALOG, TRASH_IDS,
   type GeneratedDocument, type GeneratedScenario,
 } from "./generateDocuments";
 
@@ -308,7 +308,7 @@ describe("soft-delete specification (docs/spec/)", () => {
     const trashEntry = (id: string) => `${ROOT}trash/${id}/`;
     const generatedExamples = [
       { file: "catalog.ttl", step: "upload Projects/Drafts/draft.txt", url: CATALOG },
-      { file: "index.ttl", step: `upload ${REPORT_NAME}`, url: `${ROOT}bericht-final-f-r-zo-.pdf/index.ttl` },
+      { file: "index.ttl", step: `upload ${REPORT_NAME}`, url: `${REPORT_CONTAINER}index.ttl` },
       { file: "trash-catalog.ttl", step: `soft-delete ${REPORT_NAME}`, url: TRASH_CATALOG },
       { file: "tombstone-file-with-acl-snapshot.ttl", step: "soft-delete notes.txt", url: `${trashEntry(TRASH_IDS.notes)}tombstone.ttl` },
       { file: "tombstone-file-unusual-name.ttl", step: `soft-delete ${REPORT_NAME}`, url: `${trashEntry(TRASH_IDS.report)}tombstone.ttl` },

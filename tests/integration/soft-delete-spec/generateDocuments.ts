@@ -14,7 +14,8 @@ import { act, renderHook } from "@testing-library/react";
 import { Parser as N3Parser, Writer as N3Writer } from "n3";
 import { vi } from "vitest";
 import type { SolidContainer } from "@ldo/connected-solid";
-import { ensureCatalogRootEntry, parseCatalog } from "@/infrastructure/solid/catalog";
+import { ensureCatalogRootEntry, isFolderEntry, parseCatalog } from "@/infrastructure/solid/catalog";
+import { childContainerUri } from "@/infrastructure/solid/resourceName";
 import { getTrashCatalogUri } from "@/infrastructure/solid/trashPaths";
 import { toContainerUri } from "@/infrastructure/solid/sharedCatalog";
 import { useFileUpload } from "@/features/file-explorer/hooks/useFileUpload";
@@ -35,8 +36,16 @@ export const WEB_ID = `${ROOT}profile/card#me`;
 export const CATALOG = `${ROOT}catalog.ttl`;
 export const TRASH_CATALOG = getTrashCatalogUri(ROOT);
 
-/** The name of the first upload holds a quote and non-ASCII letters, like the Solid.Sync golden fixtures. */
-export const REPORT_NAME = 'Bericht "final" für Zoë.pdf';
+/**
+ * The name of the first upload holds spaces, quotation marks, and non-ASCII
+ * letters, like the Solid.Sync golden fixtures. The marks are typographic:
+ * Solid.Drive no longer accepts the ASCII `"` in a new name
+ * (`whyNameCannotBeUploaded`).
+ */
+export const REPORT_NAME = "Bericht „final“ für Zoë.pdf";
+
+/** The container Solid.Drive keeps the first upload in: the name, percent-encoded. */
+export const REPORT_CONTAINER = childContainerUri(ROOT, REPORT_NAME);
 
 /** Trash entry IDs, passed to the services as `uniqueSuffix`. */
 export const TRASH_IDS = {
@@ -184,10 +193,16 @@ export async function generateDocuments(n3Patch: boolean): Promise<GeneratedScen
   try {
     const { result: folders } = renderHook(() => useCreateFolder());
     const { result: uploads } = renderHook(() => useFileUpload());
+    // Mirrors useCatalog's folder titles, which the app passes to createFolder.
+    const folderTitles = async () =>
+      new Map((await readCatalog(pod, CATALOG)).filter(isFolderEntry).map((entry) => [toContainerUri(entry.uri), entry.title]));
     const createFolder = async (parent: string, folderName: string) => {
+      const titles = await folderTitles();
       let uri = "";
       await act(async () => {
-        uri = await folders.current.createFolder({ parentContainer: container(parent), folderName, catalogUri: CATALOG, profileHasCatalog: true });
+        uri = await folders.current.createFolder({
+          parentContainer: container(parent), folderName, catalogUri: CATALOG, profileHasCatalog: true, folderTitles: titles,
+        });
       });
       return uri;
     };
@@ -223,8 +238,8 @@ export async function generateDocuments(n3Patch: boolean): Promise<GeneratedScen
     // A browser reports an empty type for a file it does not recognize.
     await step("upload data.bin (no media type)", () => upload(ROOT, "data.bin", "", "binary"));
 
-    const notesContainer = `${ROOT}notes.txt/`;
-    const reportContainer = `${ROOT}bericht-final-f-r-zo-.pdf/`;
+    const notesContainer = childContainerUri(ROOT, "notes.txt");
+    const reportContainer = REPORT_CONTAINER;
     // Another app shared the notes with Bob, so their trash entry gets an access-rule snapshot.
     pod.seed(`${notesContainer}.acl`, seededAcl());
 
@@ -249,18 +264,18 @@ export async function generateDocuments(n3Patch: boolean): Promise<GeneratedScen
     await step("restore notes.txt", async () => {
       const row = await rowFor(pod, TRASH_CATALOG, `${trashEntry(TRASH_IDS.notes)}index.ttl`);
       expectOk("restoreTrashedFile", await restoreTrashedFile({
-        trashItemContainerUri: toContainerUri(row.uri), storageRootUri: ROOT,
+        trashItemContainerUri: toContainerUri(row.uri), storageRootUri: ROOT, catalogUri: CATALOG,
         entry: sharedEntryFromTrashRow(row), ownerWebId: WEB_ID, fetch: pod.fetch,
       }));
     });
     await step("restore folder Projects", async () => {
       const row = await rowFor(pod, TRASH_CATALOG, trashEntry(TRASH_IDS.projects));
       expectOk("restoreTrashedFolder", await restoreTrashedFolder({
-        trashItemContainerUri: toContainerUri(row.uri), storageRootUri: ROOT, ownerWebId: WEB_ID,
+        trashItemContainerUri: toContainerUri(row.uri), storageRootUri: ROOT, catalogUri: CATALOG, ownerWebId: WEB_ID,
         fetch: pod.fetch, trashedModified: row.modified,
       }));
     });
-    // A restore of this name would fail (Solid.Drive #169), so it is purged instead, as useTrashEntries' purge does.
+    // Purged, not restored, so that the scenario also writes a purge's deletion-log entry, as useTrashEntries' purge does.
     await step(`purge ${REPORT_NAME}`, async () => {
       const row = await rowFor(pod, TRASH_CATALOG, `${trashEntry(TRASH_IDS.report)}index.ttl`);
       expectOk("purge", await deleteResource({
