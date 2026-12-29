@@ -24,6 +24,8 @@ const SCHEMA = "http://schema.org/";
 const DCTERMS = "http://purl.org/dc/terms/";
 const AS_DELETED = "https://www.w3.org/ns/activitystreams#deleted";
 const PROV_INVALIDATED = "http://www.w3.org/ns/prov#invalidatedAtTime";
+/** The time-zone suffix an xsd:dateTime of the specification ends with, as the shapes' `sh:pattern` states it. */
+const TIME_ZONE = /(Z|[+-][0-9]{2}:[0-9]{2})$/;
 
 /** The four kinds of documents the specification gives shapes for. */
 export type DocumentRole = "resource-description" | "catalog" | "tombstone" | "deletion-log";
@@ -123,10 +125,14 @@ function codeChecks(role: DocumentRole, data: N3Store): Finding[] {
             "Every dcterms:hasPart of a tombstone lies in the tombstone's own trash entry."));
         }
       }
-      const deleted = data.getObjects(tombstone, AS_DELETED, null).map((time) => Date.parse(time.value));
-      const invalidated = data.getObjects(tombstone, PROV_INVALIDATED, null).map((time) => Date.parse(time.value));
-      if (deleted.length === 1 && invalidated.length === 1 && deleted[0] !== invalidated[0]) {
-        findings.push(codeFinding("deletionTimesEqual", tombstone.value, PROV_INVALIDATED, String(invalidated[0]),
+      // A time without a time zone names no instant (Date.parse would take
+      // it as local time, so the result would depend on the machine), and
+      // NaN equals nothing, so such a time never counts as equal.
+      const instant = (time: { value: string }) => (TIME_ZONE.test(time.value) ? Date.parse(time.value) : Number.NaN);
+      const deleted = data.getObjects(tombstone, AS_DELETED, null);
+      const invalidated = data.getObjects(tombstone, PROV_INVALIDATED, null);
+      if (deleted.length === 1 && invalidated.length === 1 && !(instant(deleted[0]) === instant(invalidated[0]))) {
+        findings.push(codeFinding("deletionTimesEqual", tombstone.value, PROV_INVALIDATED, invalidated[0].value,
           "prov:invalidatedAtTime is the same instant as as:deleted."));
       }
       const kind = data.getObjects(tombstone, `${TRASH_NS}kind`, null)[0] ?? data.getObjects(tombstone, `${LEGACY_TRASH_NS}kind`, null)[0];

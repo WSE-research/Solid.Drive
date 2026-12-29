@@ -1,10 +1,10 @@
 # Solid.Drive Soft Delete and Catalog Data Model
 
-**Version:** 0.10.0
+**Version:** 0.11.0
 
 **Status:** Draft for review. Complete, but not yet stable: terms and rules may change before version 1.0.0 (Section 2).
 
-**Date:** 2026-12-15
+**Date:** 2026-12-30
 
 **Editors:** Andreas Both, Parnian Hajian (to be confirmed in review)
 
@@ -12,7 +12,7 @@
 
 **Defines:** the trash vocabulary <https://purl.org/solid-drive/trash#> ([trash.ttl](trash.ttl)), the shapes <https://purl.org/solid-drive/shapes#> ([shapes.ttl](shapes.ttl)), and the specification IRI <https://purl.org/solid-drive/spec>, which a catalog names as its marker (Section 5.5). Reuses the catalog vocabulary <https://purl.org/solid-drive/catalog#> ([public/vocab/solid-drive-catalog.ttl](../../public/vocab/solid-drive-catalog.ttl), version 1.2.0) unchanged.
 
-**Implementations described:** Solid.Drive, main at commit `c8c4e7c` (after pull requests #187 and #188); Solid.Sync at commit `fb4a118` (release 2.1.2 plus one fix), as far as it reads and writes the same documents. Section 5.5 and the rules I12, I13, and R6 follow Solid.Drive's fixes for issues #234 and #235, which neither of these commits contains (KG11).
+**Implementations described:** Solid.Drive, main at commit `66ab96e` (release 2.4.5 plus a dependency update); Solid.Sync at commit `fb4a118` (release 2.1.2 plus one fix), as far as it reads and writes the same documents. Section 5.5 and the rules I12, I13, and R6 follow Solid.Drive's fixes for issues #234 and #235, which the Solid.Drive commit contains and the Solid.Sync commit does not (KG11).
 
 **License:** the vocabulary, the shapes, and this text are published under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), like the catalog vocabulary.
 
@@ -58,14 +58,14 @@ Rules for changing the version:
 - Before 1.0.0, a minor version (0.10.0, 0.11.0, ...) may change or remove terms and MUST-level rules. Every such change is listed in the change log (Section 13).
 - From 1.0.0 on, a major version is needed for an incompatible change: removing or redefining a term, or a new MUST-level rule that documents conforming to the previous version would violate. A minor version adds compatible things, such as an optional term or a SHOULD-level rule. A patch version fixes wording and examples only.
 
-This version is 0.10.0 and not 1.0.0-draft, for three reasons. First, a 1.0.0 would promise a stable contract, but two decisions that change terms are still open (Section 12: the property for the former location, and a content digest). Second, neither client writes the specified trash namespace yet, and Solid.Drive's own `index.ttl` does not conform (Section 11, KG4), so a 1.0.0 would describe a contract that no client meets. Third, a 0.x version can take further reviewed drafts (0.9.1, 0.10.0) in a plain order, whereas a pre-release label such as `1.0.0-draft` announces that the content of 1.0.0 is already fixed. The version becomes 1.0.0 when the review is done, the open questions of Section 12 are decided, both clients read both trash namespaces (Section 9), the `https://purl.org/solid-drive/trash` PURL resolves, and the gaps KG4 and KG5 are fixed or the rules revised.
+This version is 0.11.0 and not 1.0.0-draft, for three reasons. First, a 1.0.0 would promise a stable contract, but two decisions that change terms are still open (Section 12: the property for the former location, and a content digest). Second, neither client writes the specified trash namespace yet, and Solid.Drive's own `index.ttl` does not conform (Section 11, KG4), so a 1.0.0 would describe a contract that no client meets. Third, a 0.x version can take further reviewed drafts (0.9.1, 0.10.0) in a plain order, whereas a pre-release label such as `1.0.0-draft` announces that the content of 1.0.0 is already fixed. The version becomes 1.0.0 when the review is done, the open questions of Section 12 are decided, both clients read both trash namespaces (Section 9), the `https://purl.org/solid-drive/trash` PURL resolves, and the gaps KG4 and KG5 are fixed or the rules revised.
 
 Cite a released version, not the main branch. Each release of the repository receives a DOI from Zenodo; until then the DOI below is a placeholder.
 
 ```bibtex
 @techreport{soliddrive-softdelete-spec,
   author      = {Both, Andreas and Hajian, Parnian},
-  title       = {Solid.Drive Soft Delete and Catalog Data Model, Version 0.10.0},
+  title       = {Solid.Drive Soft Delete and Catalog Data Model, Version 0.11.0},
   institution = {WSE Research, HTWK Leipzig},
   type        = {Specification},
   year        = {2026},
@@ -81,7 +81,7 @@ The key words MUST, MUST NOT, REQUIRED, SHALL, SHALL NOT, SHOULD, SHOULD NOT, RE
 There are three conformance classes:
 
 - A **document** conforms if checking it in its role, as Section 10 describes, reports no result of severity `sh:Violation` and breaks none of the rules checked in code. Results of severity `sh:Warning` mark a SHOULD that the document does not meet.
-- A **writer** is a client that changes any of the documents. A conforming writer writes only conforming documents, follows the layout of Section 5, makes only the transitions of Section 7, and keeps the invariants I1 to I13 of Section 8.
+- A **writer** is a client that changes any of the documents. A conforming writer writes only conforming documents, follows the layout of Section 5, makes only the transitions of Section 7, and keeps the invariants I1 to I14 of Section 8.
 - A **reader** is a client that reads them. A conforming reader keeps the rules R1 to R6 of Section 8, the reading rules of Section 5.5, and those of Section 9.
 
 ## 4. Terminology
@@ -129,7 +129,7 @@ URLs are relative to the storage root. `<parent>` is a container, `<name>` an it
 | Tombstone | `trash/<id>/tombstone.ttl` | soft delete | `tombstone` |
 | Access-rule snapshot | `trash/<id>/acl-snapshot.ttl`, only if the item had its own access rule | soft delete | (inert data, I7) |
 
-A writer MUST use these names. The slug of a container is not significant: Solid.Drive derives it from the name by lower-casing it and replacing every run of other characters with `-`, and readers MUST take an item's name from its row or resource description, never from the slug. Readers find the trash at `trash/` in the storage root. Every Turtle document in this table is served as `text/turtle`.
+A writer MUST use these names. The slug of a container is not significant: Solid.Drive names a container after the item, percent-encoded once (versions before 2.2.1 lower-cased the name and replaced every run of other characters with `-`), and readers MUST take an item's name from its row or resource description, never from the slug. Readers find the trash at `trash/` in the storage root. Every Turtle document in this table is served as `text/turtle`.
 
 ### 5.1 Resource description (`index.ttl`)
 
@@ -164,7 +164,7 @@ Example (hand-written, conforms with no warning): [examples/valid/index.ttl](exa
   schema:publisher <https://pod.example/alice/profile/card#me> .
 ```
 
-Note: Solid.Drive at `c8c4e7c` writes no `rdf:type`, `schema:contentUrl`, or `schema:dateModified` here; see [examples/generated/index.ttl](examples/generated/index.ttl) and KG4 in Section 11.
+Note: Solid.Drive at `66ab96e` writes no `rdf:type`, `schema:contentUrl`, or `schema:dateModified` here; see [examples/generated/index.ttl](examples/generated/index.ttl) and KG4 in Section 11.
 
 ### 5.2 Catalog and rows
 
@@ -213,28 +213,29 @@ Example (generated by Solid.Drive, abbreviated from [examples/generated/catalog.
 
 ```turtle
 <https://pod.example/alice/catalog.ttl> a dcat:Catalog ;
-  dcat:dataset <https://pod.example/alice/>, <https://pod.example/alice/projects/>,
-    <https://pod.example/alice/bericht-final-f-r-zo-.pdf/index.ttl> .
+  dcterms:conformsTo <https://purl.org/solid-drive/spec> ;
+  dcat:dataset <https://pod.example/alice/>, <https://pod.example/alice/Projects/>,
+    <https://pod.example/alice/Bericht%20%E2%80%9Efinal%E2%80%9C%20f%C3%BCr%20Zo%C3%AB.pdf/index.ttl> .
 <https://pod.example/alice/> a dcat:Dataset, sd:Folder ;
   dcterms:conformsTo sd:Folder ;
   dcterms:publisher <https://pod.example/alice/profile/card#me> .
-<https://pod.example/alice/projects/> a dcat:Dataset, sd:Folder ;
+<https://pod.example/alice/Projects/> a dcat:Dataset, sd:Folder ;
   dcterms:conformsTo sd:Folder ;
   dcterms:publisher <https://pod.example/alice/profile/card#me> ;
   dcterms:title "Projects" ;
   dcterms:modified "2026-11-01T12:01:00.000Z"^^xsd:dateTime ;
   sd:hasParent <https://pod.example/alice/> ;
   sd:tag "00000000-0000-4000-8000-000000000001" .
-<https://pod.example/alice/bericht-final-f-r-zo-.pdf/index.ttl> a dcat:Dataset, sd:File ;
+<https://pod.example/alice/Bericht%20%E2%80%9Efinal%E2%80%9C%20f%C3%BCr%20Zo%C3%AB.pdf/index.ttl> a dcat:Dataset, sd:File ;
   dcterms:conformsTo schema:TextDigitalDocument ;
   dcterms:publisher <https://pod.example/alice/profile/card#me> ;
-  dcterms:title "Bericht \"final\" für Zoë.pdf" ;
+  dcterms:title "Bericht „final“ für Zoë.pdf" ;
   dcterms:modified "2026-11-01T12:03:00.000Z"^^xsd:dateTime ;
   sd:hasParent <https://pod.example/alice/> ;
   sd:tag "00000000-0000-4000-8000-000000000003" ;
-  dcat:distribution <https://pod.example/alice/bericht-final-f-r-zo-.pdf/index.ttl#dist> .
-<https://pod.example/alice/bericht-final-f-r-zo-.pdf/index.ttl#dist> a dcat:Distribution ;
-  dcat:accessURL <https://pod.example/alice/bericht-final-f-r-zo-.pdf/Bericht%20%22final%22%20f%C3%BCr%20Zo%C3%AB.pdf> ;
+  dcat:distribution <https://pod.example/alice/Bericht%20%E2%80%9Efinal%E2%80%9C%20f%C3%BCr%20Zo%C3%AB.pdf/index.ttl#dist> .
+<https://pod.example/alice/Bericht%20%E2%80%9Efinal%E2%80%9C%20f%C3%BCr%20Zo%C3%AB.pdf/index.ttl#dist> a dcat:Distribution ;
+  dcat:accessURL <https://pod.example/alice/Bericht%20%E2%80%9Efinal%E2%80%9C%20f%C3%BCr%20Zo%C3%AB.pdf/Bericht%20%E2%80%9Efinal%E2%80%9C%20f%C3%BCr%20Zo%C3%AB.pdf> ;
   dcat:mediaType "application/pdf" ;
   dcat:byteSize 15 .
 ```
@@ -272,10 +273,10 @@ The access-rule snapshot is a byte copy of the access-control document of the it
 | `dcterms:hasPart` | 2 or 3 | the parts of the entry: `payload` and `index.ttl` for a file, `payload/` and `catalog-snapshot.ttl` for a folder, plus `acl-snapshot.ttl` if it exists |
 | `trash:kind` | 1 | `"file"` or `"folder"` |
 | `trash:originalParent` | 0 or 1 | the `sd:hasParent` of the item's row, or the folder's parent container if the folder had no row; absent if there was none |
-| `trash:originalCatalog` | 1 | the catalog that held the item's row |
+| `trash:originalCatalog` | 1 | the catalog that held the item's row; a restore does not write there, but into the main catalog (I14) |
 | `trash:originalInstance` | 1 | the IRI of that row: `<source>index.ttl` for a file, equal to `dcterms:source` for a folder |
 
-Example (generated by Solid.Drive at `c8c4e7c`, [examples/generated/tombstone-file-with-acl-snapshot.ttl](examples/generated/tombstone-file-with-acl-snapshot.ttl); the trash terms are still in the legacy namespace, Section 9):
+Example (generated by Solid.Drive at `66ab96e`, [examples/generated/tombstone-file-with-acl-snapshot.ttl](examples/generated/tombstone-file-with-acl-snapshot.ttl); the trash terms are still in the legacy namespace, Section 9):
 
 ```turtle
 <https://pod.example/alice/trash/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/tombstone.ttl> a as:Tombstone, prov:Entity ;
@@ -294,7 +295,7 @@ Example (generated by Solid.Drive at `c8c4e7c`, [examples/generated/tombstone-fi
   w3idtrash:originalInstance <https://pod.example/alice/notes.txt/index.ttl> .
 ```
 
-The same tombstone in the namespace this specification defines is [examples/valid/tombstone-purl-namespace.ttl](examples/valid/tombstone-purl-namespace.ttl). A folder's tombstone is [examples/generated/tombstone-folder.ttl](examples/generated/tombstone-folder.ttl), and one for a name with a quote and non-ASCII letters is [examples/generated/tombstone-file-unusual-name.ttl](examples/generated/tombstone-file-unusual-name.ttl).
+The same tombstone in the namespace this specification defines is [examples/valid/tombstone-purl-namespace.ttl](examples/valid/tombstone-purl-namespace.ttl). A folder's tombstone is [examples/generated/tombstone-folder.ttl](examples/generated/tombstone-folder.ttl), and one for a name with spaces, quotation marks, and non-ASCII letters is [examples/generated/tombstone-file-unusual-name.ttl](examples/generated/tombstone-file-unusual-name.ttl).
 
 ### 5.4 Deletion log
 
@@ -332,9 +333,10 @@ A reader takes the rows of the catalog under every spelling of its IRI. A writer
 
 **Finding the main catalog.** A client finds the main catalog in the owner's WebID profile document, and in no other document:
 
-1. the object of `<WebID> dcat:catalog`;
-2. without one, the object of `<profile document> dcat:catalog`, the statement that earlier versions of Solid.Drive wrote;
-3. a link to a document outside the storage root is not used: its URL must have the storage root's origin, and its path must start with the storage root's path. Without a usable link, the main catalog is `catalog.ttl` in the storage root.
+1. the objects of `<WebID> dcat:catalog`;
+2. without any, the objects of `<profile document> dcat:catalog`, the statement that earlier versions of Solid.Drive wrote;
+3. a link to a document outside the storage root is not used: its URL must have the storage root's origin, and its path must start with the storage root's path. Without a usable link, the main catalog is `catalog.ttl` in the storage root;
+4. of several usable links, the client MUST take the one whose IRI, written in the normal form above, comes first in code-point order, so that every client takes the same one, and SHOULD tell the user that the profile links more than one catalog and which one it uses. The others are not read.
 
 A client MAY add `<WebID> dcat:catalog <catalog>` to a profile that has neither statement, or whose only link is one on the profile document that it does not use because it points outside the storage, with a patch that only inserts. It MUST NOT add one to a profile whose WebID has a link, wherever it points, or whose profile document links the catalog in use, so that the WebID never gets a second link. A client MUST NOT pick another document when the catalog cannot be read or is not a Solid.Drive catalog (I12).
 
@@ -380,7 +382,7 @@ Terms defined by this specification, in [trash.ttl](trash.ttl):
 | `trash:originalCatalog` | `owl:ObjectProperty`, functional | the catalog that held the item's row |
 | `trash:originalInstance` | `owl:ObjectProperty`, functional | the IRI of the item's row in that catalog |
 
-These four record where the item sat in a catalog, which no standard vocabulary describes; a restore needs them to put the row back. Each is declared `owl:equivalentProperty` to its legacy IRI in `https://w3id.org/trash#`. Their domain is `as:Tombstone`. `trash:originalCatalog` has the range `dcat:Catalog`; the other two object properties have no range axiom on purpose, because their values name resources as they were before the deletion, and the shapes, not inference, check their form.
+These four record where the item sat in a catalog, which no standard vocabulary describes; a restore needs them to put the row back. `trash:originalCatalog` only tells a reader where the row was: a restore writes the row into the main catalog it uses (I14). Each is declared `owl:equivalentProperty` to its legacy IRI in `https://w3id.org/trash#`. Their domain is `as:Tombstone`. `trash:originalCatalog` has the range `dcat:Catalog`; the other two object properties have no range axiom on purpose, because their values name resources as they were before the deletion, and the shapes, not inference, check their form.
 
 ## 7. Lifecycle
 
@@ -404,8 +406,8 @@ stateDiagram-v2
 | Transition | From | To | Precondition | Writes, in this order |
 |---|---|---|---|---|
 | T1 soft delete of a file | Active | Trashed | the trash is owner-only (I6); the client can write and control the binary and write its container | 1. `trash/` and `trash/<id>/`; 2. `acl-snapshot.ttl` if the item has its own access rule (best effort); 3. `payload` (copy of the binary, keeping its validators) and `index.ttl`; 4. `tombstone.ttl`; 5. the row in the trash catalog (fresh tag): the entry is now complete; 6. a conditional `DELETE` of the binary (I2, I4); 7. the rest of the file container, unless the binary is listed again; 8. removal of the row from the original catalog, appending its tag to the deletion log (I5) |
-| T1 soft delete of a folder | Active | Trashed | as above, for the folder and its parent | 1. and 2. as above; 3. `payload/` (copy of the subtree) and `catalog-snapshot.ttl` (the rows of the folder and its descendants); 4. `tombstone.ttl`; 5. the folder row in the trash catalog; 6. deletion of the subtree (not yet conditional, KG1); 7. removal of the rows of the folder and every descendant, appending each tag to the deletion log |
-| T2 restore | Trashed | Active | the tombstone conforms; the target location is free, or the user chose to replace what is there or to keep both (I8) | 1. the container; 2. the binary (from `payload`, under the tombstone's `dcterms:title`) and `index.ttl`, or the subtree from `payload/`; 3. the access rule from `acl-snapshot.ttl` (best effort, I7); 4. for a file, the row in `trash:originalCatalog` with the values of the trash row, a fresh tag, `sd:hasParent` from `trash:originalParent`, and the restoring user as `dcterms:publisher`; for a folder, every row of the snapshot unchanged except for a fresh tag (and new IRIs when keeping both); 5. deletion of the trash entry; 6. removal of its trash-catalog row, appending its tag to the trash deletion log |
+| T1 soft delete of a folder | Active | Trashed | as above, for the folder and its parent | 1. and 2. as above; 3. `payload/` (copy of the subtree) and `catalog-snapshot.ttl` (the rows of the folder and its descendants); 4. `tombstone.ttl`; 5. the folder row in the trash catalog; 6. deletion of the subtree, each document only if it is still the copied version (I2); 7. removal of the rows of the folder and every descendant, appending each tag to the deletion log |
+| T2 restore | Trashed | Active | the tombstone conforms (a tombstone without `trash:kind` as R3 reads it); the entry and every target pass I14; the target location is free, or the user chose to replace what is there or to keep both (I8) | 1. the container; 2. the binary (from `payload`, under the tombstone's `dcterms:title`) and `index.ttl`, or the subtree from `payload/`; 3. the access rule from `acl-snapshot.ttl` if it leaves the restoring user in control, otherwise a rule that admits only that user (I7); 4. for a file, the row in the main catalog (I14) with the values of the trash row, a fresh tag, `sd:hasParent` from `trash:originalParent`, and the restoring user as `dcterms:publisher`; for a folder, every row of the snapshot unchanged except for a fresh tag (and new IRIs when keeping both); 5. deletion of the trash entry; 6. removal of its trash-catalog row, appending its tag to the trash deletion log |
 | T3 purge | Trashed | Purged | the owner asked for it, or `dcterms:valid` has passed and the tombstone conforms (I10) | 1. deletion of the entry's resources and its container; 2. removal of its trash-catalog row, appending its tag to the trash deletion log |
 
 If T1 fails before step 5 completes, the writer deletes the partial entry and the original stays (I1). If it is interrupted between steps 5 and 6, the item exists both at its location and in the trash, which is the safe direction: a client MAY purge or restore that entry later. If T2 fails before its step 4 completes, the writer deletes what it restored and the entry stays.
@@ -413,20 +415,21 @@ If T1 fails before step 5 completes, the writer deletes the partial entry and th
 Not allowed:
 
 - any transition out of Purged: a purge is final;
-- a restore of an entry whose tombstone is missing or does not conform; such an entry can only be purged on request;
+- a restore of an entry whose tombstone is missing or does not conform (a tombstone without `trash:kind` as R3 reads it); such an entry can only be purged on request;
 - changing a trash entry in place (I11), or moving an entry within the trash;
 - a soft delete into a trash that agents other than the owners can read (I6);
-- a restore that replaces or removes something at the target location without the user's choice (I8).
+- a restore that replaces or removes something at the target location without the user's choice (I8);
+- a restore that writes outside the owner's items, or into another catalog than the main catalog (I14).
 
 A hard delete, the plain `DELETE` of the Solid Protocol, bypasses this model. Solid.Drive offers it only when a soft delete is impossible, and it still removes the row and appends the tag to the deletion log.
 
 ## 8. Invariants
 
-Every writer MUST keep I1 to I13; every reader MUST keep R1 to R6. The writer rules W1 to W4 of the companion paper on Solid.Drive and Solid.Sync correspond to I1 with I2 (W1), I3 with I4 (W2), I5 (W3), and I6 (W4).
+Every writer MUST keep I1 to I14; every reader MUST keep R1 to R6. The writer rules W1 to W4 of the companion paper on Solid.Drive and Solid.Sync correspond to I1 with I2 (W1), I3 with I4 (W2), I5 (W3), and I6 (W4).
 
 **I1. Complete before remove.** A writer MUST NOT remove any part of an item (its binary, `index.ttl`, container, or row) before its trash entry is complete: the payload, the copy of `index.ttl` (file) or `catalog-snapshot.ttl` (folder), the tombstone, the row in the trash catalog, and the access-rule snapshot if the item had its own access rule and the snapshot was taken. If any of these writes fails, the writer MUST delete the partial entry and leave the item as it was. An interruption then leaves an item in two places, never in none.
 
-**I2. Remove only the copied version.** The removal of a file's binary MUST be conditional on the version that was copied into the payload. The writer reads the binary for the copy with a request that bypasses caches, and sends the `DELETE` with `If-Match` and that strong entity tag. If the server sent only a weak tag or none, the writer MUST compare the binary's current validators with the copied ones by `HEAD` (the entity tag by weak comparison, `Last-Modified`, and `Content-Length`) right before the `DELETE`, MUST NOT delete if any differs, and SHOULD send `If-Unmodified-Since` with the copied `Last-Modified`. After the binary is gone, the writer MUST NOT delete the rest of the file container if the binary is listed in it again. The same applies to every resource of a trashed folder; Solid.Drive does not do that yet (KG1).
+**I2. Remove only the copied version.** The removal of a file's binary MUST be conditional on the version that was copied into the payload. The writer reads the binary for the copy with a request that bypasses caches, and sends the `DELETE` with `If-Match` and that strong entity tag. If the server sent only a weak tag or none, the writer MUST compare the binary's current validators with the copied ones by `HEAD` (the entity tag by weak comparison, `Last-Modified`, and `Content-Length`) right before the `DELETE`, MUST NOT delete if any differs, and SHOULD send `If-Unmodified-Since` with the copied `Last-Modified`. After the binary is gone, the writer MUST NOT delete the rest of the file container if the binary is listed in it again. The same applies to every resource of a trashed folder.
 
 **I3. Change only your own statements in shared documents.** A writer MUST change a catalog, the trash catalog, or a deletion log either with an N3 Patch that names exactly the statements it adds and removes [SOLID-PROTOCOL], or with a whole-document `PUT` that carries `If-Match` with the strong entity tag of the representation it changed, or `If-None-Match: *` when it creates the document. A writer SHOULD use N3 Patch whenever the server offers it (`Accept-Patch: text/n3`), with or without an entity tag. For a `PUT` after a read that brought only a weak entity tag or only `Last-Modified`, the writer MUST compare the document's current validators with those it read by `HEAD` right before the `PUT` (the entity tag by weak comparison, `Last-Modified`, and `Content-Length`), MUST NOT write if any differs but read again (I4), and MUST send `If-Unmodified-Since`. A writer MUST NOT write a shared document for which the server offers neither N3 Patch nor a validator, and MUST NOT write statements back that it did not mean to change. When a patch adds statements to an existing row and removes none, the writer SHOULD also delete and re-insert one unchanged statement of that row, so that the patch fails if another client removed the row meanwhile, instead of leaving orphaned statements. An N3 Patch cannot name a blank node [SOLID-PROTOCOL]. A writer that removes statements with blank nodes, such as the distribution of a row that another client wrote as a blank node, leaves them in the document and removes the others by N3 Patch, rather than replacing the whole document: once the row is removed, they describe nothing that the catalog lists. Only a change that adds a statement with a blank node needs the whole-document `PUT`. The `HEAD` of the re-check carries the same `Accept` header as the read, so that a server that negotiates the representation describes the one that was read.
 
@@ -436,13 +439,13 @@ Every writer MUST keep I1 to I13; every reader MUST keep R1 to R6. The writer ru
 
 **I6. Only owners read the trash.** The access rule that applies to `trash/` MUST grant access only to the Pod's owners: no `acl:agentClass`, `acl:agentGroup`, or `acl:origin` without an agent, and no other `acl:agent`, with `acl:default` so that every entry inherits it. A writer MUST NOT move anything into a trash whose rule grants anyone else read or control access; if it cannot establish the rule, it MUST NOT trash and MUST NOT delete. On a server that uses ACP instead of WAC, a writer MUST NOT trash. Solid.Drive does not check this yet (KG6).
 
-**I7. The access-rule snapshot is inert.** `acl-snapshot.ttl` MUST be an unchanged byte copy of the item's own access-control document, stored as an ordinary resource. A restore MUST write it back unchanged to the access-control resource of the restored container, as the restored container's `Link: <...>; rel="acl"` header announces it. Readers MUST NOT interpret it as statements about the trash entry, and MUST NOT apply it to anything else.
+**I7. The access-rule snapshot is inert.** `acl-snapshot.ttl` MUST be an unchanged byte copy of the item's own access-control document, stored as an ordinary resource. A restore MUST write it back to the access-control resource of the restored container, as the restored container's `Link: <...>; rel="acl"` header announces it, only if it leaves the restoring user in control: an `acl:Authorization` that names the restored container with `acl:accessTo` and grants `acl:Control` to that user by `acl:agent`, to `acl:AuthenticatedAgent`, or to `foaf:Agent`. It writes the snapshot back unchanged when the container is restored at its old location, and with every IRI of the old container replaced by the new one when it is restored under a new name (I8). Otherwise the restore MUST write instead a rule that grants access only to the restoring user, with `acl:default` so that everything in the container falls under it, and SHOULD tell the user that the item's sharing was not restored: a restored item may be shared with fewer agents than before, never with more, and its owner never loses control of it. If the snapshot cannot be read or is not valid RDF, the restore MUST fail and keep the entry, so that the entry keeps the snapshot (I9). The check does not reveal a snapshot that someone changed in the trash; I6 prevents that. Readers MUST NOT interpret the snapshot as statements about the trash entry, and MUST NOT apply it to anything else.
 
-**I8. A restore never overwrites.** Before a restore writes anything, it MUST check that the target is free: neither `index.ttl` nor the binary exists in the target file container, or the target folder container does not exist. If the target is occupied, the restore MUST stop and report both versions, unless the user chose either to replace the occupant, which the writer first moves to the trash with T1, or to keep both, which restores under a new free name. The check and the writes are not yet atomic (KG1).
+**I8. A restore never overwrites.** Before a restore writes anything, it MUST check that the target is free: neither `index.ttl` nor the binary exists in the target file container, or the target folder container does not exist. If the target is occupied, the restore MUST stop and report both versions, unless the user chose either to replace the occupant, which the writer first moves to the trash with T1, or to keep both, which restores under a new free name. The check and the writes are not atomic (KG9).
 
 **I9. A failed read never leads to a deletion.** A writer MUST NOT remove, purge, or restore over anything because of a read that failed or was ambiguous: an error status, a document that is not valid RDF, or a listing it could not read. It treats the state as unknown.
 
-**I10. Purge only what has expired, or on request.** A client MAY purge a trash entry on its own only if the entry's tombstone conforms and its `dcterms:valid` has passed. It MAY purge any entry when the owner asks for it. Since clients purge only when they run, the retention period is a minimum, not a deadline.
+**I10. Purge only what has expired, or on request.** A client MAY purge a trash entry on its own only if the entry's tombstone conforms (a tombstone without `trash:kind` as R3 reads it) and its `dcterms:valid` has passed. It MAY purge any entry when the owner asks for it. Since clients purge only when they run, the retention period is a minimum, not a deadline.
 
 **I11. Tombstones and entries are immutable.** A writer MUST NOT change a tombstone or any other part of a trash entry. Restore and purge delete the entry as a whole.
 
@@ -450,11 +453,13 @@ Every writer MUST keep I1 to I13; every reader MUST keep R1 to R6. The writer ru
 
 **I13. Mark the catalog.** A writer MUST write the marker of Section 5.5 into every catalog it creates. The first time it writes to a catalog without the marker that an earlier version wrote, it MUST add the marker, and the type `dcat:Catalog` if that is missing, and keep every statement of the document. It MUST NOT add the marker to any other document. Any write lets the server re-serialize the document, an N3 Patch as much as a `PUT`, so comments and the layout of the document are lost with it. A client SHOULD therefore not write to a catalog without the marker only to add the marker, without an action of the user, when the document holds comments; it adds the marker with the next write the user starts.
 
+**I14. A restore writes only where the owner's items live.** A tombstone and a trash row are data on the Pod that any agent with write access to the trash could have written, so a restore MUST NOT write wherever they point. Before T2 writes anything, the writer MUST check that the trash entry is a container directly in `trash/` of the storage root, and MUST NOT read from or delete anything else as the entry. Every container it would create or write into MUST lie below the storage root and outside `trash/`, and MUST NOT be or hold the storage root, the owner's WebID profile document, the main catalog, `catalog.ttl` in the storage root, or a container that the client needs for itself (Solid.Drive: its app container `my-solid-app/`). The binary of a file MUST lie directly in the restored file container. A restore MUST write the restored rows into the main catalog it uses (Section 5.5), whatever `trash:originalCatalog` names. If a check fails, the restore MUST stop before it writes anything, keep the entry, and tell the user.
+
 **R1.** A reader MUST accept the trash terms in both namespaces of Section 9, and treat them as the same terms.
 
 **R2.** A reader MUST ignore statements and terms it does not know, so that later minor versions can add them.
 
-**R3.** A reader MUST treat a tombstone without `trash:kind` as `"file"`, because tombstones written before folders could be trashed have none.
+**R3.** A reader MUST treat a tombstone without `trash:kind` as `"file"`, because tombstones written before folders could be trashed have none. It checks such a tombstone as if it stated `trash:kind "file"`, in the namespace of its other trash terms (Section 9), and applies T2 and I10 to that result, so that the entry can be restored and expire. A writer still MUST write `trash:kind`.
 
 **R4.** A reader MUST accept rows of earlier versions: a folder marked only with `dcterms:conformsTo ldp:Container`, and a row without a tag or with a tag that is not a UUID, which it treats as a row that the deletion log cannot suppress.
 
@@ -464,11 +469,11 @@ Every writer MUST keep I1 to I13; every reader MUST keep R1 to R6. The writer ru
 
 ## 9. Namespace migration
 
-Both clients write the four trash terms with the IRIs `https://w3id.org/trash#kind`, `#originalParent`, `#originalCatalog`, and `#originalInstance` today (Solid.Drive at `c8c4e7c`, Solid.Sync at `fb4a118`), and every existing Pod holds tombstones with these IRIs. That namespace does not resolve (`https://w3id.org/trash` answered 404 on 2026-11-18), and nobody has registered the name `trash` at w3id.org (checked on 2026-11-18), so anyone could register it and give it another meaning. This specification therefore defines the terms in `https://purl.org/solid-drive/trash#`, next to the catalog vocabulary at `https://purl.org/solid-drive/catalog#`, and the migration follows these rules:
+Both clients write the four trash terms with the IRIs `https://w3id.org/trash#kind`, `#originalParent`, `#originalCatalog`, and `#originalInstance` today (Solid.Drive at `66ab96e`, Solid.Sync at `fb4a118`), and every existing Pod holds tombstones with these IRIs. That namespace does not resolve (`https://w3id.org/trash` answered 404 on 2026-11-18), and nobody has registered the name `trash` at w3id.org (checked on 2026-11-18), so anyone could register it and give it another meaning. This specification therefore defines the terms in `https://purl.org/solid-drive/trash#`, next to the catalog vocabulary at `https://purl.org/solid-drive/catalog#`, and the migration follows these rules:
 
 - **M1.** Readers MUST accept both namespaces with the same meaning (R1). The vocabulary states this with `owl:equivalentProperty`, and the shapes accept either with `sh:alternativePath`.
 - **M2.** A tombstone MUST use one namespace for all four terms, never both and never a mix (`sdsh:TombstoneNamespaceShape`).
-- **M3.** Writers MUST keep writing `https://w3id.org/trash#` until released versions of both Solid.Drive and Solid.Sync read both namespaces. Until then a tombstone in the new namespace would be unreadable for the other client, so it could not be restored there.
+- **M3.** Writers MUST keep writing `https://w3id.org/trash#` until released versions of both Solid.Drive and Solid.Sync read both namespaces. Until then a tombstone in the new namespace would be unreadable for the other client, so it could not be restored there. Solid.Drive at `66ab96e` already reads both.
 - **M4.** After that point, writers SHOULD switch to `https://purl.org/solid-drive/trash#`. Both steps are tracked for Solid.Drive in [#191](https://github.com/WSE-research/Solid.Drive/issues/191) and for Solid.Sync in its issue #32.
 - **M5.** Existing tombstones are not rewritten (I11). They disappear with their entries, so readers MUST accept the legacy namespace for as long as entries written before the switch can exist; this version sets no end, and a later major version may.
 
@@ -494,9 +499,9 @@ A deletion log that holds statements other than `as:deleted` gets the warning `s
 
 The reference checker is [tests/integration/soft-delete-spec/specValidation.ts](../../tests/integration/soft-delete-spec/specValidation.ts), which uses `rdf-validate-shacl`. The test [softDeleteSpec.test.ts](../../tests/integration/soft-delete-spec/softDeleteSpec.test.ts) runs in the repository's Vitest suite and therefore in CI. It checks the Solid.Sync golden fixtures, the documents that Solid.Drive's own code writes, and the examples, and it keeps the version numbers of this text, the vocabulary, and the shapes equal. `SPEC_REPORT=1 npx vitest run tests/integration/soft-delete-spec` prints the counts below.
 
-**Documents generated from Solid.Drive's code.** [generateDocuments.ts](../../tests/integration/soft-delete-spec/generateDocuments.ts) runs Solid.Drive's own code on an in-memory Pod: the upload and create-folder hooks through the real LDO library, the catalog functions, and the soft-delete, restore, and purge services. It creates two folders, uploads five files (one with a quote and non-ASCII letters in its name, one of a type the browser does not recognize), trashes two files and a folder, restores one file and the folder, and purges the other file. It runs once on a Pod with N3 Patch, like the Community Solid Server, and once without, like the PHP Solid Server, where the clients take their conditional-`PUT` paths. Every distinct state of every Turtle document after each step counts once; access-control documents and the profile are not counted.
+**Documents generated from Solid.Drive's code.** [generateDocuments.ts](../../tests/integration/soft-delete-spec/generateDocuments.ts) runs Solid.Drive's own code on an in-memory Pod: the upload and create-folder hooks through the real LDO library, the catalog functions, and the soft-delete, restore, and purge services. It creates two folders, uploads five files (one with spaces, quotation marks, and non-ASCII letters in its name, one of a type the browser does not recognize), trashes two files and a folder, restores one file and the folder, and purges the other file. It runs once on a Pod with N3 Patch, like the Community Solid Server, and once without, like the PHP Solid Server, where the clients take their conditional-`PUT` paths. Every distinct state of every Turtle document after each step counts once; access-control documents and the profile are not counted.
 
-**Results for version 0.10.0, Solid.Drive main at `c8c4e7c`:**
+**Results for version 0.11.0, Solid.Drive main at `66ab96e`:**
 
 | Source | Documents | Conform | Catalog | Resource description | Tombstone | Deletion log |
 |---|---|---|---|---|---|---|
@@ -510,25 +515,25 @@ Both Pods yield the same 38 graphs. Every violation has one of three causes:
 - All 9 resource descriptions written by Solid.Drive lack `rdf:type` (`sdsh:ResourceDescription-type`, `sdsh:ResourceDescription-typeKnown`). The code is wrong: Solid.Drive's own ShEx shape `src/.shapes/catalogEntry.shex` requires the type, and Solid.Sync's reader ignores an `index.ttl` without a type it knows. See KG4. The same 9 documents also get the warnings for missing `schema:dateModified` and `schema:contentUrl`.
 - The file uploaded without a media type gives one `index.ttl` without `schema:encodingFormat` and a row with `dcat:mediaType ""`, which fails each of the 6 states of the main catalog from that upload on (`sdsh:Distribution-mediaType`). The code is wrong: its own soft delete writes `application/octet-stream` for the same case. See KG5.
 
-All tombstones, deletion logs, trash catalogs, and catalog snapshots conform, as do all main-catalog states before the upload without a media type. Every one of the 20 catalog states, and each of the 3 catalogs among the golden fixtures, gets the warning `sdsh:Catalog-marker`, because neither client wrote the marker before version 0.10.0 (KG11). The test fails if Solid.Drive's output shows a violation that is not one of these, or one of these in a document other than those named here, if one of them disappears, or if the counts differ from the table above, so that this section is updated whenever the output changes.
+All tombstones, deletion logs, trash catalogs, and catalog snapshots conform, as do all main-catalog states before the upload without a media type. Solid.Drive writes the marker of Section 5.5 into every catalog, so none of its 20 catalog states gets the warning `sdsh:Catalog-marker`; each of the 3 catalogs among the golden fixtures gets it, because Solid.Drive v2.1.0 wrote no marker. The test fails if Solid.Drive's output shows a violation that is not one of these, or one of these in a document other than those named here, if one of them disappears, or if the counts differ from the table above, so that this section is updated whenever the output changes.
 
-**Examples.** [examples/](examples/) holds the documents used above: `generated/` (Solid.Drive's output, which the test keeps equal to what the code writes), `valid/` (4 hand-written documents that conform without warnings), `invalid/` (18 hand-written documents, each failing with exactly the findings its header names), and `solid-sync-v2.1.0/` (the golden fixtures). See [examples/README.adoc](examples/README.adoc).
+**Examples.** [examples/](examples/) holds the documents used above: `generated/` (Solid.Drive's output, which the test keeps equal to what the code writes), `valid/` (4 hand-written documents that conform without warnings), `invalid/` (19 hand-written documents, each failing with exactly the findings its header names), and `solid-sync-v2.1.0/` (the golden fixtures). See [examples/README.adoc](examples/README.adoc).
 
 ## 11. Known gaps
 
-Where the implementations do not meet this specification yet, as of Solid.Drive `c8c4e7c` and Solid.Sync `fb4a118`. This section is informative.
+Where the implementations do not meet this specification yet, as of Solid.Drive `66ab96e` and Solid.Sync `fb4a118`. A gap that Solid.Drive has fixed keeps its number, so that earlier references stay valid. This section is informative.
 
-- **KG1, Solid.Drive [#189](https://github.com/WSE-research/Solid.Drive/issues/189):** the soft delete of a folder deletes the original subtree without preconditions, so a file edited or added between the copy and the delete is lost (I2). Both restore paths write the binary, `index.ttl`, and subtree with unconditional `PUT`s after an occupancy check by `HEAD`, and their rollback deletes the target unconditionally (I8). The purge and the cleanup of a trash entry after a restore are unconditional too, but touch only resources inside the trash entry.
+- **KG1, Solid.Drive [#189](https://github.com/WSE-research/Solid.Drive/issues/189), fixed:** before the fix, the soft delete of a folder deleted the original subtree without preconditions, and both restore paths wrote with unconditional `PUT`s. Solid.Drive now deletes each document of a trashed folder only if it is still the copied version (I2), and a restore creates every resource with `If-None-Match: *` and removes on failure only what still holds the bytes it wrote. The purge and the cleanup of a trash entry after a restore are still unconditional, but touch only resources inside the trash entry.
 - **KG2, Solid.Drive [#170](https://github.com/WSE-research/Solid.Drive/issues/170):** a purge removes the tombstone, and the deletion log keeps only the tag and the time, not where the item was. A device without a sync baseline that still holds a copy cannot tell it from a new file and uploads it again; Solid.Sync's live scenario S7c observed this in 5 of 5 runs. A fix needs a deletion record that outlives the trash entry, such as `dcterms:source` on the log entry, and a log retention longer than the trash retention.
-- **KG3, Solid.Drive [#169](https://github.com/WSE-research/Solid.Drive/issues/169):** a restore puts the decoded file name into URLs and IRIs. Names with spaces or quotes give IRIs that Turtle does not allow, so the catalog write fails or, on a server that does not check, leaves the catalog invalid; `#` and `?` cut the URL; and `+`, `;`, `&`, `:`, and `%` make the restore fail. The generated documents of Section 10 therefore purge, instead of restore, the file with the unusual name.
+- **KG3, Solid.Drive [#169](https://github.com/WSE-research/Solid.Drive/issues/169), fixed:** before the fix, a restore put the decoded file name into URLs and IRIs, so names with spaces, quotes, `#`, `?`, `+`, `;`, `&`, `:`, or `%` made it fail or left the catalog invalid. Solid.Drive now percent-encodes a name once wherever it becomes part of a URL. The generated documents of Section 10 purge the file with the unusual name only so that they include a purge.
 - **KG4, no issue yet:** Solid.Drive's upload (`useFileUpload`, through LDO) writes `index.ttl` with `schema:name`, `encodingFormat`, `contentSize`, `uploadDate`, and `publisher`, but without `rdf:type`, `schema:contentUrl`, and `schema:dateModified`. The missing type violates Section 5.1 and Solid.Drive's own ShEx shape, and Solid.Sync falls back to reading the binary for every file that Solid.Drive uploaded.
 - **KG5, no issue yet:** for a file whose type the browser does not recognize, Solid.Drive's upload writes `dcat:mediaType ""` in the catalog and no `schema:encodingFormat`, instead of `application/octet-stream`.
 - **KG6, no issue yet:** Solid.Drive neither writes an access rule for `trash/` nor checks the rule it inherits, so on a Pod whose storage root grants public read by default, trashed files are public (I6). Solid.Sync enforces the owner-only rule since its issue #14 (review item 14-1) and refuses to trash on ACP servers.
 - **KG7, Solid.Sync:** Solid.Sync types `index.ttl` with `https://w3id.org/solid-drive#ImageFile`, `VideoFile`, `AudioFile`, `TextDocument`, or `SpreadsheetDocument`, IRIs that no vocabulary defines, and uses `schema:DigitalDocument` only for other files. The shapes accept only the schema.org classes of Section 5.1, which Solid.Drive's ShEx shape lists; Solid.Sync's reader accepts its own set only. Readers SHOULD accept both sets until the writers agree.
 - **KG8, both clients:** no client prunes a deletion log. Solid.Drive defines a statement-level purge of expired entries (`purgeExpiredTombstones`) but no code path calls it, and Solid.Sync's deletion-log module has none, so logs only grow.
 - **KG9, inherent:** the Solid Protocol has no atomic move. An interruption after the entry is complete leaves the item in two places (I1); an interruption while the entry is written leaves a partial entry without a trash row, which no client lists. A server that sends only weak entity tags leaves a window of up to one second for a write between the re-check and the `DELETE` (I2), and, without N3 Patch, between the re-check and the `PUT` of a shared document (I3).
-- **KG10, scope:** Pods that use ACP are not covered. The access-rule snapshot covers only the access-control document of the item's container: Solid.Drive deletes an access-control document of the binary itself without a copy, and rules inherited from parent containers are not recorded.
-- **KG11, both clients:** the marker of Section 5.5 is newer than both commits described here, so neither client writes or checks it. Solid.Drive at `c8c4e7c` also reads and writes whatever document lies at the catalog's address, reads only Turtle, writes into a damaged catalog what it could read of it, sends an unconditional `PUT` to a server that offers neither N3 Patch nor a validator, and adds a second catalog link to a profile that has only the link on the profile document. Its fixes are [#235](https://github.com/WSE-research/Solid.Drive/issues/235) and [#234](https://github.com/WSE-research/Solid.Drive/issues/234). A catalog that a client without the marker creates passes the rule for earlier versions as long as it states nothing about the catalog but its type, rows, and name, so both clients keep working on it. With those fixes, Solid.Drive still reads JSON-LD leniently: a value it cannot interpret is dropped without the catalog counting as damaged, and a later whole-document `PUT` writes the catalog back as Turtle without it; and the window of one second of KG9 remains on a server without N3 Patch and with weak validators. Solid.Sync (checked at `3e29bb8`) appends a removed row's tag to the deletion log before it removes the row, which I5 recommends against, and takes the first `dcat:catalog` statement of any subject in the profile document, without the check against the storage of Section 5.5.
+- **KG10, scope:** Pods that use ACP are not covered. The access-rule snapshot covers only the access-control document of the item's container: Solid.Drive deletes an access-control document of the binary itself without a copy, and rules inherited from parent containers are not recorded. For a folder, Solid.Drive at `66ab96e` also keeps the access rules of the resources inside it, in `trash/<id>/acl-snapshots/`, a tree that mirrors the folder, and writes them back on restore under the rule of I7. This version does not specify that container, and the tombstone does not list it as a part.
+- **KG11, both clients:** the marker of Section 5.5 is newer than the Solid.Sync commit described here, so Solid.Sync neither writes nor checks it. A catalog that a client without the marker creates passes the rule for earlier versions as long as it states nothing about the catalog but its type, rows, and name, so both clients keep working on it. Solid.Drive at `66ab96e` writes and checks the marker, with its fixes for [#234](https://github.com/WSE-research/Solid.Drive/issues/234) and [#235](https://github.com/WSE-research/Solid.Drive/issues/235). It still reads JSON-LD leniently: a value it cannot interpret is dropped without the catalog counting as damaged, and a later whole-document `PUT` writes the catalog back as Turtle without it; the window of one second of KG9 remains on a server without N3 Patch and with weak validators; and of several `dcat:catalog` links it takes the first that its RDF library returns, not the one of step 4 in Section 5.5. Solid.Sync (checked at `3e29bb8`) appends a removed row's tag to the deletion log before it removes the row, which I5 recommends against, and takes the first `dcat:catalog` statement of any subject in the profile document, without the check against the storage of Section 5.5.
 
 ## 12. Open questions
 
@@ -540,11 +545,20 @@ Decisions this version leaves to the maintainers. This section is informative.
 - **Q4. PURL targets.** `https://purl.org/solid-drive/trash` (needed), `https://purl.org/solid-drive/shapes` (recommended), and `https://purl.org/solid-drive/spec` (recommended; clients compare it and never dereference it) need redirects. Should they point to the files in this folder on GitHub, or should the app serve them next to the catalog vocabulary in `public/vocab/`? On 2026-11-18, `https://purl.org/solid-drive/catalog` redirected to `https://wse-research.org/solid.drive/vocab/solid-drive-catalog.ttl`, which answered 404.
 - **Q5. DCAT value forms.** Should 1.0.0 switch `dcat:mediaType` to IANA media-type IRIs and `dcat:byteSize` to `xsd:nonNegativeInteger`, as DCAT 3 recommends (Section 5.2), at the price of another migration?
 - **Q6. Strictness of `index.ttl`.** This version makes `rdf:type` a MUST, because Solid.Drive's ShEx shape, Solid.Sync's reader, and Solid.Sync's contract all require it, and marks Solid.Drive's output as non-conforming (KG4). The alternative is a SHOULD with Solid.Sync's reader relaxed.
-- **Q7. The title of a trashed folder.** The tombstone of a folder carries the decoded last path segment (`"projects"`), while its rows carry the title the user typed (`"Projects"`). Should the tombstone carry the title?
+- **Q7. The title of a trashed folder.** The tombstone of a folder carries the decoded last path segment, while its rows carry the title the user typed. Since Solid.Drive names a folder's container after its title, the two differ only for folders that earlier versions created (`"projects"` and `"Projects"`). Should the tombstone carry the title?
 - **Q8. Retention of the deletion log.** #170 asks for a log retention longer than the trash retention. Which period, and should this specification fix it?
 - **Q9. A versioned marker.** The marker names the specification without a version (Section 5.5). A version IRI would tell which rules a catalog follows, but a client would then not recognize a catalog that a later version marked unless it compared IRIs by prefix, which RDF does not intend. Should a writer add `dcterms:conformsTo <https://purl.org/solid-drive/spec/<version>>` next to the marker, as information only?
 
 ## 13. Change log
+
+### 0.11.0 (2026-12-30)
+
+- New rule I14: a restore checks the trash entry and every target before it writes, writes only below the storage root, outside `trash/`, and not into the storage root, the profile, the catalog, or the client's own container, and writes the restored rows into the main catalog it uses, whatever `trash:originalCatalog` names. T2, Section 5.3, and Section 6 refer to it.
+- I7: a restore writes the access-rule snapshot back only if it leaves the restoring user in control, moved to the new container when restoring under a new name; otherwise it writes a rule that admits only that user.
+- R3: a tombstone without `trash:kind` is checked as if it stated `"file"`, so that T2 and I10 apply to it; before, such a tombstone could neither be restored nor expire.
+- Section 5.5: of several usable `dcat:catalog` links, a client takes the first in code-point order and tells the user.
+- Shape `sdsh:Tombstone-invalidatedAtTime` requires a time zone, and the code check `spec:deletionTimesEqual` no longer takes a time without one as local time, so its result no longer depends on the machine. Example `invalid/tombstone-invalidated-without-time-zone.ttl`.
+- Describes Solid.Drive at `66ab96e`: containers keep the item's name, percent-encoded once (Section 5.0); every catalog carries the marker (Section 10); KG1 and KG3 are fixed; KG10 notes the access rules of resources inside a trashed folder; KG11 is updated. The generated examples are regenerated, and their unusual file name uses typographic quotation marks, since Solid.Drive no longer accepts `"` in a new name.
 
 ### 0.10.0 (2026-12-15)
 
