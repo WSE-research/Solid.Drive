@@ -14,9 +14,9 @@ import { APP_EVENTS, STORAGE_KEYS, TEST_TIMEOUTS, UI_TIMEOUTS } from "../config"
 
 /**
  * A folder a contact shares, seen from the receiver's Shared view: the row
- * is a folder, it opens in the view with the path to it above the table,
- * and it offers no Download. Home of the Google Drive style opens it there
- * too.
+ * is a folder, listed without what is inside it, it opens in the view with
+ * the path to it above the table, and it offers no Download. Home of the
+ * Google Drive style lists only the folder too, and opens it there.
  */
 
 type Style = "onedrive" | "dropbox" | "gdrive";
@@ -82,10 +82,13 @@ test("a folder a contact shares opens in the Shared view, with the path to it an
 
   const { page, close } = await openAs(browser, parni, "onedrive", "shared");
 
-  // At the top, the folder is a folder row; selecting it offers Open but no Download.
+  // At the top, the folder is a folder row, without what is inside it;
+  // selecting it offers Open but no Download.
   const tripsRow = page.locator("shared-files-row").filter({ hasText: "Trips" }).first();
   await expect(tripsRow).toHaveAttribute("data-kind", "folder", { timeout: UI_TIMEOUTS.long });
+  await expect(rowTitles(page)).toHaveText(["Trips"]);
   await expect(breadcrumb(page)).toHaveCount(0);
+  await shot(page, "the shared view lists the shared folder, not what is inside it");
   await tripsRow.click();
   const strip = page.locator("selection-actions");
   await expect(strip.getByRole("button", { name: "Open", exact: true })).toBeVisible();
@@ -110,12 +113,12 @@ test("a folder a contact shares opens in the Shared view, with the path to it an
   await breadcrumb(page).getByRole("button", { name: "With you" }).click();
   await expect.poll(() => sharedFolderOf(page)).toBeNull();
   await expect(breadcrumb(page)).toHaveCount(0);
-  await expect(page.locator("shared-files-row").filter({ hasText: "Trips" }).first()).toHaveAttribute("data-kind", "folder");
+  await expect(rowTitles(page)).toHaveText(["Trips"]);
 
   await close();
 });
 
-test("Google Drive: a folder on Home opens in Shared with me, inside that folder", async ({ browser, peach, parni }) => {
+test("Google Drive: Home lists only the shared folder and opens it in Shared with me, inside that folder", async ({ browser, peach, parni }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);
   const trips = await shareTripsWithParni(peach, parni);
 
@@ -123,6 +126,7 @@ test("Google Drive: a folder on Home opens in Shared with me, inside that folder
   const sharedSection = page.getByRole("region", { name: "Recently shared with you" });
   const folderRow = sharedSection.locator(".odl-home-row").filter({ hasText: "Trips" });
   await expect(folderRow).toBeVisible({ timeout: UI_TIMEOUTS.long });
+  await expect(sharedSection.locator(".odl-home-row")).toHaveCount(1);
   await folderRow.click();
 
   await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBe("shared");

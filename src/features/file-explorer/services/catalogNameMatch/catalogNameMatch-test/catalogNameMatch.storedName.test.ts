@@ -4,7 +4,7 @@
  * container a new upload would need.
  */
 import { describe, it, expect } from 'vitest';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { entryHasFileName, findFileInFolder } from '../catalogNameMatch-file/catalogNameMatch';
 import { childContainerUri, childResourceUri, whyNameCannotBeStored } from '@/infrastructure/solid/resourceName';
 import type { CatalogEntry } from '@/types';

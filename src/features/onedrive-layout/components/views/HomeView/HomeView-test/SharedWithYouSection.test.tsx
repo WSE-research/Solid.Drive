@@ -273,6 +273,26 @@ describe('SharedWithYouSection', () => {
     expect(screen.queryByTestId('preview')).toBeNull();
   });
 
+  it('lists a folder a contact shares, not what is inside it, as the Shared view does', () => {
+    const trips: CatalogEntry = {
+      ...entry('bob', 'Trips', '2026-12-02T10:00:00Z'),
+      uri: 'https://bob.example/trips/',
+      conformsTo: 'https://purl.org/solid-drive/catalog#Folder',
+      parentUri: 'https://bob.example/',
+    };
+    shares.set(
+      BOB,
+      loaded([
+        trips,
+        entry('bob', 'menu', '2026-12-03T10:00:00Z', { uri: 'https://bob.example/trips/menu/index.ttl', parentUri: 'https://bob.example/trips/' }),
+        entry('bob', 'b1', '2026-12-01T10:00:00Z', { parentUri: 'https://bob.example/my-solid-app/' }),
+      ]),
+    );
+    shares.set(CAROL, loaded([]));
+    render(<SharedWithYouSection />);
+    expect(titles()).toEqual(['Trips', 'b1']);
+  });
+
   it('opens the Shared view on See all', () => {
     render(<SharedWithYouSection />);
     fireEvent.click(screen.getByRole('button', { name: 'See all' }));

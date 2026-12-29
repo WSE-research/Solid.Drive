@@ -15,8 +15,8 @@ Switching between With you and By you resets the chip selection and the observed
 
 A folder row shows the folder icon, and the toolbar offers the Folder chip for it, not a chip for its class. A folder cannot be downloaded, so the selection toolbar offers Open but no Download for it, and Open never shows a folder in the preview.
 
-* With you: Open, or a double click on the row, opens the folder in the Shared view itself. The view then lists only the rows directly in that folder (those whose `sd:hasParent` it is), and shows the path to it above the table: With you, then each folder the contact's catalog lists down to the open one. A part of the path opens that folder; With you opens the top again. The open folder is kept in the address (`?shared-folder=`, see link:../../../hooks/useViewParam/[useViewParam]), so Home and the starred lists open a contact's folder there, and a reload stays in it. Changing the view or the tab, also clicking the tab already active, opens the top. The top lists every row as before, also the rows inside a shared folder.
-* By you: a folder is the user's own, so Open, or a double click, opens it in My Files (`onOpenOwnFolder`).
+* With you: Open, or a double click on the row, opens the folder in the Shared view itself. The view then lists only the rows directly in that folder (those whose `sd:hasParent` it is), and shows the path to it above the table: With you, then each folder the contact's catalog lists down to the open one. A part of the path opens that folder; With you opens the top again. The open folder is kept in the address (`?shared-folder=`, see link:../../../hooks/useViewParam/[useViewParam]), so Home and the starred lists open a contact's folder there, and a reload stays in it. Changing the view or the tab, also clicking the tab already active, opens the top. The top lists a folder a contact shares, not what is inside it, as OneDrive, Google Drive and Dropbox do (`topLevelEntries`: a row is left out when its parent folder is listed too). A file the contact also shared on its own is then shown only inside the folder, since the rows do not tell an own share from a file readable through its folder. The type chips follow the rows listed, so they change when a folder is opened, and a picked type is let go then.
+* By you: a folder is the user's own, so Open, or a double click, opens it in My Files (`onOpenOwnFolder`). By you lists every share, also a file shared on its own inside a shared folder.
 
 == Internal pieces
 
@@ -25,7 +25,7 @@ A folder row shows the folder icon, and the toolbar offers the Folder chip for i
 * Every row shows link:../../StarMark/[StarMark] when its item is starred.
 * `SharedBody` wraps `SharedFilesTable` per tab.
 * `SharedFilesTable` renders the With you and By you rows, with a folder open only the rows directly in it, and reports the path to the open folder.
-* `SharedFolderBreadcrumb` shows the path to the open folder; `sharedFolders.ts` finds a folder's rows and the path to it.
+* `SharedFolderBreadcrumb` shows the path to the open folder; `sharedFolders.ts` finds the top rows, a folder's rows and the path to it.
 * `useObservedSharedTypes` collects schema.org class observations from child tables and derives the chip set.
 * `useSharedSelection` tracks the active row, toggles off when reselected, and clears on Escape.
 * link:../../FilePreviewDialog/[FilePreviewDialog] is the in-app preview the Open action mounts; it reuses the existing `FileMediaPreview` from the file explorer.

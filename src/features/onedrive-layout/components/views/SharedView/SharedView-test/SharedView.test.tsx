@@ -392,6 +392,18 @@ describe('SharedView', () => {
       expect(screen.getByTestId('shared-body').getAttribute('data-folder-uri')).toBe('');
     });
 
+    it('lets go of a picked type when a folder is opened or left, since the chips follow the rows listed', () => {
+      render(<SharedView />);
+      const filters = () => lastToolbarProps?.filters as { selectedClasses: ReadonlySet<string>; toggleClass: (id: string) => void };
+      act(() => filters().toggleClass('http://schema.org/ImageObject'));
+      expect(filters().selectedClasses.size).toBe(1);
+      fireEvent.click(screen.getByTestId('double-click-folder'));
+      expect(filters().selectedClasses.size).toBe(0);
+      act(() => filters().toggleClass('http://schema.org/ImageObject'));
+      fireEvent.click(screen.getByTestId('navigate-top'));
+      expect(filters().selectedClasses.size).toBe(0);
+    });
+
     it('passes the reported path on only for the open folder', () => {
       render(<SharedView />);
       fireEvent.click(screen.getByTestId('report-trail'));
