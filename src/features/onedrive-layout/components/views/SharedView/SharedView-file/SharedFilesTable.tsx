@@ -1,8 +1,9 @@
 /**
  * Table of shared entries (Name / Date Shared / Shared by). Each
- * contact's row block reports the schema.org classes it sees so the
- * toolbar chips reflect the actual catalog. With a folder open, only the
- * rows directly in that folder are listed.
+ * contact's row block reports the schema.org classes of the rows it lists
+ * so the toolbar chips match the table. The With-you list shows a folder a
+ * contact shares, not what is inside it; with a folder open, only the rows
+ * directly in that folder are listed.
  *
  * @packageDocumentation
  */
@@ -36,6 +37,7 @@ import {
   entriesInFolder,
   folderTrail,
   folderUriOfEntry,
+  topLevelEntries,
   type SharedFolderCrumb,
 } from './sharedFolders';
 
@@ -120,11 +122,12 @@ function buildRowInteraction(
 
 /**
  * Renders one row per shared entry for a single contact, applies the
- * entry filter, and reports the schema.org classes it sees back to
- * the parent so the toolbar chips can stay in sync with the catalog.
- * With `folderUri`, renders only the rows directly in that folder, and
- * reports the path of folders leading to it when this contact's rows
- * hold it.
+ * entry filter, and reports the schema.org classes of the rows it lists
+ * back to the parent so the toolbar chips match the table. With-you lists
+ * only the top rows (`topLevelEntries`): a shared folder, not what is in
+ * it. With `folderUri`, renders only the rows directly in that folder, and
+ * reports the path of folders leading to it when this contact's rows hold
+ * it. By-you lists every share.
  */
 const ContactSharedRows: FunctionComponent<{
   contactWebId: string;
@@ -160,23 +163,27 @@ const ContactSharedRows: FunctionComponent<{
   );
 
   const entries = isWithYou ? sharedEntries : grantedEntries;
+  const listed = useMemo(() => {
+    if (folderUri) return entriesInFolder(entries, folderUri);
+    return isWithYou ? topLevelEntries(entries) : entries;
+  }, [entries, folderUri, isWithYou]);
   // Folders get the Folder chip, not a chip for their class.
-  const classesKey = entries
+  const classesKey = listed
     .filter((entry) => !isFolderEntry(entry))
     .map((entry) => entry.conformsTo ?? '')
     .filter((value) => value.length > 0)
     .sort()
     .join('|');
-  const hasFolder = entries.some(isFolderEntry);
+  const hasFolder = listed.some(isFolderEntry);
   const pdfChip = chipForPdf();
-  const hasPdf = entries.some((entry) =>
+  const hasPdf = listed.some((entry) =>
     pdfChip.matches({ mediaType: entry.mediaType, name: entry.uri }),
   );
   const reportKey = `${direction}::${contactWebId}`;
 
   useEffect(() => {
     const classes = new Set<string>();
-    for (const entry of entries) {
+    for (const entry of listed) {
       if (entry.conformsTo && !isFolderEntry(entry)) classes.add(entry.conformsTo);
     }
     onObserve(reportKey, { classes, hasFolder, hasPdf });
@@ -197,7 +204,6 @@ const ContactSharedRows: FunctionComponent<{
   if (!filters.matchesContact(displayName, contactWebId)) return null;
 
   const personName = getProfileDisplayName(profile, contactWebId);
-  const listed = folderUri ? entriesInFolder(entries, folderUri) : entries;
 
   return (
     <>

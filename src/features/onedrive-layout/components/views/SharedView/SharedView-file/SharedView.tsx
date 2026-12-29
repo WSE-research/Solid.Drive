@@ -79,12 +79,15 @@ export const SharedView: FunctionComponent<SharedViewProps> = ({ onOpenOwnFolder
     [filters, reset, setSharedFolder],
   );
 
+  // The type chips follow the rows listed, so a type picked for one folder
+  // is let go when another is opened.
   const navigateFolder = useCallback(
     (next: string | null) => {
       clearSelection();
+      filters.resetClasses();
       setSharedFolder(next);
     },
-    [clearSelection, setSharedFolder],
+    [clearSelection, filters, setSharedFolder],
   );
 
   const openFolder = useCallback(

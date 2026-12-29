@@ -5,6 +5,7 @@ import {
   folderTrail,
   folderUriOfEntry,
   isSameAddress,
+  topLevelEntries,
 } from '../SharedView-file/sharedFolders';
 
 const FOLDER = 'https://purl.org/solid-drive/catalog#Folder';
@@ -77,5 +78,32 @@ describe('folderTrail', () => {
     expect(trail).toHaveLength(64);
     expect(trail[0].title).toBe('6');
     expect(trail[63].title).toBe('69');
+  });
+});
+
+describe('topLevelEntries', () => {
+  const trips = row('https://alice.example/trips/', { title: 'Trips', parentUri: 'https://alice.example/' });
+  const rome = row('https://alice.example/trips/rome/', { title: 'Rome', parentUri: 'https://ALICE.example/trips/' });
+  const menu = row('https://alice.example/trips/menu/index.ttl', { title: 'Menu', conformsTo: 'http://schema.org/ImageObject', parentUri: 'https://alice.example/trips/' });
+  const photo = row('https://alice.example/trips/rome/photo/index.ttl', { title: 'Photo', conformsTo: 'http://schema.org/ImageObject', parentUri: 'https://alice.example/trips/rome/' });
+  const notes = row('https://alice.example/docs/notes/index.ttl', { title: 'Notes', conformsTo: 'http://schema.org/DigitalDocument', parentUri: 'https://alice.example/docs/' });
+  const loose = row('https://alice.example/loose/index.ttl', { title: 'Loose', conformsTo: 'http://schema.org/DigitalDocument' });
+
+  it('keeps a shared folder but not what is inside it, at any depth and in any spelling', () => {
+    expect(topLevelEntries([trips, rome, menu, photo]).map((entry) => entry.title)).toEqual(['Trips']);
+  });
+
+  it('keeps a row whose parent folder is not listed, and a row without a parent', () => {
+    expect(topLevelEntries([notes, loose, trips, menu]).map((entry) => entry.title)).toEqual(['Notes', 'Loose', 'Trips']);
+  });
+
+  it("takes a shared catalog's folder row, which names the folder's index.ttl, as the folder", () => {
+    const granted = row('https://alice.example/trips/index.ttl', { title: 'Trips', parentUri: 'https://alice.example/' });
+    expect(topLevelEntries([granted, menu]).map((entry) => entry.title)).toEqual(['Trips']);
+  });
+
+  it('does not take a file row for a folder', () => {
+    const fileNamedLikeFolder = row('https://alice.example/trips/', { title: 'Trips file', conformsTo: 'http://schema.org/DigitalDocument' });
+    expect(topLevelEntries([fileNamedLikeFolder, menu]).map((entry) => entry.title)).toEqual(['Trips file', 'Menu']);
   });
 });

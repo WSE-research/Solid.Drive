@@ -28,6 +28,7 @@ import {
   safeDecodeUriTail,
 } from '@/features/onedrive-layout/formatting';
 import type { CatalogEntry } from '@/types';
+import { topLevelEntries } from '@/features/onedrive-layout/components/views/SharedView/SharedView-file/sharedFolders';
 import { HomeSection, HomeSectionNote } from './HomeSection';
 
 /**
@@ -84,14 +85,15 @@ const timeOf = (modified: string | undefined): number => {
 
 /**
  * The items the contacts share, newest first, at most
- * {@link RECENTLY_SHARED_LIMIT}. A contact's storage root is not among them:
- * `useSharedCatalog` leaves it out for every view, since it stands for the
- * contact's whole Pod.
+ * {@link RECENTLY_SHARED_LIMIT}. As at the top of the Shared view, a folder
+ * a contact shares is listed, not what is inside it (`topLevelEntries`). A
+ * contact's storage root is not among them: `useSharedCatalog` leaves it
+ * out for every view, since it stands for the contact's whole Pod.
  */
 const newestShared = (contacts: readonly string[], shares: ReadonlyMap<string, ContactShares>): SharedItem[] => {
   const all: SharedItem[] = [];
   for (const contactWebId of contacts) {
-    for (const entry of shares.get(contactWebId)?.entries ?? []) {
+    for (const entry of topLevelEntries(shares.get(contactWebId)?.entries ?? [])) {
       all.push({ entry, contactWebId, title: entry.title || safeDecodeUriTail(entry.uri), isFolder: isFolderEntry(entry) });
     }
   }
