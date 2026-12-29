@@ -49,3 +49,41 @@ export function isInsideStorage(candidate: string, storageRoot: string): boolean
   const rootPath = root.pathname.endsWith("/") ? root.pathname : `${root.pathname}/`;
   return target.pathname.startsWith(rootPath);
 }
+
+/**
+ * The names on the path from `storageRoot` down to `candidate`, each
+ * percent-decoded, without the empty name a container's address ends with.
+ *
+ * @remarks
+ * Decoding makes two spellings of one address give the same names, as the
+ * server reads them: `%74rash/` is `trash/`. A name that is not valid
+ * percent-encoding is kept as written. The storage root is compared the
+ * same way, so it may be spelled either way too.
+ *
+ * @returns The names, empty for the storage root itself, or undefined when
+ * `candidate` is not inside the storage (see {@link isInsideStorage}).
+ *
+ * @public
+ */
+export function segmentsBelowStorage(candidate: string, storageRoot: string): string[] | undefined {
+  const root = parseHttpUrl(storageRoot);
+  const target = parseHttpUrl(candidate);
+  if (!root || !target || target.origin !== root.origin) return undefined;
+  const rootSegments = decodedSegments(root.pathname.endsWith("/") ? root.pathname : `${root.pathname}/`).slice(0, -1);
+  const targetSegments = decodedSegments(target.pathname);
+  const isBelowRoot = rootSegments.every((segment, index) => targetSegments[index] === segment);
+  if (!isBelowRoot || targetSegments.length <= rootSegments.length) return undefined;
+  const below = targetSegments.slice(rootSegments.length);
+  return below.at(-1) === "" ? below.slice(0, -1) : below;
+}
+
+/** @internal */
+function decodedSegments(pathname: string): string[] {
+  return pathname.split("/").map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
+}

@@ -163,6 +163,38 @@ export const FILE_TYPE_DESCRIPTION_MAX_LENGTH = 200;
  */
 export const APP_CONTAINER_PATH = "my-solid-app/";
 
+// The next three are folders that Solid servers create directly in the
+// storage root by convention. The Solid Protocol does not fix their names;
+// a profile can point to an inbox or settings elsewhere.
+
+/**
+ * The folder in the storage root that holds the WebID profile document.
+ *
+ * @public
+ */
+export const PROFILE_CONTAINER_NAME = "profile/";
+
+/**
+ * The inbox folder in the storage root, where other people's messages arrive.
+ *
+ * @public
+ */
+export const INBOX_CONTAINER_NAME = "inbox/";
+
+/**
+ * The settings folder in the storage root, which holds the preferences and the type indexes.
+ *
+ * @public
+ */
+export const SETTINGS_CONTAINER_NAME = "settings/";
+
+/**
+ * The folder in the storage root where Solid.Drive keeps the profile picture.
+ *
+ * @public
+ */
+export const PUBLIC_CONTAINER_NAME = "public/";
+
 /**
  * Prefix for per-contact shared catalog files.
  *

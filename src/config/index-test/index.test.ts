@@ -22,6 +22,10 @@ describe("config/index exports", () => {
     "FILE_TYPE_DESCRIPTION_MAX_LENGTH",
     "DEFAULT_FILE_TYPES",
     "APP_CONTAINER_PATH",
+    "PROFILE_CONTAINER_NAME",
+    "INBOX_CONTAINER_NAME",
+    "SETTINGS_CONTAINER_NAME",
+    "PUBLIC_CONTAINER_NAME",
     "SHARED_CATALOG_PREFIX",
     "DEFAULT_CATALOG_FILENAME",
     "STARRED_DOCUMENT_FILENAME",
@@ -73,7 +77,7 @@ describe("config/index exports", () => {
   });
 
   it("exports exactly the expected number of runtime values", () => {
-    // 58 constants + ENV
-    expect(Object.keys(Config)).toHaveLength(59);
+    // 62 constants + ENV
+    expect(Object.keys(Config)).toHaveLength(63);
   });
 });

@@ -2,6 +2,10 @@ import { describe, it, expect } from "vitest";
 import {
   APP_NAME,
   APP_CONTAINER_PATH,
+  INBOX_CONTAINER_NAME,
+  PROFILE_CONTAINER_NAME,
+  PUBLIC_CONTAINER_NAME,
+  SETTINGS_CONTAINER_NAME,
   AVATAR_UPLOAD_PATH,
   CONTENT_TYPES,
   CUSTOM_PROVIDER_VALUE,
@@ -145,6 +149,16 @@ describe("APP_CONTAINER_PATH", () => {
   it("is a non-empty string ending with /", () => {
     expect(APP_CONTAINER_PATH.length).toBeGreaterThan(0);
     expect(APP_CONTAINER_PATH.endsWith("/")).toBe(true);
+  });
+});
+
+// ─── Conventional folders in the storage root ────────────────────────────────
+
+describe("conventional folders in the storage root", () => {
+  it("are each a single folder name that ends in a slash", () => {
+    for (const name of [PROFILE_CONTAINER_NAME, INBOX_CONTAINER_NAME, SETTINGS_CONTAINER_NAME, PUBLIC_CONTAINER_NAME]) {
+      expect(name).toMatch(/^[^/]+\/$/);
+    }
   });
 });
 

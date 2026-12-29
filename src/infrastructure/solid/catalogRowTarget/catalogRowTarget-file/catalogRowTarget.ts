@@ -20,7 +20,14 @@
  * Pod or the app needs.
  */
 
-import { APP_CONTAINER_PATH, DEFAULT_CATALOG_FILENAME, INDEX_FILE, TRASH_CONTAINER_NAME } from "@/config";
+import {
+  APP_CONTAINER_PATH,
+  DEFAULT_CATALOG_FILENAME,
+  INBOX_CONTAINER_NAME,
+  INDEX_FILE,
+  SETTINGS_CONTAINER_NAME,
+  TRASH_CONTAINER_NAME,
+} from "@/config";
 import { isSafeIri } from "@/infrastructure/solid/rdfUtils";
 
 /**
@@ -126,9 +133,6 @@ export function rowTargetProblemOfReason(reason: string): RowTargetProblem | nul
   return problems.find((problem) => ROW_TARGET_REASONS[problem] === reason) ?? null;
 }
 
-/** Where Solid servers keep the inbox and the preferences, below the storage root. */
-const INBOX_CONTAINER_NAME = "inbox/";
-const SETTINGS_CONTAINER_NAME = "settings/";
 /** Names of the auxiliary resources a server keeps next to a resource. */
 const AUXILIARY_SUFFIXES = [".acl", ".meta"];
 /** A path segment that a URL parser reads as `.` or `..`, also percent-encoded. */

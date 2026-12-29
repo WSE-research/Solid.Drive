@@ -1,0 +1,48 @@
+= podSystemResources
+
+Identifies resources directly in the storage root that are reserved for the Pod, the Solid server, Solid.Drive, Solid.Sync, or other applications by convention. Users must not create their own files or folders at these locations.
+
+This protection matters on servers that use case-insensitive file systems. For example, a user-created folder named `Inbox` could resolve to the Pod's reserved `inbox` folder.
+
+`podSystemResourceAt(uri, context)` returns the kind of system resource identified by `uri`, or `null` if the resource does not match any reserved location.
+
+To check a name before creating a file or folder, pass the URI it would occupy. The `context` requires `storageRootUri` and optionally accepts `webId` and `catalogUri`.
+
+The function throws if `storageRootUri` is missing or invalid. This prevents callers from treating an unknown storage root as permission to create a resource.
+
+[cols="1,3", options="header"]
+|===
+| Kind | Reserved names and locations
+
+| `profile` | `profile`, and the top-level folder containing the WebID document, or the document itself if it lies directly in the storage root. Only when it is inside this storage.
+| `catalog` | `catalog.ttl`, `catalog-tombstones.ttl`, and the top-level folder containing the catalog, or the catalog itself if it lies directly in the storage root. Only when it is inside this storage.
+| `trash` | `trash`, the Recycle Bin.
+| `inbox` | `inbox`.
+| `settings` | `settings`.
+| `public` | `public`, where Solid.Drive stores the profile picture.
+| `appData` | `my-solid-app`, where Solid.Drive stores its application data.
+| `systemFile` | `README`, `robots.txt`, `.acl`, `.meta`: files hidden from the file list.
+| `windowsShortName` | Windows 8.3 short names, such as `MY-SOL~1` or `CATALO~1.TTL`, which can resolve to reserved long names on Windows file systems.
+|===
+
+== Name comparison rules
+
+The function compares URIs the way a server that stores files on a disk reads the path. This prevents alternate spellings of reserved names from bypassing the check.
+
+* *Storage root only:* Only resources directly inside the storage root are classified. The same names are treated as user resources in nested folders. Resources inside reserved folders are not classified.
+* *Files and folders:* A file and a folder with the same name are treated as the same location. Solid does not allow a folder `x/` and a document `x` to exist side by side.
+* *Case-insensitive matching:* ASCII letters are compared without regard to case, both in resource names and in the storage root path. For example, `Trash/` matches `trash/`.
+* *Repeated slashes:* Repeated slashes are treated as a single slash. For example, `//inbox/` resolves to `inbox/`.
+* *Percent-decoding:* Each path segment is percent-decoded before comparison. For example, `%74rash` matches `trash`. This is more permissive than the equivalence rules in RFC 3986. It can cause additional names to be rejected, but never lets a reserved name through.
+* *Exact character matching:* Other character differences remain significant. Trailing dots or spaces, leading spaces, Unicode lookalikes such as `ı`, `ſ`, and the Kelvin sign, and full-width letters do not match reserved names.
+
+The `inbox` and `settings` locations are server conventions, not part of the Solid Protocol. A profile may link to an inbox or another application's folder stored elsewhere. This module does not follow or resolve those links.
+
+== Navigation
+
+.Parent
+link:../[infrastructure/solid]
+
+.Uses
+* link:../storageScope/[storageScope]
+* link:../../../config/[config]
