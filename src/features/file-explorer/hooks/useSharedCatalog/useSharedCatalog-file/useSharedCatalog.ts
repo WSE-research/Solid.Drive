@@ -70,31 +70,42 @@ interface Reach {
   unreachable: boolean;
 }
 
-// True when `uri` names the contact's storage root once both are written in
-// normal form (host in lower case, no default port), the way the contact's
-// app writes the root's row (`ensureCatalogRootEntry`). A URI that is not a
-// URL matches only as written.
-function isStorageRoot(uri: string, storageRoot: string): boolean {
+// True when both name the same resource once written in normal form (host
+// in lower case, no default port), the way the contact's app writes the
+// root's row (`ensureCatalogRootEntry`). A URI that is not a URL matches
+// only as written.
+function isSameAddress(uri: string, address: string): boolean {
   try {
-    return new URL(uri).href === new URL(storageRoot).href;
+    return new URL(uri).href === new URL(address).href;
   } catch {
-    return uri === storageRoot;
+    return uri === address;
   }
+}
+
+// True for the row of the contact's storage root or of the app's own folder
+// in it. Neither is something the contact shares: the root stands for the
+// whole Pod, and the app's folder is readable to every contact only so that
+// the shared catalogs in it can be found (`ensureDiscoveryAccess`); the
+// share dialog refuses to share either.
+function isPodFrame(uri: string, storageRoot: string): boolean {
+  return isSameAddress(uri, storageRoot) || (!!storageRoot && isSameAddress(uri, getAppContainerUri(storageRoot)));
 }
 
 // Read like the file list reads a catalog (`readCatalog`). Null when there
 // is no catalog to read: none at the address, or not readable for this user.
 // A read that could not reach the Pod is noted in `reach`.
 //
-// The row of the contact's storage root is left out. The contact's app
-// writes it so that every folder path ends there, and it stands for the
-// whole Pod, not for something the contact shares: a Pod that lets the
-// user read its root would otherwise list the whole Pod as a shared item.
+// The rows of the contact's storage root and of the app's folder are left
+// out (`isPodFrame`). The contact's app writes the root's row so that every
+// folder path ends there; it stands for the whole Pod, and a Pod that lets
+// the user read its root would otherwise list the whole Pod as a shared
+// item. The app's folder is readable to every contact, so a row of it would
+// be listed as a shared folder, holding every file directly in it.
 async function readVisibleCatalog(catalogUri: string, storageRoot: string, solidFetch: SolidFetch, reach: Reach): Promise<CatalogEntry[] | null> {
   const read = await readCatalog(catalogUri, solidFetch);
   if (read.unreachable) reach.unreachable = true;
   if (!read.exists || read.failure === "unreadable") return null;
-  return read.entries.filter((entry) => isVisibleResourceUri(entry.uri) && !isStorageRoot(entry.uri, storageRoot));
+  return read.entries.filter((entry) => isVisibleResourceUri(entry.uri) && !isPodFrame(entry.uri, storageRoot));
 }
 
 // Groups the entries a viewer can ask access to. Folders are left out: an
@@ -241,8 +252,9 @@ async function loadSharedCatalog(
  * @remarks
  * Tries the per-viewer shared catalog first, under its current name and
  * then under the names of earlier versions, then falls back to the
- * contact's main catalog and probes file accessibility. The row of the
- * contact's storage root is never listed: it stands for the whole Pod.
+ * contact's main catalog and probes file accessibility. The rows of the
+ * contact's storage root and of the app's folder are never listed: neither
+ * is something the contact shares.
  *
  * Where the contact's storage and catalog are is read from the contact's
  * own profile document only, so a third party's document cannot point

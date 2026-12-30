@@ -655,6 +655,13 @@ describe('SharedFilesTable:folders a contact shares', () => {
     parentUri: 'https://alice.example/trips/rome/',
   });
   const notes = makeEntry({ uri: 'https://alice.example/notes/index.ttl', title: 'Notes', parentUri: 'https://alice.example/' });
+  const beach = makeEntry({
+    uri: 'https://alice.example/beach/index.ttl',
+    title: 'Beach',
+    conformsTo: 'http://schema.org/ImageObject',
+    mediaType: 'image/png',
+    parentUri: 'https://alice.example/',
+  });
 
   const shares = (entries: CatalogEntry[]) =>
     mockSharedCatalog.mockReturnValue({
@@ -690,7 +697,7 @@ describe('SharedFilesTable:folders a contact shares', () => {
   });
 
   it('reports folders as such, not their class, so the toolbar shows the Folder chip', async () => {
-    shares([trips, menu]);
+    shares([trips, beach]);
     const onObserve = vi.fn();
     renderTable({ onObserve });
     await waitFor(() => expect(onObserve).toHaveBeenCalled());
@@ -699,13 +706,30 @@ describe('SharedFilesTable:folders a contact shares', () => {
     expect([...report.classes]).toEqual(['http://schema.org/ImageObject']);
   });
 
+  it('reports the types of the rows it lists: at the top, not those inside a shared folder', async () => {
+    shares([trips, rome, menu]);
+    const onObserve = vi.fn();
+    const { unmount } = renderTable({ onObserve });
+    await waitFor(() => expect(onObserve).toHaveBeenCalled());
+    let [, report] = onObserve.mock.calls[onObserve.mock.calls.length - 1];
+    expect(report.hasFolder).toBe(true);
+    expect([...report.classes]).toEqual([]);
+    unmount();
+    onObserve.mockClear();
+    renderTable({ onObserve, folderUri: 'https://alice.example/trips/' });
+    await waitFor(() => expect(onObserve).toHaveBeenCalled());
+    [, report] = onObserve.mock.calls[onObserve.mock.calls.length - 1];
+    expect(report.hasFolder).toBe(true);
+    expect([...report.classes]).toEqual(['http://schema.org/ImageObject']);
+  });
+
   it('selects a folder with the folder it opens, and a file without one', () => {
-    shares([trips, menu]);
+    shares([trips, notes]);
     const onSelect = vi.fn();
     renderTable({ onSelect });
     fireEvent.click(screen.getByText('Trips'));
     expect(onSelect).toHaveBeenLastCalledWith(expect.objectContaining({ entryUri: trips.uri, folderUri: 'https://alice.example/trips/' }));
-    fireEvent.click(screen.getByText('Menu'));
+    fireEvent.click(screen.getByText('Notes'));
     expect(onSelect.mock.calls[1][0]).not.toHaveProperty('folderUri');
   });
 
@@ -719,10 +743,10 @@ describe('SharedFilesTable:folders a contact shares', () => {
   });
 
   it('opens a folder row on a double click, and nothing on a double click of a file row', () => {
-    shares([trips, menu]);
+    shares([trips, notes]);
     const onOpenFolder = vi.fn();
     renderTable({ onOpenFolder });
-    fireEvent.doubleClick(screen.getByText('Menu'));
+    fireEvent.doubleClick(screen.getByText('Notes'));
     expect(onOpenFolder).not.toHaveBeenCalled();
     fireEvent.doubleClick(screen.getByText('Trips'));
     expect(onOpenFolder).toHaveBeenCalledWith(expect.objectContaining({ folderUri: 'https://alice.example/trips/' }));
@@ -743,10 +767,16 @@ describe('SharedFilesTable:folders a contact shares', () => {
     expect(titles()).toEqual(['Rome', 'Menu']);
   });
 
-  it('lists every row at the top, as before', () => {
+  it('lists a shared folder at the top, not what is inside it', () => {
     shares([trips, rome, menu, photo, notes]);
     renderTable();
-    expect(titles()).toEqual(['Trips', 'Rome', 'Menu', 'Photo', 'Notes']);
+    expect(titles()).toEqual(['Trips', 'Notes']);
+  });
+
+  it('lists every share on the By-you tab, also one inside a shared folder', () => {
+    shares([trips, menu]);
+    renderTable({ direction: 'by-you' });
+    expect(titles()).toEqual(['Trips', 'Menu']);
   });
 
   it('reports the path to the open folder once, from the contact whose rows hold it', async () => {

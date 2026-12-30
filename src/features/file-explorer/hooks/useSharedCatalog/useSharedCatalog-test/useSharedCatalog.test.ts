@@ -370,7 +370,7 @@ describe('useSharedCatalog', () => {
     expect(result.current.typeGroups.get('http://schema.org/ImageObject')?.map((entry) => entry.title)).toEqual(['Locked']);
   });
 
-  describe("the contact's storage root", () => {
+  describe("the contact's storage root and app folder", () => {
     const root = { uri: 'https://contact.example/', title: '', conformsTo: FOLDER_CLASS };
     const trips = { uri: 'https://contact.example/trips/', title: 'Trips', conformsTo: FOLDER_CLASS, parentUri: 'https://contact.example/' };
     const menu = { uri: 'https://contact.example/trips/menu/index.ttl', title: 'Menu', conformsTo: 'http://schema.org/ImageObject' };
@@ -413,6 +413,15 @@ describe('useSharedCatalog', () => {
       const { result } = render();
       await waitFor(() => expect(result.current.grantedEntries.map((entry) => entry.title)).toEqual(['Menu']));
       expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['Menu']);
+    });
+
+    it("is not listed, nor is the app's folder, whose files are", async () => {
+      const appFolder = { uri: 'https://contact.example/my-solid-app/', title: 'my-solid-app', conformsTo: FOLDER_CLASS, parentUri: 'https://contact.example/' };
+      const inApp = { uri: 'https://contact.example/my-solid-app/a.png/index.ttl', title: 'A', conformsTo: 'http://schema.org/ImageObject', parentUri: 'https://contact.example/my-solid-app/' };
+      serve({ 'https://contact.example/catalog.ttl': [root, appFolder, inApp] });
+      const { result } = render();
+      await waitFor(() => expect(result.current.sharedEntries.map((entry) => entry.title)).toEqual(['A']));
+      expect(mockHasAccess).not.toHaveBeenCalledWith('https://contact.example/my-solid-app/', expect.anything());
     });
 
     it('keeps a row whose address is not a URL, since it cannot name the storage root', async () => {

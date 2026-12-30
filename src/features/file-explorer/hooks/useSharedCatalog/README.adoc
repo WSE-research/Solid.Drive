@@ -9,6 +9,7 @@ Tries per-contact shared catalogs first, then falls back to the contact's main c
 . Access check: for entries in the main catalog not in the shared catalog, does a HEAD request to see if the viewer can read them
 . Main catalog fallback: falls back to the contact's main `catalog.ttl` when no per-contact catalog exists; performs the same HEAD-based access checks and populates `typeGroups` for inaccessible entries
 . Storage root: the row of the contact's storage root is left out of every catalog read, matched on the address in normal form (host in lower case, no default port). The contact's app writes it so that every folder path ends there (`ensureCatalogRootEntry`), and it stands for the whole Pod, not for something the contact shares. Without this, a Pod that lets the user read its root showed the whole Pod as a row in the Shared view, in the People view and in Shared with me.
+. App folder: the row of the app's own folder in the contact's storage (`my-solid-app/`), if the catalog has one, is left out the same way. Every contact may read that folder itself, so that the shared catalogs in it can be found (`ensureDiscoveryAccess`), and the share dialog refuses to share it; listed, it would show up as a shared folder holding every file directly in it.
 
 == Returns
 

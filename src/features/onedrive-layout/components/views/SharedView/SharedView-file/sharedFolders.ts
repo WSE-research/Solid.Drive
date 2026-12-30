@@ -61,6 +61,26 @@ export function entriesInFolder(entries: readonly CatalogEntry[], folderUri: str
 }
 
 /**
+ * The rows of one contact to show at the top of the With-you list: those
+ * whose parent folder the rows do not list. What is inside a folder the
+ * contact shares is shown when the folder is opened, as in OneDrive, Google
+ * Drive and Dropbox, not next to the folder.
+ *
+ * @remarks
+ * A file the contact also shared on its own is shown only inside the
+ * folder then, since the rows do not tell an own share from a file that is
+ * readable through its folder.
+ *
+ * @public
+ */
+export function topLevelEntries(entries: readonly CatalogEntry[]): CatalogEntry[] {
+  const folders = entries.filter(isFolderEntry).map(folderUriOfEntry);
+  return entries.filter(
+    (entry) => !entry.parentUri || !folders.some((folder) => isSameAddress(folder, entry.parentUri as string)),
+  );
+}
+
+/**
  * The folders from the outermost one the rows list down to `folderUri`,
  * following each folder row's parent. Empty when no row is `folderUri`'s.
  *
