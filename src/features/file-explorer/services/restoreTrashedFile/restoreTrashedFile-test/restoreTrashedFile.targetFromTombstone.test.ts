@@ -100,6 +100,7 @@ describe('restoreTrashedFile with a tombstone that names a container the Pod nee
     expect(result).toEqual({
       ok: false, reason: 'failed',
       detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
+      targetProblem: 'protected',
     });
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
@@ -132,6 +133,7 @@ describe('restoreTrashedFile with a tombstone that names a container the Pod nee
     expect(result).toEqual({
       ok: false, reason: 'failed',
       detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
+      targetProblem: 'protected',
     });
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.has(`${root}my-solid-app/.acl`)).toBe(false);
@@ -182,6 +184,7 @@ describe("restoring a file whose Recycle Bin entry names one of the Pod's own fo
     expect(result).toEqual({
       ok: false, reason: 'failed',
       detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
+      targetProblem: 'protected',
     });
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}inbox/.acl`)).toBe(INBOX_RULE);
@@ -224,6 +227,15 @@ describe('restoreTrashedFile with a tombstone that leads out of the storage or t
     expect(result).toMatchObject({ ok: false, reason: 'failed', detail: expect.stringContaining(detail) });
     // Only the tombstone was read.
     expect(pod.requests.slice(requestsBefore).map(({ method, url }) => `${method} ${url}`)).toEqual([`GET ${trashItem}tombstone.ttl`]);
+  });
+
+  it.each([
+    ['outside the storage', 'https://mallory.example/drop/', 'outsideStorage'],
+    ['inside the Recycle Bin', `${root}trash/item-y/`, 'insideTrash'],
+  ])('names why it refused an original location %s, so the Recycle Bin can tell the user', async (_label, originalContainerUri, targetProblem) => {
+    const pod = await seed({ originalContainerUri });
+
+    expect(await restore(pod)).toMatchObject({ ok: false, reason: 'failed', targetProblem });
   });
 
   it.each([
@@ -408,6 +420,7 @@ describe('restoreTrashedFile with a tombstone that names another catalog', () =>
     expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({
       ok: false, reason: 'failed',
       detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
+      targetProblem: 'protected',
     });
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);

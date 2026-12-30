@@ -6,7 +6,7 @@ This protection matters on servers that use case-insensitive file systems. For e
 
 `podSystemResourceAt(uri, context)` returns the kind of system resource identified by `uri`, or `null` if the resource does not match any reserved location. To check a name before creating a file or folder, pass the URI it would occupy.
 
-`topLevelPodSystemResource(uri, context)` returns the kind of system resource that `uri` is or lies in, such as `trash` for an entry of the Recycle Bin, or `null`.
+`podSystemResourceContaining(uri, context)` returns the kind of system resource that `uri` is or lies in, such as `trash` for an entry of the Recycle Bin, or `null`.
 
 Both take a `context` that requires `storageRootUri` and optionally accepts `webId` and `catalogUri`. Both throw if `storageRootUri` is missing or invalid. This prevents callers from treating an unknown storage root as permission to create a resource.
 
@@ -29,7 +29,7 @@ Both take a `context` that requires `storageRootUri` and optionally accepts `web
 
 The function compares URIs the way a server that stores files on a disk reads the path. This prevents alternate spellings of reserved names from bypassing the check.
 
-* *Storage root only:* Only resources directly inside the storage root are classified. The same names are treated as user resources in nested folders. Resources inside reserved folders are classified only by `topLevelPodSystemResource`.
+* *Storage root only:* Only resources directly inside the storage root are classified. The same names are treated as user resources in nested folders. Resources inside reserved folders are classified only by `podSystemResourceContaining`.
 * *Files and folders:* A file and a folder with the same name are treated as the same location. Solid does not allow a folder `x/` and a document `x` to exist side by side.
 * *Case-insensitive matching:* ASCII letters are compared without regard to case, both in resource names and in the storage root path. For example, `Trash/` matches `trash/`.
 * *Repeated slashes:* Repeated slashes are treated as a single slash. For example, `//inbox/` resolves to `inbox/`.

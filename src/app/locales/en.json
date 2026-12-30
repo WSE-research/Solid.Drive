@@ -142,6 +142,7 @@
     "uploadTrayDismiss": "Dismiss",
     "unsupportedFolderDrop": "Folders aren't supported yet. Please drop individual files instead.",
     "uploadDuplicate": "A file named \"{{name}}\" already exists in \"{{folder}}\".",
+    "uploadStorageUnknown": "Your Pod isn't ready yet. The file couldn't be uploaded. Please try again in a moment.",
     "brokenFolderPath": "Couldn't work out the path to \"{{folder}}\": its link to its parent folder is missing or broken.",
     "deleteFolder": "Move to bin",
     "deleteFolderConfirm": "Move this folder and its contents to the Recycle bin?",
@@ -622,6 +623,11 @@
       "toast": {
         "restoreSuccess": "\"{{name}}\" restored",
         "restoreFail": "Restore failed",
+        "restoreRefused": {
+        "protected": "Restore failed: this item came from a location reserved by your Pod or Solid.Drive. It remains in the Recycle Bin.",
+        "outsideStorage": "Restore failed: the original location is outside your Pod. The item remains in the Recycle Bin.",
+        "insideTrash": "Restore failed: the original location is inside the Recycle Bin. The item remains there."
+        },
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
         "restoreFailAfterPartialReplace": "Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.",
         "restoredCopiesLeft": "Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.",

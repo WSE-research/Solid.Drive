@@ -510,7 +510,7 @@ describe('FileExplorer', () => {
 
     expect(screen.getByTestId('file-upload')).toHaveAttribute('data-storage-root', 'https://pod.example/');
     expect(screen.getByTestId('new-folder-input')).toHaveAttribute('data-storage-root', 'https://pod.example/');
-    expect(uploadQueueArgs[3]).toBe('https://pod.example/');
+    expect(uploadQueueArgs[0]).toMatchObject({ storageRootUri: 'https://pod.example/' });
   });
 
   it('hides the upload form and the new-folder input while the storage root is unknown', () => {

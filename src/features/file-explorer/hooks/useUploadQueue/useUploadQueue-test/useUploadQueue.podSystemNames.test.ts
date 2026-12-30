@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe('dropping a batch at the top of My Files with a name the Pod uses', () => {
   it.each(['inbox', 'Settings', 'trash'])('refuses only %j, says why, and uploads the other files', async (refusedName) => {
-    const { result } = renderHook(() => useUploadQueue(catalogUri, true, [], root));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri, profileHasCatalog: true, catalogEntries: [], storageRootUri: root }));
     act(() => {
       result.current.enqueueInstant(
         ['notes.txt', refusedName, 'photo.png'].map((name) => new File([`content of ${name}`], name)),
@@ -70,10 +70,29 @@ describe('dropping a batch at the top of My Files with a name the Pod uses', () 
     expect(pod.has(`${root}${refusedName}/`)).toBe(false);
   });
 
-  it('uses the storage root that arrives after the first render', async () => {
-    const { result, rerender } = renderHook(({ storageRoot }) => useUploadQueue(catalogUri, true, [], storageRoot), {
-      initialProps: { storageRoot: '' },
+  it('shows an error and writes nothing when a file is dropped before the storage root is known', async () => {
+    const { result } = renderHook(() =>
+      useUploadQueue({ catalogUri, profileHasCatalog: true, catalogEntries: [], storageRootUri: undefined }),
+    );
+    const writesBefore = pod.writes().length;
+    act(() => {
+      result.current.enqueueInstant([new File(['content of notes.txt'], 'notes.txt')], folder, 'Docs');
     });
+
+    await waitFor(() => expect(settled(result.current.items)).toBe(true));
+
+    expect(result.current.items.map((item) => [item.file.name, item.status, item.error])).toEqual([
+      ['notes.txt', 'error', 'fileExplorer.uploadStorageUnknown'],
+    ]);
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+  });
+
+  it('uses the storage root that arrives after the first render', async () => {
+    const { result, rerender } = renderHook(
+      ({ storageRoot }: { storageRoot: string | undefined }) =>
+        useUploadQueue({ catalogUri, profileHasCatalog: true, catalogEntries: [], storageRootUri: storageRoot }),
+      { initialProps: { storageRoot: undefined as string | undefined } },
+    );
     rerender({ storageRoot: root });
     act(() => {
       result.current.enqueueInstant([new File(['content of notes.txt'], 'notes.txt')], root, 'My Files');

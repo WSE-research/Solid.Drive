@@ -142,6 +142,7 @@
     "uploadTrayDismiss": "Schließen",
     "unsupportedFolderDrop": "Ordner werden noch nicht unterstützt. Bitte einzelne Dateien ablegen.",
     "uploadDuplicate": "Eine Datei mit dem Namen \"{{name}}\" existiert bereits in \"{{folder}}\".",
+    "uploadStorageUnknown": "Dein Pod ist noch nicht bereit. Die Datei konnte nicht hochgeladen werden. Bitte versuche es gleich noch einmal.",
     "brokenFolderPath": "Der Pfad zu \"{{folder}}\" konnte nicht ermittelt werden: die Verknüpfung zum übergeordneten Ordner fehlt oder ist fehlerhaft.",
     "deleteFolder": "In den Papierkorb",
     "deleteFolderConfirm": "Diesen Ordner in den Papierkorb verschieben?",
@@ -622,6 +623,11 @@
       "toast": {
         "restoreSuccess": "„{{name}}\" wiederhergestellt",
         "restoreFail": "Wiederherstellung fehlgeschlagen",
+        "restoreRefused": {
+        "protected": "Wiederherstellen fehlgeschlagen: Dieses Element stammt aus einem Bereich, den dein Pod oder Solid.Drive selbst nutzt. Es bleibt im Papierkorb.",
+        "outsideStorage": "Wiederherstellen fehlgeschlagen: Der ursprüngliche Speicherort liegt außerhalb deines Pods. Das Element bleibt im Papierkorb.",
+        "insideTrash": "Wiederherstellen fehlgeschlagen: Der ursprüngliche Speicherort liegt im Papierkorb selbst. Das Element bleibt dort."
+        },
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
         "restoreFailAfterPartialReplace": "Wiederherstellung fehlgeschlagen: Das Element, das im Weg war, konnte nur teilweise in den Papierkorb verschoben werden, weil jemand anderes es inzwischen geändert hat oder ein Schritt fehlgeschlagen ist. Was nicht verschoben wurde, liegt weiter an seinem Platz, und der Papierkorb enthält eine Kopie des ganzen Elements im vorherigen Zustand.",
         "restoredCopiesLeft": "Wiederherstellung fehlgeschlagen, und einige wiederhergestellte Elemente sind am ursprünglichen Ort geblieben, weil gleichzeitig jemand anderes dort geschrieben hat oder ein Schritt fehlgeschlagen ist. Prüfen Sie diesen Ordner; der Papierkorb enthält weiterhin die vollständige Kopie.",

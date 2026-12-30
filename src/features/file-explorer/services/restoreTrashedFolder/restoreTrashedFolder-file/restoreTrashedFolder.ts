@@ -54,6 +54,7 @@ import {
   findRestoreTargetProblem,
   isTrashEntryContainer,
 } from "@/features/file-explorer/services/resourceBoundaries";
+import type { RestoreTargetProblem } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type {
   RestoreConflict,
@@ -111,7 +112,7 @@ export type RestoreTrashedFolderResult =
       catalogSnapshotNotACatalog?: true;
     }
   | ({ ok: false; reason: "occupied"; conflict: RestoreConflict } & RestoreFailureNotes)
-  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string } & RestoreFailureNotes);
+  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string; targetProblem?: RestoreTargetProblem } & RestoreFailureNotes);
 
 /**
  * A resource that a restore wrote, with the trash resource it is a copy of.
@@ -367,6 +368,8 @@ async function restoreNestedRules(
 export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Promise<RestoreTrashedFolderResult> {
   const { trashItemContainerUri, storageRootUri, catalogUri, ownerWebId, fetch, resolution, trashedModified } = args;
   const refused = (detail: string): RestoreTrashedFolderResult => ({ ok: false, reason: "failed", detail });
+  const refusedTarget = (targetProblem: RestoreTargetProblem): RestoreTrashedFolderResult =>
+    ({ ok: false, reason: "failed", detail: RESTORE_TARGET_PROBLEMS[targetProblem], targetProblem });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
   if (!isTrashEntryContainer(trashItemContainerUri, storageRootUri)) return refused(NOT_A_TRASH_ENTRY);
@@ -388,7 +391,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
   // that was moved to the Recycle Bin before such folders were protected.
   const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
-  if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
+  if (originalProblem && originalProblem !== "protected") return refusedTarget(originalProblem);
 
   let targetContainerUri = tombstone.originalContainerUri;
   let occupantMovedToTrash = false;
@@ -415,7 +418,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     // Before the first write: the place the restore is about to write to.
     const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
-    if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
+    if (targetProblem) return refusedTarget(targetProblem);
 
     // Also before the first write: what the entry keeps besides the
     // payload. The restore deletes the entry when it is done, so rows or

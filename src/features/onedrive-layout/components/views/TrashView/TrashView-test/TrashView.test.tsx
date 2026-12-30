@@ -327,6 +327,30 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/restore failed/i));
   });
 
+  it.each([
+    ['a place the Pod keeps for its own use', 'protected'],
+    ['outside the Pod', 'outsideStorage'],
+    ['inside the Recycle Bin', 'insideTrash'],
+  ])('says why when the restore is refused because the original place is %s', async (_label, targetProblem) => {
+    mockRestore.mockResolvedValue({ ok: false, reason: 'failed', detail: 'English detail from the service', targetProblem });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(mockShowError).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith(`oneDriveLayout.trashView.toast.restoreRefused.${targetProblem}`);
+  });
+
+  it('shows a failure toast and frees the row again when a restore throws', async () => {
+    mockRestore.mockRejectedValueOnce(new Error('unexpected'));
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(mockShowError).toHaveBeenCalledWith(expect.stringMatching(/restore failed/i));
+    expect(screen.getByRole('button', { name: /restore: photo\.jpg/i })).toBeEnabled();
+  });
+
   it('shows a success toast plus a warning that only the user has access now when restore succeeds without restoring sharing permissions', async () => {
     mockRestore.mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: false });
     const user = userEvent.setup();

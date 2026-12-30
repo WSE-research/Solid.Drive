@@ -49,6 +49,7 @@ import {
   isDirectChildOf,
   isTrashEntryContainer,
 } from "@/features/file-explorer/services/resourceBoundaries";
+import type { RestoreTargetProblem } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFile } from "@/features/file-explorer/services/softDeleteFile";
 import type { CatalogEntry } from "@/types/catalog";
 import type { FetchFn } from "@/types/solid";
@@ -144,7 +145,7 @@ export interface RestoreFailureNotes {
 export type RestoreTrashedFileResult =
   | { ok: true; restoredContainerUri: string; aclRestored: boolean }
   | ({ ok: false; reason: "occupied"; conflict: RestoreConflict } & RestoreFailureNotes)
-  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string } & RestoreFailureNotes);
+  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string; targetProblem?: RestoreTargetProblem } & RestoreFailureNotes);
 
 /**
  * What one restore has written so far, so that a rollback can remove
@@ -394,6 +395,8 @@ async function replaceOccupant(
 export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<RestoreTrashedFileResult> {
   const { trashItemContainerUri, storageRootUri, entry, ownerWebId, catalogUri, fetch, resolution } = args;
   const refused = (detail: string): RestoreTrashedFileResult => ({ ok: false, reason: "failed", detail });
+  const refusedTarget = (targetProblem: RestoreTargetProblem): RestoreTrashedFileResult =>
+    ({ ok: false, reason: "failed", detail: RESTORE_TARGET_PROBLEMS[targetProblem], targetProblem });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
   if (!isTrashEntryContainer(trashItemContainerUri, storageRootUri)) return refused(NOT_A_TRASH_ENTRY);
@@ -414,7 +417,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   // chance to pick a location next to it.
   const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
-  if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
+  if (originalProblem && originalProblem !== "protected") return refusedTarget(originalProblem);
   // The tombstone keeps the readable name; every URL below encodes it the same way.
   const binaryName = tombstone.originalBinaryName;
   const nameRefusal = binaryNameRefusal(binaryName);
@@ -466,7 +469,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
     // Before the first write: the place the restore is about to write to.
     const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
-    if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
+    if (targetProblem) return refusedTarget(targetProblem);
 
     if (occupant) {
       const notMoved = await replaceOccupant(

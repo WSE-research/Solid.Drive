@@ -14,7 +14,7 @@
 
 import { INDEX_FILE } from "@/config";
 import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
-import { podSystemResourceAt, topLevelPodSystemResource } from "@/infrastructure/solid/podSystemResources";
+import { podSystemResourceAt, podSystemResourceContaining } from "@/infrastructure/solid/podSystemResources";
 import { segmentsBelowStorage } from "@/infrastructure/solid/storageScope";
 import { findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
 import type { DeleteProtectionContext } from "@/features/file-explorer/services/deleteProtection";
@@ -144,7 +144,7 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
   if (target === null || root === null || !target.startsWith(root) || namesBelowRoot === undefined) return "outsideStorage";
   // A server on a disk reads `root//` as the storage root itself.
   if (namesBelowRoot.every((name) => name === "")) return "protected";
-  if (topLevelPodSystemResource(targetContainerUri, context) === "trash") return "insideTrash";
+  if (podSystemResourceContaining(targetContainerUri, context) === "trash") return "insideTrash";
   const isPodSystemResource = podSystemResourceAt(targetContainerUri, context) !== null;
   return isPodSystemResource || findDeleteProtection(targetContainerUri, context) ? "protected" : null;
 }

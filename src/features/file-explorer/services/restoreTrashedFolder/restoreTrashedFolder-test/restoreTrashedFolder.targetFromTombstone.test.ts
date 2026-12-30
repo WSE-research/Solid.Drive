@@ -102,7 +102,7 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
         trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
       });
 
-      expect(result).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+      expect(result).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
       expect(pod.writes().slice(writesBefore)).toEqual([]);
       expect(pod.has(target)).toBe(false);
     }
@@ -113,7 +113,7 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     const writesBefore = pod.writes().length;
 
     expect(await restore(pod)).toMatchObject({ ok: false, reason: 'occupied' });
-    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
@@ -123,7 +123,7 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     const pod = await seed(target);
     const writesBefore = pod.writes().length;
 
-    expect(await restore(pod)).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(await restore(pod)).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.has(target)).toBe(false);
   });
@@ -136,7 +136,7 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     pod.write(`${root}inbox/.acl`, inboxRule, 'text/turtle');
     const writesBefore = pod.writes().length;
 
-    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}inbox/.acl`)).toBe(inboxRule);
   });
@@ -187,7 +187,7 @@ describe('restoreTrashedFolder with a tombstone that names another catalog', () 
     const writesBefore = pod.writes().length;
 
     expect(await restoreWithSessionCatalog(pod)).toMatchObject({ ok: false, reason: 'occupied' });
-    expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(sessionCatalog)).toBe('THE CATALOG');

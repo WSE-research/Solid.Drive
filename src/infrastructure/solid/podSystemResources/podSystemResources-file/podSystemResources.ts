@@ -111,7 +111,7 @@ export function podSystemResourceAt(uri: string, context: PodSystemContext): Pod
  *
  * @public
  */
-export function topLevelPodSystemResource(uri: string, context: PodSystemContext): PodSystemResourceKind | null {
+export function podSystemResourceContaining(uri: string, context: PodSystemContext): PodSystemResourceKind | null {
   const names = checkedNamesBelowRoot(uri, context);
   return names?.length ? kindOfTopLevelName(names[0], context) : null;
 }

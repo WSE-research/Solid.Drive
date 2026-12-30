@@ -46,6 +46,22 @@ export interface UploadQueueItem {
 }
 
 /**
+ * upload queue configuration passed to the hook.
+ *
+ * @public
+ */
+export interface UploadQueueSettings {
+  /** The catalog that tracks uploaded files. */
+  catalogUri: string;
+  /** Whether the profile already links to the catalog. */
+  profileHasCatalog: boolean;
+  /** Existing catalog entries, used to check for duplicate file names in the target folder. */
+  catalogEntries: CatalogEntry[];
+  /** URI of the Pod's storage root. Uploads are blocked until this URI is known. */
+  storageRootUri: string | undefined;
+}
+
+/**
  * Public surface of the hook.
  *
  * @public
@@ -102,12 +118,12 @@ function uploadRowError(error: unknown, item: UploadQueueItem, translate: TFunct
  *
  * @public
  */
-export function useUploadQueue(
-  catalogUri: string,
-  profileHasCatalog: boolean,
-  catalogEntries: CatalogEntry[],
-  storageRootUri: string
-): UseUploadQueueReturn {
+export function useUploadQueue({
+  catalogUri,
+  profileHasCatalog,
+  catalogEntries,
+  storageRootUri,
+}: UploadQueueSettings): UseUploadQueueReturn {
   const [items, setItems] = useState<UploadQueueItem[]>([]);
   const { upload } = useFileUpload();
   const { getResource } = useLdo();
@@ -206,6 +222,11 @@ export function useUploadQueue(
         patchItem(item.id, { status: "error", error: "Destination is not a container" });
         return;
       }
+      const storageRoot = storageRootUriRef.current;
+      if (!storageRoot) {
+        patchItem(item.id, { status: "error", error: translate("fileExplorer.uploadStorageUnknown") });
+        return;
+      }
 
       await upload({
         file: item.file,
@@ -214,7 +235,7 @@ export function useUploadQueue(
         mainContainer: container as SolidContainer,
         catalogUri: catalogUriRef.current,
         profileHasCatalog: profileHasCatalogRef.current,
-        storageRootUri: storageRootUriRef.current,
+        storageRootUri: storageRoot,
         withCatalogLock: (section) => catalogMutexRef.current.run(section),
       });
       succeededNamesRef.current.add(collisionKey(item.destinationUri, item.file.name));

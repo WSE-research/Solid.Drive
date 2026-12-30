@@ -100,7 +100,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
     enqueueInstant,
     dismiss: dismissUpload,
     retry: retryUpload,
-  } = useUploadQueue(safeCatalogUri, profileHasCatalog, catalogEntries, storageRootUri ?? "");
+  } = useUploadQueue({ catalogUri: safeCatalogUri, profileHasCatalog, catalogEntries, storageRootUri });
   const isOverPanel = dragState === "over-panel";
 
   const currentFolderLabel =

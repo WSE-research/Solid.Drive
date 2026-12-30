@@ -134,7 +134,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
     enqueueInstant,
     dismiss: dismissUpload,
     retry: retryUpload,
-  } = useUploadQueue(safeCatalogUri, profileHasCatalog, catalogEntries, storageRootUri ?? '');
+  } = useUploadQueue({ catalogUri: safeCatalogUri, profileHasCatalog, catalogEntries, storageRootUri });
 
   const { showError } = useNotifications();
 

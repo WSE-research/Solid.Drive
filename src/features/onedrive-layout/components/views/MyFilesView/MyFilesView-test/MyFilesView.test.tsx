@@ -613,7 +613,7 @@ describe('MyFilesView — create flows', () => {
 
     expect(screen.getByTestId('mock-file-upload')).toHaveAttribute('data-storage-root', 'https://pod/');
     expect(screen.getByTestId('mock-new-folder-dialog')).toHaveAttribute('data-storage-root', 'https://pod/');
-    expect(uploadQueueArgs[3]).toBe('https://pod/');
+    expect(uploadQueueArgs[0]).toMatchObject({ storageRootUri: 'https://pod/' });
   });
 
   it('hides the upload form and the new-folder dialog while the storage root is not known', () => {
