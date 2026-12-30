@@ -82,6 +82,31 @@ describe('NewFolderInput (integration)', () => {
     expect(catalogRows()).toEqual([expect.objectContaining({ uri: `${files}My%20Project%20Docs/`, title: 'My Project Docs' })]);
   });
 
+  it('creates nothing while the user types, and only Enter submits the name', async () => {
+    const onDone = vi.fn();
+    render(
+      <NewFolderInput
+        parentContainer={containerAt(files)}
+        catalogUri={catalogUri}
+        profileHasCatalog
+        folderTitles={new Map()}
+        storageRootUri={root}
+        onDone={onDone}
+      />,
+    );
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Reports' } });
+    fireEvent.keyDown(input, { key: 'a' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(pod.writes()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(pod.has(`${files}Reports/`)).toBe(true);
+  });
+
   it('blocks submission and shows validation error for names with illegal characters', () => {
     const onDone = submit('bad/name');
 

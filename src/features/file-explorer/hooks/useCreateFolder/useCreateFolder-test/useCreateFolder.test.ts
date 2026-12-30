@@ -197,6 +197,16 @@ describe('useCreateFolder', () => {
     expect(pod.has(created)).toBe(true);
   });
 
+  it('still reports the folder as created when the parent folder cannot be read again afterwards', async () => {
+    vi.mocked(parentContainer.read).mockRejectedValueOnce(new Error('listing failed'));
+
+    const { created } = await createFolder('docs');
+
+    expect(created).toBe(`${parent}docs/`);
+    expect(pod.has(created)).toBe(true);
+    expect(catalogRows()).toEqual([expect.objectContaining({ uri: created, title: 'docs' })]);
+  });
+
   it('fails when the pod refuses the folder', async () => {
     pod.intercept = (request) => (request.method === 'PUT' && request.url === `${parent}docs/` ? new Response(null, { status: 403 }) : undefined);
 
