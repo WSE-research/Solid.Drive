@@ -126,7 +126,8 @@
       "control-character": "The name contains a control character, such as a tab or a line break.",
       "reserved": "This name is reserved for internal use by the Pod. Please choose another name.",
       "malformed": "The name contains an invalid character.",
-      "windows-reserved-character": "The name cannot contain any of these characters: : * ? \" < > |"
+      "windows-reserved-character": "The name cannot contain any of these characters: : * ? \" < > |",
+      "pod-system-name": "Your Pod uses this name for its own files in the top level of My Files. Choose a different name or move the item into a folder."
     },
     "searchPlaceholder": "Search your pod",
     "searchClearLabel": "Clear search",

@@ -56,7 +56,7 @@ async function upload(
   { file = new File(['png bytes'], 'photo.png', { type: 'image/png' }), title = 'My Photo', description = 'A nice photo', profileHasCatalog = true } = {},
 ) {
   await act(async () => {
-    await hook.result.current.upload({ file, title, description, mainContainer, catalogUri, profileHasCatalog });
+    await hook.result.current.upload({ file, title, description, mainContainer, catalogUri, profileHasCatalog, storageRootUri: root });
   });
 }
 

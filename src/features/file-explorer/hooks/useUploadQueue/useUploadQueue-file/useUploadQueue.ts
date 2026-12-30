@@ -105,7 +105,8 @@ function uploadRowError(error: unknown, item: UploadQueueItem, translate: TFunct
 export function useUploadQueue(
   catalogUri: string,
   profileHasCatalog: boolean,
-  catalogEntries: CatalogEntry[]
+  catalogEntries: CatalogEntry[],
+  storageRootUri: string
 ): UseUploadQueueReturn {
   const [items, setItems] = useState<UploadQueueItem[]>([]);
   const { upload } = useFileUpload();
@@ -136,11 +137,13 @@ export function useUploadQueue(
   const catalogEntriesRef = useRef(catalogEntries);
   const catalogUriRef = useRef(catalogUri);
   const profileHasCatalogRef = useRef(profileHasCatalog);
+  const storageRootUriRef = useRef(storageRootUri);
   useEffect(() => {
     catalogEntriesRef.current = catalogEntries;
     catalogUriRef.current = catalogUri;
     profileHasCatalogRef.current = profileHasCatalog;
-  }, [catalogEntries, catalogUri, profileHasCatalog]);
+    storageRootUriRef.current = storageRootUri;
+  }, [catalogEntries, catalogUri, profileHasCatalog, storageRootUri]);
 
   const cancelledRef = useRef(false);
   useEffect(() => {
@@ -211,6 +214,7 @@ export function useUploadQueue(
         mainContainer: container as SolidContainer,
         catalogUri: catalogUriRef.current,
         profileHasCatalog: profileHasCatalogRef.current,
+        storageRootUri: storageRootUriRef.current,
         withCatalogLock: (section) => catalogMutexRef.current.run(section),
       });
       succeededNamesRef.current.add(collisionKey(item.destinationUri, item.file.name));

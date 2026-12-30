@@ -30,7 +30,7 @@ describe('useUploadQueue: an upload into an unusable catalog says what is wrong'
 
   it('shows on the row that the document at the catalog address is not a Solid.Drive catalog', async () => {
     mockUpload.mockRejectedValueOnce(new Error('Catalog could not be updated.', { cause: new CatalogReadError('not-a-catalog', catalogUri, 'detail') }));
-    const { result } = renderHook(() => useUploadQueue(catalogUri, true, []));
+    const { result } = renderHook(() => useUploadQueue(catalogUri, true, [], 'https://pod.example/'));
 
     act(() => {
       result.current.enqueueInstant([new File(['x'], 'notes.txt', { type: 'text/plain' })], 'https://pod.example/photos/', 'My Drive');

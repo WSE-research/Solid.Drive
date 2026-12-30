@@ -14,6 +14,8 @@
 
 import { INDEX_FILE } from "@/config";
 import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
+import { podSystemResourceAt, topLevelPodSystemResource } from "@/infrastructure/solid/podSystemResources";
+import { segmentsBelowStorage } from "@/infrastructure/solid/storageScope";
 import { findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
 import type { DeleteProtectionContext } from "@/features/file-explorer/services/deleteProtection";
 
@@ -125,8 +127,10 @@ export function isTrashEntryContainer(containerUri: string, storageRootUri: stri
  * Tells whether a restore may write to `targetContainerUri`, and if not,
  * why. The target must lie below the storage root and outside the Recycle
  * Bin, and must not be a container the Pod or the app needs (see
- * `deleteProtection`): a restore creates the container, writes into it,
- * may write its access rule, and removes what it wrote when it fails.
+ * `deleteProtection` and `podSystemResources`): a restore creates the
+ * container, writes into it, may write its access rule, and removes what
+ * it wrote when it fails. An empty inbox, for example, would otherwise
+ * lose the access rule that lets others send to it.
  *
  * @returns The problem, or null when the restore may write there.
  *
@@ -136,8 +140,11 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
   const storageRootUri = asContainer(context.storageRootUri);
   const target = toComparableUri(asContainer(targetContainerUri));
   const root = toComparableUri(storageRootUri);
-  if (target === null || root === null || !target.startsWith(root)) return "outsideStorage";
-  const trash = toComparableUri(getTrashContainerUri(storageRootUri));
-  if (trash !== null && target.startsWith(trash)) return "insideTrash";
-  return findDeleteProtection(targetContainerUri, context) ? "protected" : null;
+  const namesBelowRoot = segmentsBelowStorage(asContainer(targetContainerUri), storageRootUri);
+  if (target === null || root === null || !target.startsWith(root) || namesBelowRoot === undefined) return "outsideStorage";
+  // A server on a disk reads `root//` as the storage root itself.
+  if (namesBelowRoot.every((name) => name === "")) return "protected";
+  if (topLevelPodSystemResource(targetContainerUri, context) === "trash") return "insideTrash";
+  const isPodSystemResource = podSystemResourceAt(targetContainerUri, context) !== null;
+  return isPodSystemResource || findDeleteProtection(targetContainerUri, context) ? "protected" : null;
 }

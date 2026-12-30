@@ -114,6 +114,9 @@ describe('findRestoreTargetProblem', () => {
     ['a folder at the storage root', `${root}holidays/`],
     ['a "keep both" copy next to a protected folder', `${root}my-solid-app%20(restored)/`],
     ['a folder inside the app container', `${root}my-solid-app/photos/`],
+    ['a folder named inbox inside an ordinary folder', `${root}docs/inbox/`],
+    ['a "keep both" copy next to the inbox', `${root}inbox%20(1)/`],
+    ['a folder inside the public folder', `${root}public/photos/`],
   ])('lets a restore write to %s', (_label, uri) => {
     expect(findRestoreTargetProblem(uri, context)).toBeNull();
   });
@@ -129,6 +132,17 @@ describe('findRestoreTargetProblem', () => {
     ['another trash entry', `${root}trash/3f2a/`, 'insideTrash'],
     ['a container inside a trash entry', `${root}trash/3f2a/payload/sub/`, 'insideTrash'],
     ['the Recycle Bin under another spelling', `${root}tr%61sh/3f2a/`, 'insideTrash'],
+    ['a trash entry in another letter case', `${root}Trash/3f2a/`, 'insideTrash'],
+    ['a trash entry behind a repeated slash', `${root}/trash//3f2a/`, 'insideTrash'],
+    ['a location whose storage root path is in another letter case', 'https://pod.example/ALICE/trash/3f2a/', 'outsideStorage'],
+    ['the inbox', `${root}inbox/`, 'protected'],
+    ['the settings folder in another letter case', `${root}Settings/`, 'protected'],
+    ['the public folder', `${root}public/`, 'protected'],
+    ['a folder named like the catalog', `${root}catalog.ttl/`, 'protected'],
+    ['a Windows short name', `${root}MY-SOL~1/`, 'protected'],
+    ['the inbox behind a repeated slash', `${root}/inbox/`, 'protected'],
+    ['the storage root behind a repeated slash', `${root}/`, 'protected'],
+    ['the storage root behind several repeated slashes', `${root}//`, 'protected'],
     ['the storage root', root, 'protected'],
     ['the folder of the WebID document', `${root}profile/`, 'protected'],
     ['the folder of the WebID document without its slash', `${root}profile`, 'protected'],
@@ -145,5 +159,9 @@ describe('findRestoreTargetProblem', () => {
 
   it('refuses everything when the storage root cannot be read', () => {
     expect(findRestoreTargetProblem(`${root}docs/`, { storageRootUri: 'nowhere' })).toBe('outsideStorage');
+  });
+
+  it('refuses everything, without throwing, when the storage root is not a web address', () => {
+    expect(findRestoreTargetProblem('urn:pod:alice/docs/', { storageRootUri: 'urn:pod:alice/' })).toBe('outsideStorage');
   });
 });

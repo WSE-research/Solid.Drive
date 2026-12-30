@@ -134,10 +134,10 @@ vi.mock('@/features/file-explorer/components/SharedWithMeSection', () => ({
 
 let capturedUploadDone: (() => void) | null = null;
 vi.mock('@/features/file-explorer/components/FileUpload', () => ({
-  FileUpload: ({ onUploadSuccess, prefilledFile }: { onUploadSuccess: () => void; prefilledFile?: File }) => {
+  FileUpload: ({ onUploadSuccess, prefilledFile, storageRootUri }: { onUploadSuccess: () => void; prefilledFile?: File; storageRootUri: string }) => {
     capturedUploadDone = onUploadSuccess;
     return (
-      <div data-testid="file-upload">
+      <div data-testid="file-upload" data-storage-root={storageRootUri}>
         {prefilledFile ? <span>{prefilledFile.name}</span> : null}
       </div>
     );
@@ -149,14 +149,18 @@ const mockDismiss = vi.fn();
 const mockRetry = vi.fn();
 let mockQueueItems: unknown[] = [];
 
+let uploadQueueArgs: unknown[] = [];
 vi.mock('@/features/file-explorer/hooks/useUploadQueue', () => ({
-  useUploadQueue: () => ({
-    items: mockQueueItems,
-    enqueueInstant: mockEnqueueInstant,
-    dismiss: mockDismiss,
-    retry: mockRetry,
-    hasActive: mockQueueItems.length > 0,
-  }),
+  useUploadQueue: (...args: unknown[]) => {
+    uploadQueueArgs = args;
+    return {
+      items: mockQueueItems,
+      enqueueInstant: mockEnqueueInstant,
+      dismiss: mockDismiss,
+      retry: mockRetry,
+      hasActive: mockQueueItems.length > 0,
+    };
+  },
 }));
 
 vi.mock('@/features/file-explorer/components/DropZone', () => ({
@@ -171,9 +175,9 @@ vi.mock('@/features/file-explorer/components/UploadTray', () => ({
 
 let capturedNewFolderDone: (() => void) | null = null;
 vi.mock('@/features/file-explorer/components/NewFolderInput', () => ({
-  NewFolderInput: ({ onDone }: { onDone: () => void }) => {
+  NewFolderInput: ({ onDone, storageRootUri }: { onDone: () => void; storageRootUri: string }) => {
     capturedNewFolderDone = onDone;
-    return <div data-testid="new-folder-input" />;
+    return <div data-testid="new-folder-input" data-storage-root={storageRootUri} />;
   },
 }));
 
@@ -495,6 +499,31 @@ describe('FileExplorer', () => {
     }));
     render(<FileExplorer />);
     expect(capturedDriveFileListProps.catalogUri).toBe('');
+  });
+
+  it('passes the storage root to the upload form, the new-folder input and the upload queue', () => {
+    render(<FileExplorer />);
+    fireEvent.click(screen.getByRole('button', { name: /fileExplorer.add/ }));
+    fireEvent.click(screen.getByText('fileExplorer.uploadFiles'));
+    fireEvent.click(screen.getByRole('button', { name: /fileExplorer.add/ }));
+    fireEvent.click(screen.getByText('fileExplorer.newFolder'));
+
+    expect(screen.getByTestId('file-upload')).toHaveAttribute('data-storage-root', 'https://pod.example/');
+    expect(screen.getByTestId('new-folder-input')).toHaveAttribute('data-storage-root', 'https://pod.example/');
+    expect(uploadQueueArgs[3]).toBe('https://pod.example/');
+  });
+
+  it('hides the upload form and the new-folder input while the storage root is unknown', () => {
+    mockUseDriveInit.storageRootUri = undefined as unknown as string;
+    render(<FileExplorer />);
+    fireEvent.click(screen.getByRole('button', { name: /fileExplorer.add/ }));
+    fireEvent.click(screen.getByText('fileExplorer.uploadFiles'));
+    fireEvent.click(screen.getByRole('button', { name: /fileExplorer.add/ }));
+    fireEvent.click(screen.getByText('fileExplorer.newFolder'));
+
+    expect(screen.queryByTestId('file-upload')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('new-folder-input')).not.toBeInTheDocument();
+    mockUseDriveInit.storageRootUri = 'https://pod.example/';
   });
 
   it('shows NewFolderInput after clicking New Folder in add-menu', () => {

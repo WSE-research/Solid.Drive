@@ -13,7 +13,7 @@ Validates metadata against SHACL shapes before submit and keeps the button disab
 
 NOTE: If any step after the binary upload fails, the newly created container is deleted so there is no orphaned data.
 
-Before uploading, the form checks `catalogEntries` for an existing file with the same name in the target folder. This also detects files stored in lowercase containers by earlier uploads. Duplicate and invalid file names use the same error messages as the upload tray.
+Before uploading, the form checks `catalogEntries` for an existing file with the same name in the target folder. This also detects files stored in lowercase containers by earlier uploads. Duplicate and invalid file names use the same error messages as the upload tray. At the top level of My Files, the form also rejects names reserved by the Pod, such as `inbox` or `settings`. To do this, it needs `storageRootUri`.
 
 == Hooks
 

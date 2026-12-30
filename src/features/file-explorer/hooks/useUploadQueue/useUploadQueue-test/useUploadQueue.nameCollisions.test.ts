@@ -35,7 +35,7 @@ function makeFile(name: string): File {
 }
 
 function enqueue(names: string[]) {
-  const hook = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+  const hook = renderHook(() => useUploadQueue(CATALOG_URI, true, [], 'https://pod.example/'));
   act(() => {
     hook.result.current.enqueueInstant(names.map(makeFile), DESTINATION_URI, 'My Drive');
   });

@@ -39,6 +39,7 @@ const baseProps = {
   mainContainer: mockContainer,
   catalogUri: 'https://pod.example/catalog.ttl',
   profileHasCatalog: true,
+  storageRootUri: 'https://pod.example/',
   catalogEntries: [] as CatalogEntry[],
 };
 
@@ -224,6 +225,7 @@ describe('FileUpload', () => {
       mainContainer: mockContainer,
       catalogUri: 'https://pod.example/catalog.ttl',
       profileHasCatalog: true,
+      storageRootUri: 'https://pod.example/',
     }));
     expect(mockShowSuccess).toHaveBeenCalledWith('fileUpload.uploadSuccess');
     expect(onSuccess).toHaveBeenCalled();
@@ -251,6 +253,10 @@ describe('FileUpload', () => {
     ['a name with a character that Windows file names cannot hold',
       new InvalidResourceNameError('Why?.txt', 'windows-reserved-character'),
       'fileExplorer.nameProblem.windows-reserved-character',
+    ],
+    ['a name the Pod uses at the top of My Files',
+      new InvalidResourceNameError('inbox', 'pod-system-name'),
+      'fileExplorer.nameProblem.pod-system-name',
     ],
   ])('explains %s in the same words as the upload tray', async (_label, error, key) => {
     mockUpload.mockRejectedValue(error);

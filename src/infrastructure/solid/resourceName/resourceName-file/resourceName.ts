@@ -14,7 +14,8 @@ export type ResourceNameProblem =
   | "control-character"
   | "reserved"
   | "malformed"
-  | "windows-reserved-character";
+  | "windows-reserved-character"
+  | "pod-system-name";
 
 const DOTS_AND_SPACES = /^[. ]+$/;
 const PATH_SEPARATOR = /[/\\]/;

@@ -158,11 +158,63 @@ describe('restoreTrashedFile with a tombstone that names a container the Pod nee
   });
 });
 
+const INBOX_RULE = `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
+<#owner> a acl:Authorization; acl:agent <${owner}>; acl:accessTo <${root}inbox/>; acl:default <${root}inbox/>;
+  acl:mode acl:Read, acl:Write, acl:Control.
+<#anyone> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <${root}inbox/>; acl:mode acl:Append.`;
+
+/** A Pod whose inbox lets anyone append, as access requests need, and holds `messages`. */
+async function seedWithInbox(originalContainerUri: string, messages: string[] = []): Promise<FakePod> {
+  const pod = await seed({ originalContainerUri, hasAclSnapshot: true });
+  pod.mkdir(`${root}inbox/`);
+  pod.write(`${root}inbox/.acl`, INBOX_RULE, 'text/turtle');
+  for (const message of messages) pod.write(`${root}inbox/${message}`, '<> a <https://www.w3.org/ns/activitystreams#Offer> .', 'text/turtle');
+  return pod;
+}
+
+describe("restoring a file whose Recycle Bin entry names one of the Pod's own folders", () => {
+  it('refuses to restore into an empty inbox, writes nothing, and keeps the rule that lets anyone send to it', async () => {
+    const pod = await seedWithInbox(`${root}inbox/`);
+    const writesBefore = pod.writes().length;
+
+    const result = await restore(pod);
+
+    expect(result).toEqual({
+      ok: false, reason: 'failed',
+      detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
+    });
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${root}inbox/.acl`)).toBe(INBOX_RULE);
+    expect(pod.accessModes(mallory, `${root}inbox/`)).toEqual(['Append']);
+  });
+
+  it('refuses an empty inbox whose name is written in another letter case, and writes nothing', async () => {
+    const pod = await seedWithInbox(`${root}Inbox/`);
+    const writesBefore = pod.writes().length;
+
+    expect(await restore(pod)).toMatchObject({ ok: false, reason: 'failed' });
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${root}inbox/.acl`)).toBe(INBOX_RULE);
+  });
+
+  it('with keep both, restores the file next to an inbox that holds messages and leaves the inbox and its rule unchanged', async () => {
+    const pod = await seedWithInbox(`${root}inbox/`, ['request-1.ttl']);
+
+    const result = await restore(pod, 'keepBoth');
+
+    expect(result).toMatchObject({ ok: true });
+    expect(pod.body(`${root}inbox%20(restored)/note.txt`)).toBe(PAYLOAD);
+    expect(pod.descendants(`${root}inbox/`).sort()).toEqual([`${root}inbox/.acl`, `${root}inbox/request-1.ttl`]);
+    expect(pod.body(`${root}inbox/.acl`)).toBe(INBOX_RULE);
+  });
+});
+
 describe('restoreTrashedFile with a tombstone that leads out of the storage or the entry', () => {
   it.each([
     ['another server', 'https://mallory.example/drop/', 'outside this Pod storage'],
     ['another Pod on the same server', 'https://pod.example.evil.example/x/', 'outside this Pod storage'],
     ['another trash entry', `${root}trash/item-y/`, 'inside the Recycle Bin'],
+    ['another trash entry in another letter case', `${root}Trash/item-y/`, 'inside the Recycle Bin'],
   ])('refuses %s as the original location before any request goes there', async (_label, originalContainerUri, detail) => {
     const pod = await seed({ originalContainerUri });
     const requestsBefore = pod.requests.length;

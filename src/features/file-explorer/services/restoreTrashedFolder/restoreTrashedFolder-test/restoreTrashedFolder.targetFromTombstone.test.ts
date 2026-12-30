@@ -119,6 +119,28 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
   });
 
+  it.each([`${root}inbox/`, `${root}Settings/`])('refuses to create %s in place on a Pod that does not have it', async (target) => {
+    const pod = await seed(target);
+    const writesBefore = pod.writes().length;
+
+    expect(await restore(pod)).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.has(target)).toBe(false);
+  });
+
+  it('refuses to replace the inbox, so the inbox and its access rule stay where they are', async () => {
+    const inboxRule = `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
+<#anyone> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <${root}inbox/>; acl:mode acl:Append.`;
+    const pod = await seed(`${root}inbox/`);
+    pod.mkdir(`${root}inbox/`);
+    pod.write(`${root}inbox/.acl`, inboxRule, 'text/turtle');
+    const writesBefore = pod.writes().length;
+
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${root}inbox/.acl`)).toBe(inboxRule);
+  });
+
   it('still brings back, next to the current one, an app folder that was trashed before such folders were protected', async () => {
     const pod = await seed(`${root}my-solid-app/`);
     pod.mkdir(`${root}my-solid-app/`); // the app re-created its folder at sign-in

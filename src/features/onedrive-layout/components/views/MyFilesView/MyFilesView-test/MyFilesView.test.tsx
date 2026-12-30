@@ -135,14 +135,18 @@ const mockEnqueueInstant = vi.fn();
 const mockDismiss = vi.fn();
 const mockRetry = vi.fn();
 
+let uploadQueueArgs: unknown[] = [];
 vi.mock('@/features/file-explorer/hooks/useUploadQueue', () => ({
-  useUploadQueue: () => ({
+  useUploadQueue: (...args: unknown[]) => {
+    uploadQueueArgs = args;
+    return {
     items: [],
     enqueueInstant: (...args: unknown[]) => mockEnqueueInstant(...args),
     dismiss: (...args: unknown[]) => mockDismiss(...args),
     retry: (...args: unknown[]) => mockRetry(...args),
     hasActive: false,
-  }),
+    };
+  },
 }));
 
 const mockShowError = vi.fn();
@@ -183,12 +187,14 @@ vi.mock('@/features/onedrive-layout/components/NewFolderDialog', () => ({
   NewFolderDialog: ({
     open,
     onOpenChange,
+    storageRootUri,
   }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    storageRootUri: string;
   }) =>
     open ? (
-      <div data-testid="mock-new-folder-dialog">
+      <div data-testid="mock-new-folder-dialog" data-storage-root={storageRootUri}>
         <button
           type="button"
           data-testid="mock-new-folder-dialog-close"
@@ -211,11 +217,13 @@ vi.mock('@/features/file-explorer/components/FileUpload', () => ({
   FileUpload: ({
     prefilledFile,
     onUploadSuccess,
+    storageRootUri,
   }: {
     prefilledFile?: File;
     onUploadSuccess: () => void;
+    storageRootUri: string;
   }) => (
-    <div data-testid="mock-file-upload" data-prefilled={prefilledFile?.name ?? ''}>
+    <div data-testid="mock-file-upload" data-prefilled={prefilledFile?.name ?? ''} data-storage-root={storageRootUri}>
       <button
         type="button"
         data-testid="mock-file-upload-success"
@@ -597,6 +605,22 @@ describe('MyFilesView — create flows', () => {
 
   it('does not render NewFolderDialog when showNewFolder is false', () => {
     render(<MyFilesView {...renderProps} showNewFolder={false} />);
+    expect(screen.queryByTestId('mock-new-folder-dialog')).not.toBeInTheDocument();
+  });
+
+  it('gives the storage root to the upload form, the new-folder dialog and the upload queue', () => {
+    render(<MyFilesView {...renderProps} showUpload showNewFolder />);
+
+    expect(screen.getByTestId('mock-file-upload')).toHaveAttribute('data-storage-root', 'https://pod/');
+    expect(screen.getByTestId('mock-new-folder-dialog')).toHaveAttribute('data-storage-root', 'https://pod/');
+    expect(uploadQueueArgs[3]).toBe('https://pod/');
+  });
+
+  it('hides the upload form and the new-folder dialog while the storage root is not known', () => {
+    mockUseDriveInitialization.mockReturnValueOnce({ ...driveInitDefaults(), storageRootUri: undefined as unknown as string });
+    render(<MyFilesView {...renderProps} showUpload showNewFolder />);
+
+    expect(screen.queryByTestId('mock-file-upload')).not.toBeInTheDocument();
     expect(screen.queryByTestId('mock-new-folder-dialog')).not.toBeInTheDocument();
   });
 

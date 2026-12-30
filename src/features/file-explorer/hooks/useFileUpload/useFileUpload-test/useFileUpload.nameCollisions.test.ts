@@ -39,7 +39,7 @@ async function upload(name: string) {
   await act(async () => {
     await result.current.upload({
       file: new File([`content of ${name}`], name, { type: 'text/plain' }),
-      title: name, description: '', mainContainer: parent, catalogUri, profileHasCatalog: true,
+      title: name, description: '', mainContainer: parent, catalogUri, profileHasCatalog: true, storageRootUri: root,
     });
   });
 }
@@ -47,7 +47,7 @@ async function upload(name: string) {
 async function createFolder(name: string) {
   const { result } = renderHook(() => useCreateFolder());
   await act(async () => {
-    await result.current.createFolder({ parentContainer: parent, folderName: name, catalogUri, profileHasCatalog: true, folderTitles: new Map() });
+    await result.current.createFolder({ parentContainer: parent, folderName: name, catalogUri, profileHasCatalog: true, folderTitles: new Map(), storageRootUri: root });
   });
 }
 

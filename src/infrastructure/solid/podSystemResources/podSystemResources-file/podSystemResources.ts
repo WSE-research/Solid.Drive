@@ -95,13 +95,43 @@ const WINDOWS_SHORT_NAME = /^[^.~]{1,6}~[0-9]+(\.[^.]{1,3})?$/;
  * @public
  */
 export function podSystemResourceAt(uri: string, context: PodSystemContext): PodSystemResourceKind | null {
+  const names = checkedNamesBelowRoot(uri, context);
+  return names?.length === 1 ? kindOfTopLevelName(names[0], context) : null;
+}
+
+/**
+ * The kind of Pod resource that `uri` is or lies in, or null when it is
+ * neither. A Recycle Bin entry, for example, lies in `trash`.
+ *
+ * @remarks
+ * The top-level name below the storage root is compared with the same
+ * rules as in {@link podSystemResourceAt}.
+ *
+ * @throws Error when the storage root is not a valid address.
+ *
+ * @public
+ */
+export function topLevelPodSystemResource(uri: string, context: PodSystemContext): PodSystemResourceKind | null {
+  const names = checkedNamesBelowRoot(uri, context);
+  return names?.length ? kindOfTopLevelName(names[0], context) : null;
+}
+
+/**
+ * The names below the storage root, as {@link namesBelowRoot} reads them.
+ *
+ * @throws Error when the storage root is not a valid address.
+ * @internal
+ */
+function checkedNamesBelowRoot(uri: string, context: PodSystemContext): string[] | undefined {
   const root = context.storageRootUri;
   if (!namesBelowRoot(root.endsWith("/") ? root : `${root}/`, root)) {
     throw new Error("The storage root is not known, so no name in it can be checked.");
   }
-  const names = namesBelowRoot(uri, context.storageRootUri);
-  if (names?.length !== 1) return null;
-  const [name] = names;
+  return namesBelowRoot(uri, root);
+}
+
+/** @internal */
+function kindOfTopLevelName(name: string, context: PodSystemContext): PodSystemResourceKind | null {
   if (WINDOWS_SHORT_NAME.test(name)) return "windowsShortName";
   return systemNames(context).get(name) ?? null;
 }

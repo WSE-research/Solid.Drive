@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as fc from "fast-check";
-import { podSystemResourceAt } from "../podSystemResources-file/podSystemResources";
+import { podSystemResourceAt, topLevelPodSystemResource } from "../podSystemResources-file/podSystemResources";
 import type { PodSystemContext, PodSystemResourceKind } from "../podSystemResources-file/podSystemResources";
 
 const ROOT = "https://pod.example/alice/";
@@ -164,5 +164,39 @@ describe("podSystemResourceAt", () => {
         return podSystemResourceAt(`${atRoot(name)}/`, CONTEXT) === null;
       }),
     );
+  });
+});
+
+describe("topLevelPodSystemResource", () => {
+  it("identifies a system resource itself", () => {
+    expect(topLevelPodSystemResource(`${ROOT}trash/`, CONTEXT)).toBe("trash");
+    expect(topLevelPodSystemResource(`${ROOT}catalog.ttl`, CONTEXT)).toBe("catalog");
+  });
+
+  it("identifies the system resource that a nested resource lies in", () => {
+    expect(topLevelPodSystemResource(`${ROOT}trash/3f2a/payload`, CONTEXT)).toBe("trash");
+    expect(topLevelPodSystemResource(`${ROOT}inbox/message.ttl`, CONTEXT)).toBe("inbox");
+  });
+
+  it("applies the same letter case, repeated slash and encoding rules to the top-level folder", () => {
+    expect(topLevelPodSystemResource(`${ROOT}Trash/3f2a/`, CONTEXT)).toBe("trash");
+    expect(topLevelPodSystemResource(`${ROOT}/trash//3f2a/`, CONTEXT)).toBe("trash");
+    expect(topLevelPodSystemResource(`${ROOT}tr%61sh/3f2a/`, CONTEXT)).toBe("trash");
+    expect(topLevelPodSystemResource("https://pod.example/ALICE/trash/3f2a/", CONTEXT)).toBe("trash");
+  });
+
+  it("returns null for resources in ordinary folders, even when a nested folder has a reserved name", () => {
+    expect(topLevelPodSystemResource(`${ROOT}docs/trash/`, CONTEXT)).toBeNull();
+    expect(topLevelPodSystemResource(`${ROOT}docs/report.txt/`, CONTEXT)).toBeNull();
+  });
+
+  it("returns null for the storage root and resources outside it", () => {
+    expect(topLevelPodSystemResource(ROOT, CONTEXT)).toBeNull();
+    expect(topLevelPodSystemResource("https://pod.example/bob/trash/3f2a/", CONTEXT)).toBeNull();
+  });
+
+  it("throws on an empty or invalid storage root URI instead of returning null", () => {
+    expect(() => topLevelPodSystemResource(`${ROOT}trash/3f2a/`, { storageRootUri: "" })).toThrow(/storage root/);
+    expect(() => topLevelPodSystemResource(`${ROOT}trash/3f2a/`, { storageRootUri: "not a url" })).toThrow(/storage root/);
   });
 });

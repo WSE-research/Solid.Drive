@@ -15,7 +15,7 @@ Removes everything it created on failure to avoid orphaned data.
 The file name is URL-encoded once and reused for both the container and the file. For example, `Track #1.mp3` is stored at `Track%20%231.mp3/Track%20%231.mp3`, with the catalog referencing the same URL. 
 The container and file are created only if their URLs are unoccupied. Name conflicts throw a `ResourceExistsError`. Invalid or reserved names, including `index.ttl` and names containing `: * ? " < > |`, which disk-backed servers may expose under different URLs, throw an
 `InvalidResourceNameError` before any network requests are made (see `whyNameCannotBeUploaded` in
-link:../../../../infrastructure/solid/resourceName/[resourceName]).
+link:../../../../infrastructure/solid/resourceName/[resourceName]). So does a name the Pod reserves at the top of My Files, such as `inbox` or `trash`, with the problem `pod-system-name` (see link:../../../../infrastructure/solid/podSystemResources/[podSystemResources]); this is why an upload takes `storageRootUri`.
 The drag-and-drop tray rejects only the affected file and continues uploading the rest.
 
 == Returns

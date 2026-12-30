@@ -14,6 +14,8 @@ import { CatalogEntryShShapeType } from "@/.ldo/catalogEntry.shapeTypes";
 import { CONTENT_TYPES, INDEX_FILE } from "@/config";
 import { appendToCatalog, linkCatalogToProfile } from "@/infrastructure/solid/catalog";
 import { createContainer, createResource } from "@/infrastructure/solid/conditionalWrite";
+import { podSystemResourceAt } from "@/infrastructure/solid/podSystemResources";
+import type { PodSystemContext } from "@/infrastructure/solid/podSystemResources";
 import { isSolidLeaf } from "@/infrastructure/solid/resourceGuards";
 import { childContainerUri, childResourceUri, InvalidResourceNameError, whyNameCannotBeUploaded } from "@/infrastructure/solid/resourceName";
 import { resolveClass } from "@/infrastructure/validation/fileTypeRegistry";
@@ -38,6 +40,8 @@ interface UploadParams {
   catalogUri: string;
   /** Whether the profile already links to the catalog. */
   profileHasCatalog: boolean;
+  /** The Pod's storage root, to refuse names the Pod reserves directly in it. */
+  storageRootUri: string;
   /**
    * Wraps the catalog write so a caller running several uploads at once can
    * serialise just that part.
@@ -109,11 +113,12 @@ export function useFileUpload(): UseFileUploadReturn {
     mainContainer,
     catalogUri,
     profileHasCatalog,
+    storageRootUri,
     withCatalogLock = (section) => section(),
   }: UploadParams): Promise<void> => {
     if (!session.webId) throw new Error("Not logged in");
     const publisherWebId = session.webId;
-    const location = fileLocationIn(mainContainer.uri, file.name);
+    const location = fileLocationIn(mainContainer.uri, file.name, { storageRootUri, webId: publisherWebId, catalogUri });
     const details = { file, title: title.trim() || file.name, description: description.trim(), publisherWebId };
 
     setIsUploading(true);
@@ -154,13 +159,15 @@ interface FileLocation {
 }
 
 /**
- * Throws an `InvalidResourceNameError` for a name the pod cannot hold, or
- * that a new file must not get.
+ * Throws an `InvalidResourceNameError` for a name the Pod cannot hold, that
+ * a new file must not get, or that the Pod reserves at the top of its
+ * storage.
  */
-function fileLocationIn(parentUri: string, fileName: string): FileLocation {
+function fileLocationIn(parentUri: string, fileName: string, pod: PodSystemContext): FileLocation {
   const problem = whyNameCannotBeUploaded(fileName);
   if (problem) throw new InvalidResourceNameError(fileName, problem);
   const containerUri = childContainerUri(parentUri, fileName);
+  if (podSystemResourceAt(containerUri, pod)) throw new InvalidResourceNameError(fileName, "pod-system-name");
   return {
     containerUri,
     binaryUri: childResourceUri(containerUri, fileName),

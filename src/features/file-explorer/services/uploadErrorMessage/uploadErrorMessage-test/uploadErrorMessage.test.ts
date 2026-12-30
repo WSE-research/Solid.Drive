@@ -18,6 +18,7 @@ describe('knownUploadErrorMessage', () => {
   it.each([
     ['index.ttl', 'reserved'],
     ['..', 'dot-segment'],
+    ['inbox', 'pod-system-name'],
   ] as const)('picks the message that matches why %s cannot be stored', (name, problem) => {
     const message = knownUploadErrorMessage(new InvalidResourceNameError(name, problem), target, translate);
 

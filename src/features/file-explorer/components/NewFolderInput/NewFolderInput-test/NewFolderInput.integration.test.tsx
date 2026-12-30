@@ -43,16 +43,17 @@ import { NewFolderInput } from '../NewFolderInput-file/NewFolderInput';
 const root = 'https://pod.example/';
 const files = `${root}files/`;
 const catalogUri = `${root}catalog.ttl`;
-const container = { uri: files, read: vi.fn(async () => undefined) } as unknown as SolidContainer;
+const containerAt = (uri: string) => ({ uri, read: vi.fn(async () => undefined) }) as unknown as SolidContainer;
 
-function submit(name: string, folderTitles: ReadonlyMap<string, string> = new Map()) {
+function submit(name: string, folderTitles: ReadonlyMap<string, string> = new Map(), parentUri = files) {
   const onDone = vi.fn();
   render(
     <NewFolderInput
-      parentContainer={container}
+      parentContainer={containerAt(parentUri)}
       catalogUri={catalogUri}
       profileHasCatalog
       folderTitles={folderTitles}
+      storageRootUri={root}
       onDone={onDone}
     />,
   );
@@ -93,6 +94,14 @@ describe('NewFolderInput (integration)', () => {
     const onDone = submit('..');
 
     expect(screen.getByText('fileExplorer.nameProblem.dot-segment')).toBeInTheDocument();
+    expect(pod.writes()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('shows an error and stays open when the name is reserved by the Pod at the top of My Files', async () => {
+    const onDone = submit('Inbox', new Map(), root);
+
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('fileExplorer.nameProblem.pod-system-name'));
     expect(pod.writes()).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
   });

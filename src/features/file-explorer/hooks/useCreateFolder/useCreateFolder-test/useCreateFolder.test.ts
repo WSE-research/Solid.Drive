@@ -44,7 +44,7 @@ async function createFolder(folderName: string, profileHasCatalog = true, folder
   const hook = renderHook(() => useCreateFolder());
   let created = '';
   await act(async () => {
-    created = await hook.result.current.createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
+    created = await hook.result.current.createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles, storageRootUri: root });
   });
   return { created, hook };
 }

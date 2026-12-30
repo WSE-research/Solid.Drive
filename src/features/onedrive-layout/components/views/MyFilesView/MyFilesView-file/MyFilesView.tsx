@@ -134,7 +134,7 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
     enqueueInstant,
     dismiss: dismissUpload,
     retry: retryUpload,
-  } = useUploadQueue(safeCatalogUri, profileHasCatalog, catalogEntries);
+  } = useUploadQueue(safeCatalogUri, profileHasCatalog, catalogEntries, storageRootUri ?? '');
 
   const { showError } = useNotifications();
 
@@ -367,23 +367,25 @@ export const MyFilesView: FunctionComponent<MyFilesViewProps> = ({
             visible={isOverPanel}
             destinationLabel={currentFolderLabel}
           />
-          {canShowUpload && (
+          {canShowUpload && storageRootUri && (
             <FileUpload
               mainContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              storageRootUri={storageRootUri}
               catalogEntries={catalogEntries}
               onUploadSuccess={handleUploadSuccess}
               prefilledFile={prefilledFile}
             />
           )}
-          {canShowNewFolderDialog && catalogUri && (
+          {canShowNewFolderDialog && catalogUri && storageRootUri && (
             <NewFolderDialog
               open={showNewFolder}
               parentContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
               folderTitles={folderTitles}
+              storageRootUri={storageRootUri}
               onOpenChange={handleNewFolderOpenChange}
             />
           )}

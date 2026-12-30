@@ -30,7 +30,7 @@ const parentContainer = { uri: 'https://pod.example/my-solid-app/' } as unknown 
 
 async function createFolderNamed(name: string) {
   const user = userEvent.setup();
-  render(<NewFolderDialog open parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog folderTitles={new Map()} onOpenChange={vi.fn()} />);
+  render(<NewFolderDialog open parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog folderTitles={new Map()} storageRootUri="https://pod.example/" onOpenChange={vi.fn()} />);
   await user.type(screen.getByLabelText('Name'), name);
   await user.click(screen.getByRole('button', { name: 'Create' }));
 }
