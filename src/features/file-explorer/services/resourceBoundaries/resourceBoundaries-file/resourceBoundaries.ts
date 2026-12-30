@@ -12,8 +12,11 @@
  * file's own container.
  */
 
-import { INDEX_FILE } from "@/config";
+import { CATALOG_TOMBSTONE_LOG_FILENAME, DEFAULT_CATALOG_FILENAME, INDEX_FILE } from "@/config";
+import { listContainerChildren } from "@/infrastructure/solid/containerListing";
+import { createContainerIfAbsent } from "@/infrastructure/solid/resourceCopy";
 import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
+import type { FetchFn } from "@/types/solid";
 import { podSystemResourceAt, podSystemResourceContaining } from "@/infrastructure/solid/podSystemResources";
 import { segmentsBelowStorage } from "@/infrastructure/solid/storageScope";
 import { findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
@@ -61,6 +64,21 @@ export const NOT_A_TRASH_ENTRY = "This is not an entry of the Recycle Bin, so it
  */
 export const HOLDS_MORE_THAN_ONE_FILE =
   "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.";
+
+/**
+ * The failure reason when `trash/` at the storage root contains
+ * something other than the Recycle Bin, such as a user's file or folder.
+ *
+ * @public
+ */
+export const TRASH_NOT_RECYCLE_BIN =
+  "There is a folder named trash at the top of your Pod that is not the Recycle bin, so nothing was moved.";
+/** Document names the Recycle Bin stores alongside its entries. @internal */
+const RECYCLE_BIN_DOCUMENTS = new Set([DEFAULT_CATALOG_FILENAME, CATALOG_TOMBSTONE_LOG_FILENAME]);
+/** Suffixes of access rule and description files that a server may list. @internal */
+const AUXILIARY_SUFFIXES = [".acl", ".meta"];
+/** UUID format used for entry names by both Solid.Drive and Solid.Sync. @internal */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** @internal */
 function asContainer(uri: string): string {
@@ -147,4 +165,72 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
   if (podSystemResourceContaining(targetContainerUri, context) === "trash") return "insideTrash";
   const isPodSystemResource = podSystemResourceAt(targetContainerUri, context) !== null;
   return isPodSystemResource || findDeleteProtection(targetContainerUri, context) ? "protected" : null;
+}
+
+/**
+ * Checks whether the contents of `trash/` match the Recycle Bin layout.
+ * It accepts an empty folder or one containing only the catalog, the
+ * catalog's deletion log, access rule and description files, and entries.
+ * An entry must be a folder directly inside `trash/`. Its name must be
+ * a UUID, unless the Recycle Bin's catalog is also present.
+ *
+ * @remarks
+ * A user file uploaded as `trash` is stored as `trash/trash` and
+ * `trash/index.ttl`. A user folder named `trash` contains the user's
+ * own files and folders but has no catalog. Neither layout passes.
+ *
+ * @param trashContainerUri - The URI of the listed `trash/` container.
+ * @param children - The URIs its listing names.
+ * @returns True when `trash/` is the Recycle Bin.
+ *
+ * @public
+ */
+export function isRecycleBinListing(trashContainerUri: string, children: readonly string[]): boolean {
+  const trash = asContainer(trashContainerUri);
+  const names = children.map((child) => (isDirectChildOf(child, trash) ? nameInContainer(child, trash) : null));
+  if (names.some((name) => name === null)) return false;
+  const hasCatalog = children.some((child) => isSameResource(child, `${trash}${DEFAULT_CATALOG_FILENAME}`));
+  return children.every((child, index) => {
+    const name = names[index] as string;
+    if (child.endsWith("/")) return UUID.test(name) || (hasCatalog && !RECYCLE_BIN_DOCUMENTS.has(name));
+    return RECYCLE_BIN_DOCUMENTS.has(name) || AUXILIARY_SUFFIXES.some((suffix) => name.endsWith(suffix));
+  });
+}
+
+/**
+ * Makes sure that `trash/` at the storage root is the Recycle Bin before
+ * anything is moved into it. Creates `trash/` if it does not exist,
+ * or checks its contents if it does.
+ *
+ * @remarks
+ * If `trash/` contains something else, such as a user's file or folder,
+ * it is left unchanged and the function returns false. This prevents
+ * trashed items from being mixed with the user's own data.
+ * If another client creates `trash/` between the check and the write,
+ * its contents are checked again.
+ *
+ * @returns True if `trash/` is the Recycle Bin and can be written to.
+ * @throws Error if `trash/` cannot be read or created.
+ *
+ * @public
+ */
+export async function ensureRecycleBin(storageRootUri: string, fetch: FetchFn): Promise<boolean> {
+  const trash = getTrashContainerUri(asContainer(storageRootUri));
+  const children = await listContainerChildren(trash, fetch, { missingAsEmpty: true });
+  if (!isRecycleBinListing(trash, children)) return false;
+  if (children.length > 0) return true;
+  if (await createContainerIfAbsent(trash, fetch)) return true;
+  return isRecycleBinListing(trash, await listContainerChildren(trash, fetch));
+}
+
+/** The decoded name of `child` directly in `container`. @internal */
+function nameInContainer(child: string, container: string): string {
+  const comparableChild = toComparableUri(child) ?? child;
+  const comparableContainer = toComparableUri(container) ?? container;
+  const encoded = comparableChild.slice(comparableContainer.length).replace(/\/$/, "");
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
 }

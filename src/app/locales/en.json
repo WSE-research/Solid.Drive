@@ -149,6 +149,7 @@
     "deleteFolderConfirmPermanent": "Delete this folder and its contents permanently? This cannot be undone.",
     "deleteFolderFail": "Delete failed",
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
+    "deleteTrashNotRecycleBin": "Nothing was moved. Your Pod already has a folder named \"trash\", but it isn't the Recycle Bin. Rename or move that folder, then try again.",
     "deleteCatalogNotRead": {
       "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
       "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",

@@ -75,7 +75,7 @@ import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { copyResource, ensureContainer } from "@/infrastructure/solid/resourceCopy";
 import type { CopiedRepresentation } from "@/infrastructure/solid/resourceCopy";
 import { deleteIfUnchanged } from "@/infrastructure/solid/preconditions";
-import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashContainerUri, getTrashItemContainerUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
+import { getAclSnapshotUri, getTombstoneUri, getTrashCatalogUri, getTrashItemContainerUri, getTrashPayloadUri } from "@/infrastructure/solid/trashPaths";
 import { computeExpiry, readTombstone, writeTombstone } from "@/infrastructure/solid/tombstone";
 import type { Tombstone } from "@/infrastructure/solid/tombstone";
 import { snapshotAcl } from "@/infrastructure/wac/aclSnapshot";
@@ -84,7 +84,7 @@ import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { CATALOG_ENTRY_NOT_REMOVED, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
 import { DELETE_PROTECTION_REASONS, findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
-import { isDirectChildOf, isSameResource, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
+import { TRASH_NOT_RECYCLE_BIN, ensureRecycleBin, isDirectChildOf, isSameResource, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type { FetchFn } from "@/types/solid";
 import type { SharedEntry } from "@/types/sharing";
@@ -519,7 +519,6 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   }
 
   const originalBinaryName = resourceFileName(sourceBinaryUri);
-  const trashContainerUri = getTrashContainerUri(storageRootUri);
   const trashItemContainerUri = getTrashItemContainerUri(storageRootUri, trashItemId);
   const trashCatalogUri = getTrashCatalogUri(storageRootUri);
   const trashPayloadUri = getTrashPayloadUri(trashItemContainerUri);
@@ -527,7 +526,7 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   let copied: CopiedRepresentation;
 
   try {
-    await ensureContainer(trashContainerUri, fetch);
+    if (!(await ensureRecycleBin(storageRootUri, fetch))) return { ok: false, reason: TRASH_NOT_RECYCLE_BIN };
     await ensureContainer(trashItemContainerUri, fetch);
 
     // The trash entry keeps the only copy of the file's own access rule. A
