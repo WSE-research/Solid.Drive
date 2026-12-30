@@ -192,6 +192,7 @@ describe('isRecycleBinListing', () => {
     ['a folder named like the catalog', [`${trash}catalog.ttl/`]],
     ['something that lies deeper than the trash itself', [`${entry}payload`]],
     ['something outside the trash', [`${root}docs/`]],
+    ['a file whose name cannot be decoded', [`${trash}%E0%A4`]],
   ])('refuses %s', (_label, children) => {
     expect(isRecycleBinListing(trash, children)).toBe(false);
   });
@@ -223,6 +224,27 @@ describe('ensureRecycleBin', () => {
     expect(await ensureRecycleBin(root, pod.fetch)).toBe(false);
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}trash/trash`)).toBe('my notes');
+  });
+
+  it('uses the Recycle bin that another app creates while this one is about to create it', async () => {
+    const pod = new FakePod(root);
+    pod.intercept = (request) => {
+      if (request.url === `${root}trash/` && request.method === 'PUT') pod.write(`${root}trash/catalog.ttl`, '', 'text/turtle');
+      return undefined;
+    };
+
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe(true);
+  });
+
+  it('refuses a trash folder that another app fills with a file of the user while this one is about to create it', async () => {
+    const pod = new FakePod(root);
+    pod.intercept = (request) => {
+      if (request.url === `${root}trash/` && request.method === 'PUT') pod.write(`${root}trash/notes.txt`, 'my notes');
+      return undefined;
+    };
+
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe(false);
+    expect(pod.body(`${root}trash/notes.txt`)).toBe('my notes');
   });
 
   it('fails instead of guessing when the trash folder cannot be read', async () => {

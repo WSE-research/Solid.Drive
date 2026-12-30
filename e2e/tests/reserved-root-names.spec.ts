@@ -13,12 +13,14 @@ import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
  * is refused there with a message that says why, and nothing is written.
  * The same names inside a folder still work. A Recycle Bin entry that points
  * at the inbox is not restored into it, and the Recycle Bin says why.
+ * Nothing is moved into a `trash` folder that holds the user's own files.
  */
 
 const english = JSON.parse(readFileSync(resolve(process.cwd(), "src/app/locales/en.json"), "utf8"));
 const podNameMessage: string = english.fileExplorer.nameProblem["pod-system-name"];
 const uploadSuccessMessage: string = english.fileUpload.uploadSuccess;
 const restoreRefusedMessage: string = english.oneDriveLayout.trashView.toast.restoreRefused.protected;
+const trashNotRecycleBinMessage: string = english.fileExplorer.deleteTrashNotRecycleBin;
 
 const DCAT_DATASET = "http://www.w3.org/ns/dcat#dataset";
 const DCTERMS_TITLE = "http://purl.org/dc/terms/title";
@@ -46,14 +48,19 @@ async function createFolderThroughCreateMenu(page: Page, folderName: string): Pr
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
 }
 
-/** Moves a file in the app folder to the Recycle Bin and waits until the move has finished. */
-async function moveToRecycleBin(page: Page, title: string): Promise<void> {
+/** Asks to move a file in the app folder to the Recycle Bin and confirms. */
+async function confirmMoveToRecycleBin(page: Page, title: string): Promise<void> {
   await page.locator(".odl-files-row--folder").filter({ hasText: "my-solid-app" }).click();
   const fileRow = page.locator(".odl-files-row--file").filter({ hasText: title });
   await expect(fileRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
   await fileRow.click();
   await page.locator("selection-actions").getByRole("button", { name: "Move to bin", exact: true }).click();
   await page.locator("confirm-dialog").getByRole("button", { name: "Confirm" }).click();
+}
+
+/** Moves a file in the app folder to the Recycle Bin and waits until the move has finished. */
+async function moveToRecycleBin(page: Page, title: string): Promise<void> {
+  await confirmMoveToRecycleBin(page, title);
   await expect(page.locator(".toast").last()).toContainText("moved to the Recycle bin", { timeout: UI_TIMEOUTS.medium });
 }
 
@@ -162,6 +169,33 @@ test("refuses to restore a Recycle Bin entry into the inbox, says why, and leave
   expect(await statusOf(peach, `${peach.pod.inboxUri}index.ttl`)).toBe(404);
   expect(await statusOf(peach, `${peach.pod.inboxUri}${encodeURIComponent(fileName)}`)).toBe(404);
   expect(await bodyOf(peach, `${peach.pod.inboxUri}.acl`)).toBe(inboxRuleBefore);
+
+  await close();
+});
+
+test("moves nothing to the Recycle Bin when the trash folder holds the user's own file, says why, and leaves both files as they were", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.medium);
+  const seeded = await seedFile({
+    authedFetch: peach.authedFetch,
+    pod: peach.pod,
+    fileName: `holiday-${Date.now()}.png`,
+    classUri: "http://schema.org/ImageObject",
+    mediaType: "image/png",
+    title: "Holiday Snapshot",
+    asset: "Holiday_Photo.png",
+  });
+  const ownFileUri = `${peach.pod.storageRoot}trash/shopping%20list.txt`;
+  const ownFile = await peach.authedFetch(ownFileUri, { method: "PUT", headers: { "Content-Type": "text/plain" }, body: "milk, eggs" });
+  expect(ownFile.ok).toBe(true);
+
+  const { page, close } = await freshLogin(browser, peach);
+  await openMyFiles(page);
+  await confirmMoveToRecycleBin(page, "Holiday Snapshot");
+
+  await expect(page.getByText(trashNotRecycleBinMessage)).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  expect(await statusOf(peach, seeded.binaryUri)).toBe(200);
+  expect(await bodyOf(peach, ownFileUri)).toBe("milk, eggs");
+  expect(await statusOf(peach, `${peach.pod.storageRoot}trash/catalog.ttl`)).toBe(404);
 
   await close();
 });

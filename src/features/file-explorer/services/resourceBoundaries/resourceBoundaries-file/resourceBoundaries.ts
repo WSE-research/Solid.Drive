@@ -187,7 +187,7 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
  */
 export function isRecycleBinListing(trashContainerUri: string, children: readonly string[]): boolean {
   const trash = asContainer(trashContainerUri);
-  const names = children.map((child) => (isDirectChildOf(child, trash) ? nameInContainer(child, trash) : null));
+  const names = children.map((child) => (isDirectChildOf(child, trash) ? decodedLastSegment(child) : null));
   if (names.some((name) => name === null)) return false;
   const hasCatalog = children.some((child) => isSameResource(child, `${trash}${DEFAULT_CATALOG_FILENAME}`));
   return children.every((child, index) => {
@@ -223,11 +223,16 @@ export async function ensureRecycleBin(storageRootUri: string, fetch: FetchFn): 
   return isRecycleBinListing(trash, await listContainerChildren(trash, fetch));
 }
 
-/** The decoded name of `child` directly in `container`. @internal */
-function nameInContainer(child: string, container: string): string {
-  const comparableChild = toComparableUri(child) ?? child;
-  const comparableContainer = toComparableUri(container) ?? container;
-  const encoded = comparableChild.slice(comparableContainer.length).replace(/\/$/, "");
+/**
+ * The decoded last path segment of `uri`, or the raw segment when it
+ * cannot be decoded. Call it only for a URI that `isDirectChildOf`
+ * accepted: that URI is known to parse.
+ *
+ * @internal
+ */
+function decodedLastSegment(uri: string): string {
+  const path = new URL(uri).pathname.replace(/\/$/, "");  
+  const encoded = path.slice(path.lastIndexOf("/") + 1);
   try {
     return decodeURIComponent(encoded);
   } catch {
