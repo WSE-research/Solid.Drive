@@ -531,6 +531,13 @@ for (const appearance of ["light", "dark"] as const) {
   }) => {
     test.setTimeout(TEST_TIMEOUTS.short);
 
+    // use a folder that is not protected, so the test can create and delete it
+    const ownFolder = await peach.authedFetch(`${peach.pod.storageRoot}Holidays/`, {
+      method: "PUT",
+      headers: { "Content-Type": "text/turtle", Link: '<http://www.w3.org/ns/ldp#BasicContainer>; rel="type"' },
+    });
+    expect(ownFolder.ok, `PUT Holidays/ returned ${ownFolder.status}`).toBe(true);
+
     const { page, close } = await freshLogin(browser, peach);
     await expect(page.locator("auth-logged-in")).toBeVisible({ timeout: UI_TIMEOUTS.medium });
     await setStyleAndAppearance(page, "dropbox", appearance);
@@ -582,7 +589,7 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(dialog).toHaveCount(0);
 
     // List: 48px rows, hairline divider, header 14px/500 in the secondary colour.
-    const folderRow = page.locator(".odl-files-row--folder").filter({ hasText: "inbox" });
+    const folderRow = page.locator(".odl-files-row--folder").filter({ hasText: "Holidays" });
     await expect(folderRow).toBeVisible();
     await expect(folderRow).toHaveCSS("height", "48px");
     await expect(folderRow).toHaveCSS(
