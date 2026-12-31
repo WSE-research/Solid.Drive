@@ -53,7 +53,7 @@ describe('dropping a batch at the top of My Files with a name the Pod uses', () 
     const { result } = renderHook(() => useUploadQueue({ catalogUri, profileHasCatalog: true, catalogEntries: [], storageRootUri: root }));
     act(() => {
       result.current.enqueueInstant(
-        ['notes.txt', refusedName, 'photo.png'].map((name) => new File([`content of ${name}`], name)),
+        ['notes.txt', refusedName, 'photo #1 & co.png'].map((name) => new File([`content of ${name}`], name)),
         root,
         'My Files',
       );
@@ -65,9 +65,12 @@ describe('dropping a batch at the top of My Files with a name the Pod uses', () 
     expect(outcome).toEqual([
       ['notes.txt', 'success', null],
       [refusedName, 'error', 'fileExplorer.nameProblem.pod-system-name'],
-      ['photo.png', 'success', null],
+      ['photo #1 & co.png', 'success', null],
     ]);
-    expect(pod.has(`${root}${refusedName}/`)).toBe(false);
+    expect(pod.urlsWithBody('content of notes.txt')).toEqual([`${root}notes.txt/notes.txt`]);
+    const photo = encodeURIComponent('photo #1 & co.png');
+    expect(pod.urlsWithBody('content of photo #1 & co.png')).toEqual([`${root}${photo}/${photo}`]);
+    expect(pod.urlsWithBody(`content of ${refusedName}`)).toEqual([]);
   });
 
   it('shows an error and writes nothing when a file is dropped before the storage root is known', async () => {

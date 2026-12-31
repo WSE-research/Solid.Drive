@@ -200,6 +200,7 @@ describe('FileExplorer', () => {
     capturedUploadDone = null;
     capturedNewFolderDone = null;
     mockUseDriveInit.noStorageDetected = false;
+    mockUseDriveInit.storageRootUri = 'https://pod.example/';
     mockUseDriveInit.currentUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseDriveInit.appContainerUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults);
@@ -523,7 +524,6 @@ describe('FileExplorer', () => {
 
     expect(screen.queryByTestId('file-upload')).not.toBeInTheDocument();
     expect(screen.queryByTestId('new-folder-input')).not.toBeInTheDocument();
-    mockUseDriveInit.storageRootUri = 'https://pod.example/';
   });
 
   it('shows NewFolderInput after clicking New Folder in add-menu', () => {
@@ -723,6 +723,7 @@ describe('FileExplorer drag-and-drop', () => {
     mockSession.isActive = true;
     mockSession.webId = 'https://pod.example/profile/card#me';
     mockUseDriveInit.noStorageDetected = false;
+    mockUseDriveInit.storageRootUri = 'https://pod.example/';
     mockUseDriveInit.currentUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseDriveInit.appContainerUri = 'https://pod.example/my-solid-app/' as SolidContainerUri;
     mockUseCatalogBreadcrumbs.mockImplementation(useCatalogBreadcrumbsDefaults);

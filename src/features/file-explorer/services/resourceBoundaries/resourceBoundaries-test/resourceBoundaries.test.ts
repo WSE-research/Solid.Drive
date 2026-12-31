@@ -193,6 +193,8 @@ describe('isRecycleBinListing', () => {
     ['a folder of the user with files in it', [`${trash}report.pdf/`, `${trash}notes.txt/`]],
     ['a folder of the user that holds a folder', [`${trash}holidays/`]],
     ['an entry with another name next to the catalog', [`${trash}catalog.ttl`, `${trash}item-x/`]],
+    ['a folder whose name only starts with a UUID', [`${trash}3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b-old/`]],
+    ['a folder whose name only ends with a UUID', [`${trash}old-3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/`]],
     ['a folder of the user next to the catalog and an entry', [`${trash}catalog.ttl`, entry, `${trash}holidays/`]],
     ['the catalog next to a document that is no catalog', [`${trash}catalog.ttl`, `${trash}notes.txt`]],
     ['a folder named like the catalog', [`${trash}catalog.ttl/`]],

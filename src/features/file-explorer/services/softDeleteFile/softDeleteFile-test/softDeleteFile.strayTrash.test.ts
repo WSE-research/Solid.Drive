@@ -61,6 +61,23 @@ describe('moving a file to the Recycle Bin when trash/ is not the Recycle Bin', 
     expect(pod.descendants(`${root}trash/`).sort().map((url) => [url, pod.body(url)])).toEqual(trashBefore);
   });
 
+  it('accepts its own entries: a second file can follow the first into the Recycle Bin', async () => {
+    const pod = await seedWithReport();
+    const second = `${root}docs/notes.txt/`;
+    pod.write(`${second}notes.txt`, 'the notes');
+    pod.write(`${second}index.ttl`, `<> a <${DOCUMENT}> .`, 'text/turtle');
+    const secondEntry: SharedEntry = { ...entry, metadataUri: `${second}index.ttl`, binaryUri: `${second}notes.txt`, title: 'notes.txt' };
+    // No uniqueSuffix: the entries get the names Solid.Drive gives them for real.
+    const moveWithRealName = (containerUri: string, file: SharedEntry) =>
+      softDeleteFile({ containerUri, storageRootUri: root, catalogUri, entry: file, ownerWebId: owner, fetch: pod.fetch });
+
+    expect(await moveWithRealName(container, entry)).toMatchObject({ ok: true });
+    expect(await moveWithRealName(second, secondEntry)).toMatchObject({ ok: true });
+
+    const inTrash = expect.stringMatching(/^https:\/\/pod\.example\/trash\/[0-9a-f-]{36}\//);
+    expect([...pod.urlsWithBody(REPORT), ...pod.urlsWithBody('the notes')]).toEqual([inTrash, inTrash]);
+  });
+
   it('refuses with its own reason when trash/ cannot be read, and keeps the file', async () => {
     const pod = await seedWithReport();
     pod.intercept = (request) => (request.url === `${root}trash/` && request.method === 'GET' ? new Response(null, { status: 403 }) : undefined);
