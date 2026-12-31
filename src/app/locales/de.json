@@ -150,6 +150,7 @@
     "deleteFolderFail": "Löschen fehlgeschlagen",
     "deleteHoldsMoreThanOneFile": "Dies enthält mehr als eine Datei und wurde deshalb nicht als Datei gelöscht. Verschieben Sie es stattdessen in den Papierkorb.",
     "deleteTrashNotRecycleBin": "Es wurde nichts verschoben. In Ihrem Pod gibt es bereits einen Ordner namens \"trash\", der aber nicht zum Papierkorb gehört. Benenne den Ordner um oder verschiebe ihn und versuche es erneut.",
+    "deleteRecycleBinUnavailable": "Es wurde nichts verschoben, weil der Papierkorb nicht gelesen oder angelegt werden konnte. Versuchen Sie es später erneut.",
     "deleteCatalogNotRead": {
       "unreadable": "Der Katalog Ihrer Dateien konnte nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben. Versuchen Sie es später erneut.",
       "damaged": "Ein Teil des Katalogs Ihrer Dateien kann nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben: Die Titel und Beschreibungen der enthaltenen Dateien gingen sonst verloren.",
@@ -184,7 +185,10 @@
       "profile": "Hier liegt Ihr WebID-Profil, das Sie zum Anmelden benötigen. Löschen ist deshalb nicht möglich.",
       "catalog": "Hier liegt der Katalog Ihrer Dateien. Löschen ist deshalb nicht möglich.",
       "appContainer": "Hier speichert Solid.drive seine eigenen Daten. Löschen ist deshalb nicht möglich.",
-      "trash": "Dies ist der Papierkorb selbst. Er kann nicht gelöscht werden."
+      "trash": "Dies ist Ihr Papierkorb. Er kann nicht gelöscht werden.",
+      "inbox": "Dies ist Ihr Posteingang, über den andere Ihnen Nachrichten senden können. Er kann nicht gelöscht werden.",
+      "settings": "Dieser Ordner enthält Ihre Einstellungen. Er kann nicht gelöscht werden.",
+      "podResource": "Diese Ressource wird von Ihrem Pod selbst verwendet und kann nicht gelöscht werden."
     }
   },
   "fileCard": {

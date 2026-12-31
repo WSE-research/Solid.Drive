@@ -150,6 +150,7 @@
     "deleteFolderFail": "Delete failed",
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
     "deleteTrashNotRecycleBin": "Nothing was moved. Your Pod already has a folder named \"trash\", but it isn't the Recycle Bin. Rename or move that folder, then try again.",
+    "deleteRecycleBinUnavailable": "Nothing was moved, because the Recycle bin could not be read or created. Try again later.",
     "deleteCatalogNotRead": {
       "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
       "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
@@ -184,7 +185,10 @@
       "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",
       "catalog": "This holds the catalog of your files. It cannot be deleted.",
       "appContainer": "Solid.drive keeps its own data here. It cannot be deleted.",
-      "trash": "This is the Recycle bin itself. It cannot be deleted."
+      "trash": "This is your Recycle Bin. It cannot be deleted.",
+      "inbox": "This is your inbox, where others can send you messages. It cannot be deleted.",
+      "settings": "This folder stores your settings. It cannot be deleted.",
+      "podResource": "This resource is used by your Pod and cannot be deleted."
     }
   },
   "fileCard": {

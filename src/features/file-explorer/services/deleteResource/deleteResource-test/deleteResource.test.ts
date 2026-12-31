@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { CATALOG_ENTRY_NOT_REMOVED, deleteResource, deleteResourceQuietly, RESOURCE_RECREATED_DURING_DELETE } from '../deleteResource-file/deleteResource';
 import type { FetchFn } from '@/types/solid';
 import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
+import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/deleteProtection';
 
 const mockRemoveFromCatalog = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/infrastructure/solid/catalog', () => ({
@@ -552,7 +553,7 @@ describe('deleteResource with a protection context', () => {
   it.each([
     ['a row of another app for a plain file in the folder', `${storageRootUri}private/`, `${storageRootUri}private/diary.txt`, ROW_TARGET_REASONS.notInLayout],
     ['a row for a file in another container', `${storageRootUri}private/`, `${storageRootUri}holidays/photo/index.ttl`, ROW_TARGET_REASONS.notInLayout],
-    ['a row for the inbox', `${storageRootUri}inbox/`, `${storageRootUri}inbox/`, ROW_TARGET_REASONS.inbox],
+    ['a row for the inbox', `${storageRootUri}inbox/`, `${storageRootUri}inbox/`, DELETE_PROTECTION_REASONS.inbox],
   ])('refuses, without a request, the container of %s', async (_label, containerUri, metadataUri, reason) => {
     const fetchFn = vi.fn<FetchFn>(async () => okResponse(''));
 

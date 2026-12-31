@@ -14,6 +14,8 @@
 
 import { DEFAULT_CATALOG_FILENAME } from "@/config";
 import { getAppContainerUri } from "@/infrastructure/solid/sharedCatalog";
+import { podSystemResourceAt, podSystemResourceContaining } from "@/infrastructure/solid/podSystemResources";
+import type { PodSystemResourceKind } from "@/infrastructure/solid/podSystemResources";
 import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
 
 /**
@@ -21,7 +23,34 @@ import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
  *
  * @public
  */
-export type DeleteProtectionKind = "storageRoot" | "profile" | "catalog" | "appContainer" | "trash";
+export type DeleteProtectionKind =
+  | "storageRoot"
+  | "profile"
+  | "catalog"
+  | "appContainer"
+  | "trash"
+  | "inbox"
+  | "settings"
+  | "podResource";
+
+/**
+ * Defines the protection rules for Pod-owned resources at the storage root.
+ * The `profile` folder is protected only if it contains the WebID document.
+ * Otherwise, it is treated as a user-owned folder, even if it has the
+ * conventional name (see {@link podResourceProtection}).
+ *
+ * @internal
+ */
+const PROTECTION_OF_POD_RESOURCE: Readonly<Record<Exclude<PodSystemResourceKind, "profile">, DeleteProtectionKind>> = {
+  catalog: "catalog",
+  trash: "trash",
+  appData: "appContainer",
+  inbox: "inbox",
+  settings: "settings",
+  public: "podResource",
+  systemFile: "podResource",
+  windowsShortName: "podResource",
+};
 
 /**
  * What a delete has to know to tell protected resources from the rest.
@@ -53,6 +82,9 @@ export const DELETE_PROTECTION_REASONS: Readonly<Record<DeleteProtectionKind, st
   catalog: "This holds the catalog of your files. It cannot be deleted.",
   appContainer: "Solid.drive keeps its own data here. It cannot be deleted.",
   trash: "This is the Recycle bin itself. It cannot be deleted.",
+  inbox: "This is your inbox, where other people send you messages. It cannot be deleted.",
+  settings: "This holds your settings. It cannot be deleted.",
+  podResource: "Your Pod keeps this for its own use. It cannot be deleted.",
 };
 
 /**
@@ -125,6 +157,21 @@ function protectedResources(context: DeleteProtectionContext): Array<{ kind: Del
  * Tells whether deleting `resourceUri` would remove something the Pod or
  * the app needs, and what.
  *
+ * @remarks
+ * In addition to the storage root, the WebID document, the catalog, the app
+ * container and the Recycle Bin, this protects all Pod-owned resources at
+ * the storage root: the inbox and the settings, and as `podResource` the
+ * public folder, the system files and Windows short names.
+ *
+ * Resource names follow the same comparison rules as `podSystemResourceAt`.
+ * For example, `Trash/` is treated as the Recycle Bin on case-insensitive
+ * servers.
+ *
+ * Protection applies only to the resources themselves, not their contents.
+ * For example, messages inside the inbox can still be deleted. A folder
+ * named `profile` remains deletable if the WebID document is stored
+ * elsewhere.
+ *
  * @param resourceUri - The file or container a delete is asked for
  * @param context - What is known about the Pod and the signed-in user
  * @returns The kind of protected resource that `resourceUri` is or holds,
@@ -139,7 +186,36 @@ export function findDeleteProtection(resourceUri: string, context: DeleteProtect
     const resource = toComparableUri(uri);
     if (resource !== null && isOrHolds(candidate, resource)) return kind;
   }
-  return null;
+  return podResourceProtection(resourceUri, context);
+}
+
+/**
+ * Returns the protection kind for a Pod-owned resource at the storage root,
+ * or null if the resource is not protected or the storage root is unknown
+ * or invalid.
+ *
+ * @internal
+ */
+function podResourceProtection(resourceUri: string, context: DeleteProtectionContext): DeleteProtectionKind | null {
+  if (!context.storageRootUri || toComparableUri(context.storageRootUri) === null) return null;
+  const podContext = { storageRootUri: context.storageRootUri, webId: context.webId, catalogUri: context.catalogUri };
+  const kind = podSystemResourceAt(resourceUri, podContext);
+  if (kind !== "profile") return kind ? PROTECTION_OF_POD_RESOURCE[kind] : null;
+  return isWebIdFolder(resourceUri, podContext) ? "profile" : null;
+}
+
+/**
+ * Checks whether `resourceUri` is the profile folder that contains the
+ * WebID document. A folder named `profile` is not protected if the WebID
+ * document is stored elsewhere. Call it only for a resource that
+ * {@link podSystemResourceAt} counts as the profile.
+ *
+ * @internal
+ */
+function isWebIdFolder(resourceUri: string, context: { storageRootUri: string; webId?: string | null }): boolean {
+  const byFixedNameOnly = { storageRootUri: context.storageRootUri };
+  if (podSystemResourceAt(resourceUri, byFixedNameOnly) === null) return true;
+  return !!context.webId && podSystemResourceContaining(context.webId, byFixedNameOnly) === "profile";
 }
 
 /**
