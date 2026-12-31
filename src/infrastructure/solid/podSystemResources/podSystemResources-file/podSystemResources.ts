@@ -67,8 +67,11 @@ const FIXED_NAMES: ReadonlyArray<readonly [string, PodSystemResourceKind]> = [
 const OTHER_SYSTEM_FILES = [...SYSTEM_FILES].filter((name) => !FIXED_NAMES.some(([fixedName]) => fixedName === name));
 
 // Windows gives a long name like `my-solid-app` a short one, `MY-SOL~1`,
-// that reaches the same folder but is never listed.
-const WINDOWS_SHORT_NAME = /^[^.~]{1,6}~[0-9]+(\.[^.]{1,3})?$/;
+// that reaches the same folder but is never listed. A name that already
+// fits eight letters, a dot and three letters gets no short name.
+const FITS_EIGHT_DOT_THREE = /^[a-z0-9!#$%&'()\-@^_`{}~]{1,8}(\.[a-z0-9!#$%&'()\-@^_`{}~]{1,3})?$/;
+const SHORT_NAME_SHAPE = /^([^.~]+)~([1-9][0-9]*)(?:\.([^.]+))?$/;
+const HASHED_STEM_TAIL = /^[0-9a-f]{4}$/;
 
 /**
  * The kind of Pod resource that `uri` is, or null when it is no such
@@ -132,8 +135,10 @@ function checkedNamesBelowRoot(uri: string, context: PodSystemContext): string[]
 
 /** @internal */
 function kindOfTopLevelName(name: string, context: PodSystemContext): PodSystemResourceKind | null {
-  if (WINDOWS_SHORT_NAME.test(name)) return "windowsShortName";
-  return systemNames(context).get(name) ?? null;
+  const names = systemNames(context);
+  const kind = names.get(name);
+  if (kind) return kind;
+  return [...names.keys()].some((systemName) => isWindowsShortNameOf(name, systemName)) ? "windowsShortName" : null;
 }
 
 /**
@@ -159,14 +164,85 @@ function systemNames(context: PodSystemContext): ReadonlyMap<string, PodSystemRe
 }
 
 /**
+ * Checks whether `name` could be a Windows short (8.3) name for `longName`.
+ * For example, Windows may assign `my-sol~1` to `my-solid-app`, use
+ * `my-so~10` when ten names share the same prefix, or generate a hashed
+ * form such as `mya1b2~5` after the fourth name. Both names must be
+ * lower-case.
+ *
+ * @internal
+ */
+function isWindowsShortNameOf(name: string, longName: string): boolean {
+  const shape = SHORT_NAME_SHAPE.exec(name);
+  const form = windowsShortForm(longName);
+  if (!shape || !form) return false;
+  const [, stem, number, extension = ""] = shape;
+  const plainStem = form.stem.slice(0, Math.min(6, 7 - number.length));
+  const isHashedStem = stem.length === 6 && stem.startsWith(form.stem.slice(0, 2)) && HASHED_STEM_TAIL.test(stem.slice(2));
+  return (stem === plainStem || isHashedStem) && extension === form.extension;
+}
+
+/**
+ * Returns the stem and extension Windows uses to generate the short name
+ * for `longName`, or null if the name already fits the 8.3 format.
+ *
+ * @internal
+ */
+function windowsShortForm(longName: string): { stem: string; extension: string } | null {
+  if (FITS_EIGHT_DOT_THREE.test(longName)) return null;
+  const lastDot = longName.lastIndexOf(".");
+  const hasExtension = lastDot > 0;
+  const base = hasExtension ? longName.slice(0, lastDot) : longName;
+  const extension = hasExtension ? longName.slice(lastDot + 1) : "";
+  return { stem: shortNameCharacters(base).slice(0, 6), extension: shortNameCharacters(extension).slice(0, 3) };
+}
+
+/**
+ * Removes dots and spaces and replaces characters that cannot appear
+ * in a Windows short name with underscores.
+ *
+ * @internal
+ */
+function shortNameCharacters(text: string): string {
+  return text.replace(/[. ]/g, "").replace(/[+,;=[\]]/g, "_");
+}
+
+/**
  * The names from the storage root down to `uri` as a server on a
- * case-insensitive disk sees them: ASCII letters in lower case, and no
- * empty names, since the disk reads `a//b` as `a/b`.
+ * case-insensitive disk sees them: each name percent-decoded and then
+ * with its ASCII letters in lower case, and no empty names, since the
+ * disk reads `a//b` as `a/b`.
  *
  * @internal
  */
 function namesBelowRoot(uri: string, storageRootUri: string): string[] | undefined {
-  return segmentsBelowStorage(lowerAscii(uri), lowerAscii(storageRootUri))?.filter((name) => name !== "");
+  return segmentsBelowStorage(foldedAddress(uri), foldedAddress(storageRootUri))?.filter((name) => name !== "");
+}
+
+/**
+ * `uri` with each path name decoded, put in lower case and encoded again,
+ * so that `%54rash` and `Trash` both read as `trash`. An address that does
+ * not parse is returned as it is, and the storage check refuses it.
+ *
+ * @internal
+ */
+function foldedAddress(uri: string): string {
+  let url: URL;
+  try {
+    url = new URL(uri);
+  } catch {
+    return uri;
+  }
+  return `${url.origin}${url.pathname.split("/").map(foldedName).join("/")}`;
+}
+
+/** @internal */
+function foldedName(encodedName: string): string {
+  try {
+    return encodeURIComponent(lowerAscii(decodeURIComponent(encodedName)));
+  } catch {
+    return lowerAscii(encodedName);
+  }
 }
 
 /** @internal */

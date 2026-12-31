@@ -66,17 +66,24 @@ describe("podSystemResourceAt", () => {
     expect(podSystemResourceAt(`${ROOT}/`, CONTEXT)).toBeNull();
   });
 
-  it("recognises any name shaped like a Windows 8.3 short name, since it may refer to a system resource", () => {
-    for (const name of ["MY-SOL~1", "my-sol~2", "CATALO~1.TTL", "trash~3"]) {
+  it.each(["MY-SOL~1", "my-sol~2", "MY-SO~10", "MYA1B2~5", "CATALO~1.TTL", "ACL~1", "META~1"])(
+    "recognises %s as a Windows short name of a system resource",
+    (name) => {
       expect(podSystemResourceAt(`${atRoot(name)}/`, CONTEXT)).toBe("windowsShortName");
-    }
+    },
+  );
+
+  it("recognises the Windows short name of a long WebID folder", () => {
+    const context = { ...CONTEXT, webId: `${ROOT}identities/card#me` };
+    expect(podSystemResourceAt(`${ROOT}IDENTI~1/`, context)).toBe("windowsShortName");
   });
 
-  it("does not classify ordinary names containing a tilde as system resources", () => {
-    for (const name of ["notes~draft", "a~1b", "~", "toolongname~1", "x~1.text"]) {
+  it.each(["Q1~2024", "notes~1.txt", "trash~3", "inbox~1", "CATALO~1.TXT", "MY-SOX~1", "MYZZZZ~5", "notes~draft", "a~1b", "~", "toolongname~1"])(
+    "accepts %s, which no system resource can have as its Windows short name",
+    (name) => {
       expect(podSystemResourceAt(`${atRoot(name)}/`, CONTEXT)).toBeNull();
-    }
-  });
+    },
+  );
 
   it("identifies the folder containing the WebID document as the profile", () => {
     const context = { ...CONTEXT, webId: `${ROOT}id/card#me` };
@@ -151,10 +158,37 @@ describe("podSystemResourceAt", () => {
   it("recognises system resources across equivalent URL representations", () => {
     expect(podSystemResourceAt(`${ROOT}%74rash/`, CONTEXT)).toBe("trash");
     expect(podSystemResourceAt("https://POD.example:443/alice/inbox/", CONTEXT)).toBe("inbox");
+    expect(podSystemResourceAt(`${ROOT}%2E%2E/alice/inbox/`, CONTEXT)).toBe("inbox");
     expect(podSystemResourceAt(`${ROOT}docs/../settings/`, CONTEXT)).toBe("settings");
     expect(podSystemResourceAt(`${ROOT}trash?x=1`, CONTEXT)).toBe("trash");
     expect(podSystemResourceAt(`${ROOT}trash#x`, CONTEXT)).toBe("trash");
     expect(podSystemResourceAt(`${ROOT}inbox/`, { ...CONTEXT, storageRootUri: "https://pod.example/alice" })).toBe("inbox");
+  });
+
+  it("recognises a name whose capital letters are percent-encoded", () => {
+    expect(podSystemResourceAt(`${ROOT}%54rash/`, CONTEXT)).toBe("trash");
+    expect(podSystemResourceAt(`${ROOT}%49nbox/`, CONTEXT)).toBe("inbox");
+    expect(podSystemResourceAt(`${ROOT}%4D%59-SOL~1/`, CONTEXT)).toBe("windowsShortName");
+  });
+
+  it("recognises a storage root whose capital letters are percent-encoded", () => {
+    expect(podSystemResourceAt("https://pod.example/%41lice/trash/", CONTEXT)).toBe("trash");
+    expect(podSystemResourceAt(`${ROOT}trash/`, { storageRootUri: "https://pod.example/%41LICE/" })).toBe("trash");
+  });
+
+  it("recognises every system name with any of its letters percent-encoded in any case", () => {
+    const encodedVariant = fc
+      .constantFrom(...SYSTEM_NAMES)
+      .chain(([name, kind]) =>
+        fc
+          .array(fc.boolean(), { minLength: name.length, maxLength: name.length })
+          .chain((encodeLetter) => fc.mixedCase(fc.constant(name)).map((variant) => ({ variant, encodeLetter, kind }))),
+      )
+      .map(({ variant, encodeLetter, kind }) => ({
+        uri: `${ROOT}${[...variant].map((letter, index) => (encodeLetter[index] ? `%${letter.charCodeAt(0).toString(16).toUpperCase()}` : encodeURIComponent(letter))).join("")}`,
+        kind,
+      }));
+    fc.assert(fc.property(encodedVariant, ({ uri, kind }) => podSystemResourceAt(uri, CONTEXT) === kind));
   });
 
   it("does not classify ordinary storage-root names as system resources", () => {
@@ -200,3 +234,4 @@ describe("podSystemResourceContaining", () => {
     expect(() => podSystemResourceContaining(`${ROOT}trash/3f2a/`, { storageRootUri: "not a url" })).toThrow(/storage root/);
   });
 });
+
