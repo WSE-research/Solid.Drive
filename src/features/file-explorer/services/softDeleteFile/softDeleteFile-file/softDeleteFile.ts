@@ -84,7 +84,7 @@ import { isSharedCatalogFile } from "@/infrastructure/solid/sharedCatalog";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { CATALOG_ENTRY_NOT_REMOVED, deleteResourceQuietly } from "@/features/file-explorer/services/deleteResource";
 import { DELETE_PROTECTION_REASONS, findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
-import { TRASH_NOT_RECYCLE_BIN, ensureRecycleBin, isDirectChildOf, isSameResource, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
+import { RECYCLE_BIN_REFUSALS, ensureRecycleBin, isDirectChildOf, isSameResource, isTrashEntryContainer } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type { FetchFn } from "@/types/solid";
 import type { SharedEntry } from "@/types/sharing";
@@ -526,7 +526,8 @@ export async function softDeleteFile(args: SoftDeleteFileArgs): Promise<SoftDele
   let copied: CopiedRepresentation;
 
   try {
-    if (!(await ensureRecycleBin(storageRootUri, fetch))) return { ok: false, reason: TRASH_NOT_RECYCLE_BIN };
+    const recycleBin = await ensureRecycleBin(storageRootUri, fetch);
+    if (recycleBin !== "ready") return { ok: false, reason: RECYCLE_BIN_REFUSALS[recycleBin] };
     await ensureContainer(trashItemContainerUri, fetch);
 
     // The trash entry keeps the only copy of the file's own access rule. A

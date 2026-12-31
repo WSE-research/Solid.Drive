@@ -73,6 +73,37 @@ export const HOLDS_MORE_THAN_ONE_FILE =
  */
 export const TRASH_NOT_RECYCLE_BIN =
   "There is a folder named trash at the top of your Pod that is not the Recycle bin, so nothing was moved.";
+
+/**
+ * Explains why a move was not performed: the Recycle Bin at the storage
+ * root could not be read or created.
+ *
+ * @public
+ */
+export const RECYCLE_BIN_UNAVAILABLE = "The Recycle Bin could not be read or created, so nothing was moved.";
+
+/**
+ * Describes the result of checking the Recycle Bin:
+ * - `ready`: the Recycle Bin is available for writing.
+ * - `notRecycleBin`: `trash/` holds something else, such as the user's own files, so it is not the Recycle Bin.
+ * - `unavailable`: the Recycle Bin could not be read or created.
+ *
+ * @public
+ */
+export type RecycleBinCheck = "ready" | "notRecycleBin" | "unavailable";
+
+/**
+ * Maps each Recycle Bin check failure to the reason the move returns. The
+ * UI shows its own translated text for that reason. The `ready` state has
+ * no refusal reason.
+ *
+ * @public
+ */
+export const RECYCLE_BIN_REFUSALS: Readonly<Record<Exclude<RecycleBinCheck, "ready">, string>> = {
+  notRecycleBin: TRASH_NOT_RECYCLE_BIN,
+  unavailable: RECYCLE_BIN_UNAVAILABLE,
+};
+
 /** Document names the Recycle Bin stores alongside its entries. @internal */
 const RECYCLE_BIN_DOCUMENTS = new Set([DEFAULT_CATALOG_FILENAME, CATALOG_TOMBSTONE_LOG_FILENAME]);
 /** Suffixes of access rule and description files that a server may list. @internal */
@@ -171,13 +202,14 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
  * Checks whether the contents of `trash/` match the Recycle Bin layout.
  * It accepts an empty folder or one containing only the catalog, the
  * catalog's deletion log, access rule and description files, and entries.
- * An entry must be a folder directly inside `trash/`. Its name must be
- * a UUID, unless the Recycle Bin's catalog is also present.
+ * An entry must be a folder directly inside `trash/` whose name is a
+ * UUID: Solid.Drive and Solid.Sync name every entry so.
  *
  * @remarks
  * A user file uploaded as `trash` is stored as `trash/trash` and
- * `trash/index.ttl`. A user folder named `trash` contains the user's
- * own files and folders but has no catalog. Neither layout passes.
+ * `trash/index.ttl`. A user folder named `trash` holds the user's own
+ * files and folders. Neither passes, also not after an older version of
+ * Solid.Drive wrote a catalog and an entry into such a folder.
  *
  * @param trashContainerUri - The URI of the listed `trash/` container.
  * @param children - The URIs its listing names.
@@ -187,12 +219,10 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
  */
 export function isRecycleBinListing(trashContainerUri: string, children: readonly string[]): boolean {
   const trash = asContainer(trashContainerUri);
-  const names = children.map((child) => (isDirectChildOf(child, trash) ? decodedLastSegment(child) : null));
-  if (names.some((name) => name === null)) return false;
-  const hasCatalog = children.some((child) => isSameResource(child, `${trash}${DEFAULT_CATALOG_FILENAME}`));
-  return children.every((child, index) => {
-    const name = names[index] as string;
-    if (child.endsWith("/")) return UUID.test(name) || (hasCatalog && !RECYCLE_BIN_DOCUMENTS.has(name));
+  return children.every((child) => {
+    if (!isDirectChildOf(child, trash)) return false;
+    const name = decodedLastSegment(child);
+    if (child.endsWith("/")) return UUID.test(name);
     return RECYCLE_BIN_DOCUMENTS.has(name) || AUXILIARY_SUFFIXES.some((suffix) => name.endsWith(suffix));
   });
 }
@@ -204,23 +234,25 @@ export function isRecycleBinListing(trashContainerUri: string, children: readonl
  *
  * @remarks
  * If `trash/` contains something else, such as a user's file or folder,
- * it is left unchanged and the function returns false. This prevents
- * trashed items from being mixed with the user's own data.
+ * it is left unchanged and the result is `notRecycleBin`. This prevents
+ * trashed items from being mixed with the user's own data. If `trash/`
+ * cannot be read or created, the result is `unavailable`: nothing may be
+ * moved then either.
  * If another client creates `trash/` between the check and the write,
  * its contents are checked again.
  *
- * @returns True if `trash/` is the Recycle Bin and can be written to.
- * @throws Error if `trash/` cannot be read or created.
- *
  * @public
  */
-export async function ensureRecycleBin(storageRootUri: string, fetch: FetchFn): Promise<boolean> {
+export async function ensureRecycleBin(storageRootUri: string, fetch: FetchFn): Promise<RecycleBinCheck> {
   const trash = getTrashContainerUri(asContainer(storageRootUri));
-  const children = await listContainerChildren(trash, fetch, { missingAsEmpty: true });
-  if (!isRecycleBinListing(trash, children)) return false;
-  if (children.length > 0) return true;
-  if (await createContainerIfAbsent(trash, fetch)) return true;
-  return isRecycleBinListing(trash, await listContainerChildren(trash, fetch));
+  try {
+    const children = await listContainerChildren(trash, fetch, { missingAsEmpty: true });
+    if (!isRecycleBinListing(trash, children)) return "notRecycleBin";
+    if (children.length > 0 || (await createContainerIfAbsent(trash, fetch))) return "ready";
+    return isRecycleBinListing(trash, await listContainerChildren(trash, fetch)) ? "ready" : "notRecycleBin";
+  } catch {
+    return "unavailable";
+  }
 }
 
 /**
@@ -231,7 +263,7 @@ export async function ensureRecycleBin(storageRootUri: string, fetch: FetchFn): 
  * @internal
  */
 function decodedLastSegment(uri: string): string {
-  const path = new URL(uri).pathname.replace(/\/$/, "");  
+  const path = new URL(uri).pathname.replace(/\/$/, "");
   const encoded = path.slice(path.lastIndexOf("/") + 1);
   try {
     return decodeURIComponent(encoded);

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useGuardedSoftDelete } from '../useGuardedSoftDelete-file/useGuardedSoftDelete';
 import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/deleteProtection';
-import { HOLDS_MORE_THAN_ONE_FILE, TRASH_NOT_RECYCLE_BIN } from '@/features/file-explorer/services/resourceBoundaries';
+import { HOLDS_MORE_THAN_ONE_FILE, RECYCLE_BIN_UNAVAILABLE, TRASH_NOT_RECYCLE_BIN } from '@/features/file-explorer/services/resourceBoundaries';
 import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
 import { CATALOG_ENTRY_NOT_REMOVED } from '@/features/file-explorer/services/deleteResource';
 import { FILE_CHANGED_DURING_DELETE } from '@/features/file-explorer/services/softDeleteFile';
@@ -131,15 +131,18 @@ describe('useGuardedSoftDelete', () => {
     expect(mockShowError).toHaveBeenCalledWith('translated:fileExplorer.deleteHoldsMoreThanOneFile');
   });
 
-  it('shows a message in the user\'s language when trash/ is not the Recycle Bin and nothing is moved', async () => {
+  it.each([
+    ['trash/ is not the Recycle Bin', TRASH_NOT_RECYCLE_BIN, 'fileExplorer.deleteTrashNotRecycleBin'],
+    ['the Recycle Bin cannot be read or created', RECYCLE_BIN_UNAVAILABLE, 'fileExplorer.deleteRecycleBinUnavailable'],
+  ])('shows a message in the user\'s language when %s and nothing is moved', async (_label, reason, key) => {
     const onSuccess = vi.fn();
-    const run = vi.fn().mockResolvedValue({ ok: false, reason: TRASH_NOT_RECYCLE_BIN });
+    const run = vi.fn().mockResolvedValue({ ok: false, reason });
     const { result } = renderHook(() => useGuardedSoftDelete());
 
     await result.current.runGuardedDelete({ resourceUri, confirmMessage: 'Delete it?', failedMessage: 'Delete failed', run, onSuccess });
 
     expect(mockShowError).toHaveBeenCalledTimes(1);
-    expect(mockShowError).toHaveBeenCalledWith('translated:fileExplorer.deleteTrashNotRecycleBin');
+    expect(mockShowError).toHaveBeenCalledWith(`translated:${key}`);
     expect(onSuccess).not.toHaveBeenCalled();
   });
 

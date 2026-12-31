@@ -120,6 +120,7 @@ describe('findRestoreTargetProblem', () => {
     ['a folder named inbox inside an ordinary folder', `${root}docs/inbox/`],
     ['a "keep both" copy next to the inbox', `${root}inbox%20(1)/`],
     ['a folder inside the public folder', `${root}public/photos/`],
+    ['a folder whose name only looks like a Windows short name', `${root}Q1~2024/`],
   ])('lets a restore write to %s', (_label, uri) => {
     expect(findRestoreTargetProblem(uri, context)).toBeNull();
   });
@@ -137,6 +138,8 @@ describe('findRestoreTargetProblem', () => {
     ['the Recycle Bin under another spelling', `${root}tr%61sh/3f2a/`, 'insideTrash'],
     ['a trash entry in another letter case', `${root}Trash/3f2a/`, 'insideTrash'],
     ['a trash entry behind a repeated slash', `${root}/trash//3f2a/`, 'insideTrash'],
+    ['a trash entry whose capital letter is percent-encoded', `${root}%54rash/3f2a/`, 'insideTrash'],
+    ['the inbox with a percent-encoded capital letter', `${root}%49nbox/`, 'protected'],
     ['a location whose storage root path is in another letter case', 'https://pod.example/ALICE/trash/3f2a/', 'outsideStorage'],
     ['the inbox', `${root}inbox/`, 'protected'],
     ['the settings folder in another letter case', `${root}Settings/`, 'protected'],
@@ -178,8 +181,9 @@ describe('isRecycleBinListing', () => {
     ['only the Recycle bin catalog', [`${trash}catalog.ttl`]],
     ['the catalog, its deletion log, and entries', [`${trash}catalog.ttl`, `${trash}catalog-tombstones.ttl`, entry]],
     ['entries named by a UUID, before the catalog was written', [entry]],
-    ['an entry with another name next to the catalog', [`${trash}catalog.ttl`, `${trash}item-x/`]],
+    ['an entry named by a UUID in capital letters', [`${trash}3F2A9C1E-5B7D-4E8F-9A0B-1C2D3E4F5A6B/`]],
     ['access rule and description files', [`${trash}.acl`, `${trash}.meta`, entry]],
+    ['only the access rule', [`${trash}.acl`]],
   ])('accepts %s as the Recycle bin', (_label, children) => {
     expect(isRecycleBinListing(trash, children)).toBe(true);
   });
@@ -188,6 +192,8 @@ describe('isRecycleBinListing', () => {
     ['a file named trash, stored the way an upload stores it', [`${trash}trash`, `${trash}index.ttl`]],
     ['a folder of the user with files in it', [`${trash}report.pdf/`, `${trash}notes.txt/`]],
     ['a folder of the user that holds a folder', [`${trash}holidays/`]],
+    ['an entry with another name next to the catalog', [`${trash}catalog.ttl`, `${trash}item-x/`]],
+    ['a folder of the user next to the catalog and an entry', [`${trash}catalog.ttl`, entry, `${trash}holidays/`]],
     ['the catalog next to a document that is no catalog', [`${trash}catalog.ttl`, `${trash}notes.txt`]],
     ['a folder named like the catalog', [`${trash}catalog.ttl/`]],
     ['something that lies deeper than the trash itself', [`${entry}payload`]],
@@ -199,58 +205,83 @@ describe('isRecycleBinListing', () => {
 });
 
 describe('ensureRecycleBin', () => {
+  const trash = `${root}trash/`;
+
   it('creates the Recycle bin when the Pod has none yet', async () => {
     const pod = new FakePod(root);
 
-    expect(await ensureRecycleBin(root, pod.fetch)).toBe(true);
-    expect(pod.has(`${root}trash/`)).toBe(true);
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('ready');
+    expect(pod.has(trash)).toBe(true);
   });
 
   it('uses an existing Recycle bin as it is', async () => {
     const pod = new FakePod(root);
-    pod.write(`${root}trash/catalog.ttl`, '', 'text/turtle');
+    pod.write(`${trash}catalog.ttl`, '', 'text/turtle');
     const writesBefore = pod.writes().length;
 
-    expect(await ensureRecycleBin(root, pod.fetch)).toBe(true);
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('ready');
     expect(pod.writes().slice(writesBefore)).toEqual([]);
+  });
+
+  it('refuses a folder of the user that an older Solid.Drive already moved an item into, and writes nothing', async () => {
+    const pod = new FakePod(root);
+    const olderEntry = `${trash}3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/`;
+    pod.write(`${trash}holidays/beach.jpg`, 'my photo');
+    pod.write(`${olderEntry}tombstone.ttl`, '', 'text/turtle');
+    pod.write(`${trash}catalog.ttl`, '', 'text/turtle');
+    const writesBefore = pod.writes().length;
+
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('notRecycleBin');
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${trash}holidays/beach.jpg`)).toBe('my photo');
   });
 
   it('refuses a trash folder that holds a file of the user, and writes nothing', async () => {
     const pod = new FakePod(root);
-    pod.write(`${root}trash/trash`, 'my notes');
-    pod.write(`${root}trash/index.ttl`, '<> a <http://schema.org/DigitalDocument> .', 'text/turtle');
+    pod.write(`${trash}trash`, 'my notes');
+    pod.write(`${trash}index.ttl`, '<> a <http://schema.org/DigitalDocument> .', 'text/turtle');
     const writesBefore = pod.writes().length;
 
-    expect(await ensureRecycleBin(root, pod.fetch)).toBe(false);
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('notRecycleBin');
     expect(pod.writes().slice(writesBefore)).toEqual([]);
-    expect(pod.body(`${root}trash/trash`)).toBe('my notes');
+    expect(pod.body(`${trash}trash`)).toBe('my notes');
   });
 
   it('uses the Recycle bin that another app creates while this one is about to create it', async () => {
     const pod = new FakePod(root);
     pod.intercept = (request) => {
-      if (request.url === `${root}trash/` && request.method === 'PUT') pod.write(`${root}trash/catalog.ttl`, '', 'text/turtle');
+      if (request.url === trash && request.method === 'PUT') pod.write(`${trash}catalog.ttl`, '', 'text/turtle');
       return undefined;
     };
 
-    expect(await ensureRecycleBin(root, pod.fetch)).toBe(true);
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('ready');
   });
 
   it('refuses a trash folder that another app fills with a file of the user while this one is about to create it', async () => {
     const pod = new FakePod(root);
     pod.intercept = (request) => {
-      if (request.url === `${root}trash/` && request.method === 'PUT') pod.write(`${root}trash/notes.txt`, 'my notes');
+      if (request.url === trash && request.method === 'PUT') pod.write(`${trash}notes.txt`, 'my notes');
       return undefined;
     };
 
-    expect(await ensureRecycleBin(root, pod.fetch)).toBe(false);
-    expect(pod.body(`${root}trash/notes.txt`)).toBe('my notes');
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('notRecycleBin');
+    expect(pod.body(`${trash}notes.txt`)).toBe('my notes');
   });
 
-  it('fails instead of guessing when the trash folder cannot be read', async () => {
+  it.each([403, 503])('reports the Recycle bin as unavailable, without writing, when trash/ answers %i', async (status) => {
     const pod = new FakePod(root);
-    pod.intercept = (request) => (request.url === `${root}trash/` && request.method === 'GET' ? new Response(null, { status: 503 }) : undefined);
+    pod.intercept = (request) => (request.url === trash && request.method === 'GET' ? new Response(null, { status }) : undefined);
+    const writesBefore = pod.writes().length;
 
-    await expect(ensureRecycleBin(root, pod.fetch)).rejects.toThrow();
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('unavailable');
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+  });
+
+  it('reports the Recycle bin as unavailable when trash/ cannot be created', async () => {
+    const pod = new FakePod(root);
+    pod.intercept = (request) => (request.url === trash && request.method === 'PUT' ? new Response(null, { status: 403 }) : undefined);
+
+    expect(await ensureRecycleBin(root, pod.fetch)).toBe('unavailable');
+    expect(pod.has(trash)).toBe(false);
   });
 });

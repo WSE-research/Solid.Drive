@@ -21,7 +21,7 @@ const folder = `${root}docs/`;
 const sub = `${folder}sub/`;
 const topFile = `${folder}report.txt/report.txt`;
 const nestedFile = `${sub}notes.txt/notes.txt`;
-const trashItem = `${root}trash/item-1/`;
+const trashItem = `${root}trash/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/`;
 const TOP = 'top-level report';
 const NESTED = 'nested notes';
 const THEIRS = 'written by another client';
@@ -39,7 +39,7 @@ async function seedTrashedFolder(weakTags: boolean): Promise<FakePod> {
     publisherWebId: ownerWebId, fetch: pod.fetch,
   });
   const deleted = await softDeleteFolder({
-    containerUri: folder, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch, uniqueSuffix: 'item-1',
+    containerUri: folder, storageRootUri: root, catalogUri, ownerWebId, fetch: pod.fetch, uniqueSuffix: '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b',
   });
   expect(deleted).toEqual({ ok: true, trashItemContainerUri: trashItem });
   return pod;
