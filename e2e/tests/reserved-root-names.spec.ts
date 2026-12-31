@@ -22,6 +22,13 @@ const uploadSuccessMessage: string = english.fileUpload.uploadSuccess;
 const restoreRefusedMessage: string = english.oneDriveLayout.trashView.toast.restoreRefused.protected;
 const trashNotRecycleBinMessage: string = english.fileExplorer.deleteTrashNotRecycleBin;
 
+/** The inbox's access rule, after checking that it really lets others send to the inbox. */
+async function inboxRuleOf(user: UserFixture): Promise<string> {
+  const rule = await bodyOf(user, `${user.pod.inboxUri}.acl`);
+  expect(rule).toContain("Append");
+  return rule;
+}
+
 const DCAT_DATASET = "http://www.w3.org/ns/dcat#dataset";
 const DCTERMS_TITLE = "http://purl.org/dc/terms/title";
 
@@ -88,7 +95,7 @@ async function pointEntryAt(user: UserFixture, entryUri: string, originalContain
 
 test("refuses a file named inbox at the top of My Files, says why, and leaves the inbox and its access rule as they were", async ({ browser, peach }) => {
   test.setTimeout(TEST_TIMEOUTS.short);
-  const inboxRuleBefore = await bodyOf(peach, `${peach.pod.inboxUri}.acl`);
+  const inboxRuleBefore = await inboxRuleOf(peach);
 
   const { page, close } = await freshLogin(browser, peach);
   await openMyFiles(page);
@@ -111,6 +118,25 @@ test("refuses a folder named Settings at the top of My Files, says why, and crea
   await expect(page.getByText(podNameMessage)).toBeVisible({ timeout: UI_TIMEOUTS.medium });
   expect(await statusOf(peach, `${peach.pod.storageRoot}Settings/`)).toBe(404);
   expect(await statusOf(peach, `${peach.pod.storageRoot}settings/`)).toBe(404);
+
+  await close();
+});
+
+test("refuses a file named Settings at the top of My Files, says why, and leaves an existing settings folder as it was", async ({ browser, peach }) => {
+  test.setTimeout(TEST_TIMEOUTS.short);
+  const prefsUri = `${peach.pod.storageRoot}settings/prefs.ttl`;
+  const prefs = '<#me> <http://example.org/theme> "dark" .';
+  const written = await peach.authedFetch(prefsUri, { method: "PUT", headers: { "Content-Type": "text/turtle" }, body: prefs });
+  expect(written.ok).toBe(true);
+
+  const { page, close } = await freshLogin(browser, peach);
+  await openMyFiles(page);
+  await uploadThroughCreateMenu(page, "Settings");
+
+  await expect(page.getByText(podNameMessage)).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  expect(await bodyOf(peach, prefsUri)).toBe(prefs);
+  expect(await statusOf(peach, `${peach.pod.storageRoot}Settings/`)).toBe(404);
+  expect(await statusOf(peach, `${peach.pod.storageRoot}settings/Settings`)).toBe(404);
 
   await close();
 });
@@ -151,7 +177,7 @@ test("refuses to restore a Recycle Bin entry into the inbox, says why, and leave
     title: "Holiday Snapshot",
     asset: "Holiday_Photo.png",
   });
-  const inboxRuleBefore = await bodyOf(peach, `${peach.pod.inboxUri}.acl`);
+  const inboxRuleBefore = await inboxRuleOf(peach);
 
   const { page, close } = await freshLogin(browser, peach);
   await openMyFiles(page);
