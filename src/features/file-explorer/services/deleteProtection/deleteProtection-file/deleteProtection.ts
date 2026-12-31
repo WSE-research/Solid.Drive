@@ -34,8 +34,8 @@ export type DeleteProtectionKind =
   | "podResource";
 
 /**
- * Defines the protection rules for Pod-owned resources at the storage root.
- * The `profile` folder is protected only if it contains the WebID document.
+ * Which delete protection each kind of Pod resource at the storage root
+ * gets. The `profile` folder is protected only if it contains the WebID document.
  * Otherwise, it is treated as a user-owned folder, even if it has the
  * conventional name (see {@link podResourceProtection}).
  *

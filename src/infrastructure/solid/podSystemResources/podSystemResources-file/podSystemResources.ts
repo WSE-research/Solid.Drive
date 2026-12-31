@@ -21,7 +21,8 @@ import { segmentsBelowStorage } from "@/infrastructure/solid/storageScope";
 
 /**
  * What a resource in the storage root is for. `windowsShortName` stands for
- * a name like `MY-SOL~1`, which reaches some other folder on a Windows disk.
+ * a name like `MY-SOL~1`, which on a Windows disk reaches the reserved
+ * folder it shortens.
  *
  * @public
  */
@@ -165,10 +166,9 @@ function systemNames(context: PodSystemContext): ReadonlyMap<string, PodSystemRe
 
 /**
  * Checks whether `name` could be a Windows short (8.3) name for `longName`.
- * For example, Windows may assign `my-sol~1` to `my-solid-app`, use
- * `my-so~10` when ten names share the same prefix, or generate a hashed
- * form such as `mya1b2~5` after the fourth name. Both names must be
- * lower-case.
+ * For example, Windows may assign `my-sol~1` to `my-solid-app`,
+ * `my-so~10` to the tenth name with that prefix, or a hashed form such
+ * as `mya1b2~5` after the fourth name. Both names must be lower-case.
  *
  * @internal
  */

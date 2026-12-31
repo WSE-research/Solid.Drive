@@ -46,7 +46,7 @@ export interface UploadQueueItem {
 }
 
 /**
- * upload queue configuration passed to the hook.
+ * What the upload queue needs to know about the Pod and its catalog.
  *
  * @public
  */
@@ -57,7 +57,7 @@ export interface UploadQueueSettings {
   profileHasCatalog: boolean;
   /** Existing catalog entries, used to check for duplicate file names in the target folder. */
   catalogEntries: CatalogEntry[];
-  /** URI of the Pod's storage root. Uploads are blocked until this URI is known. */
+  /** URI of the Pod's storage root. Until it is known, a dropped file is refused with an error. */
   storageRootUri: string | undefined;
 }
 

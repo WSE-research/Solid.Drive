@@ -21,7 +21,7 @@ import { findFolderInFolder } from "@/features/file-explorer/services/catalogNam
 /** Characters that are not allowed in folder names. */
 const INVALID_CHARS_REGEX = /[/\\:*?"<>|]/;
 
-/** The message for a name that one of the Pod's own resources has at the top of My Files. */
+/** Translation key for a name the Pod keeps for itself at the top of My Files. */
 const POD_SYSTEM_NAME_KEY = "fileExplorer.nameProblem.pod-system-name";
 
 /**

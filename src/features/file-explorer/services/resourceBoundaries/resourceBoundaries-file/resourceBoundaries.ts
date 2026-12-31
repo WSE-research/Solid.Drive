@@ -191,7 +191,7 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
   const root = toComparableUri(storageRootUri);
   const namesBelowRoot = segmentsBelowStorage(asContainer(targetContainerUri), storageRootUri);
   if (target === null || root === null || !target.startsWith(root) || namesBelowRoot === undefined) return "outsideStorage";
-  // A server on a disk reads `root//` as the storage root itself.
+  // The storage root itself, also when written `root//`, which a server on a disk reads the same way.
   if (namesBelowRoot.every((name) => name === "")) return "protected";
   if (podSystemResourceContaining(targetContainerUri, context) === "trash") return "insideTrash";
   const isPodSystemResource = podSystemResourceAt(targetContainerUri, context) !== null;
