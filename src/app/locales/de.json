@@ -127,7 +127,7 @@
       "reserved": "Der Name ist für die interne Verwaltung des Pods reserviert. Bitte verwende einen anderen Namen.",
       "malformed": "Der Name enthält ein ungültiges Zeichen.",
       "windows-reserved-character": "Der Name darf keines dieser Zeichen enthalten: : * ? \" < > |",
-      "pod-system-name": "Dieser Name ist in „Meine Dateien“ bereits für deinen Pod reserviert. Wähle einen anderen Namen oder speichere das Element in einem Unterordner."
+      "pod-system-name": "Ihr Pod nutzt diesen Namen auf der obersten Ebene von „Meine Dateien“ für seine eigenen Dateien. Wählen Sie einen anderen Namen oder legen Sie das Element in einen Ordner."
     },
     "searchPlaceholder": "In deinem Pod suchen",
     "searchClearLabel": "Suche löschen",
@@ -142,14 +142,14 @@
     "uploadTrayDismiss": "Schließen",
     "unsupportedFolderDrop": "Ordner werden noch nicht unterstützt. Bitte einzelne Dateien ablegen.",
     "uploadDuplicate": "Eine Datei mit dem Namen \"{{name}}\" existiert bereits in \"{{folder}}\".",
-    "uploadStorageUnknown": "Dein Pod ist noch nicht bereit. Die Datei konnte nicht hochgeladen werden. Bitte versuche es gleich noch einmal.",
+    "uploadStorageUnknown": "Ihr Pod ist noch nicht bereit. Die Datei konnte nicht hochgeladen werden. Bitte versuchen Sie es gleich noch einmal.",
     "brokenFolderPath": "Der Pfad zu \"{{folder}}\" konnte nicht ermittelt werden: die Verknüpfung zum übergeordneten Ordner fehlt oder ist fehlerhaft.",
     "deleteFolder": "In den Papierkorb",
     "deleteFolderConfirm": "Diesen Ordner in den Papierkorb verschieben?",
     "deleteFolderConfirmPermanent": "Diesen Ordner endgültig löschen? Dies kann nicht rückgängig gemacht werden.",
     "deleteFolderFail": "Löschen fehlgeschlagen",
     "deleteHoldsMoreThanOneFile": "Dies enthält mehr als eine Datei und wurde deshalb nicht als Datei gelöscht. Verschieben Sie es stattdessen in den Papierkorb.",
-    "deleteTrashNotRecycleBin": "Es wurde nichts verschoben. In Ihrem Pod gibt es bereits einen Ordner namens \"trash\", der aber nicht zum Papierkorb gehört. Benenne den Ordner um oder verschiebe ihn und versuche es erneut.",
+    "deleteTrashNotRecycleBin": "Es wurde nichts verschoben. In Ihrem Pod gibt es bereits einen Ordner namens \"trash\", der aber nicht zum Papierkorb gehört. Benennen Sie den Ordner mit einer anderen Pod-App oder in der Dateiansicht Ihres Pod-Anbieters um oder verschieben Sie ihn, und versuchen Sie es dann erneut.",
     "deleteRecycleBinUnavailable": "Es wurde nichts verschoben, weil der Papierkorb nicht gelesen oder angelegt werden konnte. Versuchen Sie es später erneut.",
     "deleteCatalogNotRead": {
       "unreadable": "Der Katalog Ihrer Dateien konnte nicht gelesen werden, deshalb wurde nichts in den Papierkorb verschoben. Versuchen Sie es später erneut.",
@@ -627,11 +627,12 @@
       },
       "toast": {
         "restoreSuccess": "„{{name}}\" wiederhergestellt",
+        "restoredBesideReservedPlace": "„{{name}}\" wurde neben seinem alten Ort wiederhergestellt, weil Ihr Pod oder Solid.Drive diesen Ort nutzt",
         "restoreFail": "Wiederherstellung fehlgeschlagen",
         "restoreRefused": {
-        "protected": "Wiederherstellen fehlgeschlagen: Dieses Element stammt aus einem Bereich, den dein Pod oder Solid.Drive selbst nutzt. Es bleibt im Papierkorb.",
-        "outsideStorage": "Wiederherstellen fehlgeschlagen: Der ursprüngliche Speicherort liegt außerhalb deines Pods. Das Element bleibt im Papierkorb.",
-        "insideTrash": "Wiederherstellen fehlgeschlagen: Der ursprüngliche Speicherort liegt im Papierkorb selbst. Das Element bleibt dort."
+          "protected": "Wiederherstellen fehlgeschlagen: Dieses Element stammt aus einem Bereich, den Ihr Pod oder Solid.Drive selbst nutzt. Es bleibt im Papierkorb.",
+          "outsideStorage": "Wiederherstellen fehlgeschlagen: Der ursprüngliche Speicherort liegt außerhalb Ihres Pods. Das Element bleibt im Papierkorb.",
+          "insideTrash": "Wiederherstellen fehlgeschlagen: Der ursprüngliche Speicherort liegt im Papierkorb selbst. Das Element bleibt dort."
         },
         "restoreFailAfterReplace": "Wiederherstellung fehlgeschlagen, aber die Datei, die im Weg war, befindet sich jetzt im Papierkorb",
         "restoreFailAfterPartialReplace": "Wiederherstellung fehlgeschlagen: Das Element, das im Weg war, konnte nur teilweise in den Papierkorb verschoben werden, weil jemand anderes es inzwischen geändert hat oder ein Schritt fehlgeschlagen ist. Was nicht verschoben wurde, liegt weiter an seinem Platz, und der Papierkorb enthält eine Kopie des ganzen Elements im vorherigen Zustand.",

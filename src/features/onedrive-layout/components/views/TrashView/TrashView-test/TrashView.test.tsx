@@ -341,6 +341,16 @@ describe('TrashView', () => {
     expect(mockShowError).toHaveBeenCalledWith(`oneDriveLayout.trashView.toast.restoreRefused.${targetProblem}`);
   });
 
+  it('says the item came back next to its old place when that place belongs to the Pod', async () => {
+    mockRestore.mockResolvedValue({ ok: true, restoredContainerUri: 'x', aclRestored: true, restoredBesideReservedPlace: true });
+    const user = userEvent.setup();
+    render(<TrashView />);
+    await user.click(screen.getByRole('button', { name: /restore: photo\.jpg/i }));
+
+    expect(mockShowSuccess).toHaveBeenCalledTimes(1);
+    expect(mockShowSuccess).toHaveBeenCalledWith(expect.stringMatching(/photo\.jpg.*next to its old place/i));
+  });
+
   it('shows a failure toast and frees the row again when a restore throws', async () => {
     mockRestore.mockRejectedValueOnce(new Error('unexpected'));
     const user = userEvent.setup();

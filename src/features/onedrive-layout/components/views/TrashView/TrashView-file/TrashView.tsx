@@ -113,10 +113,15 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
     (item: TrashEntry, result: RestoreTrashedFileResult | RestoreTrashedFolderResult) => {
       if (result.ok) {
         showSuccess(
-          translate('oneDriveLayout.trashView.toast.restoreSuccess', {
-            defaultValue: '"{{name}}" restored',
-            name: item.entry.title,
-          }),
+          result.restoredBesideReservedPlace
+            ? translate('oneDriveLayout.trashView.toast.restoredBesideReservedPlace', {
+                defaultValue: '"{{name}}" restored next to its old place, because your Pod or Solid.Drive uses that place',
+                name: item.entry.title,
+              })
+            : translate('oneDriveLayout.trashView.toast.restoreSuccess', {
+                defaultValue: '"{{name}}" restored',
+                name: item.entry.title,
+              }),
         );
         const accessRulesNotRestored = 'accessRulesNotRestored' in result ? result.accessRulesNotRestored ?? [] : [];
         if (accessRulesNotRestored.length > 0) {

@@ -93,19 +93,21 @@ describe('restoreTrashedFolder with a tombstone that leads out of the storage or
 });
 
 describe('restoreTrashedFolder with a tombstone that names a container the Pod needs', () => {
-  it('refuses to create the folder of the WebID document, or the app container, in place', async () => {
-    for (const target of [`${root}my-solid-app/`, `${root}identity/`]) {
-      const pod = await seed(target);
-      const writesBefore = pod.writes().length;
+  it.each([
+    ['the app container', `${root}my-solid-app/`, `${root}my-solid-app%20(restored)/`],
+    ['the folder of the WebID document', `${root}identity/`, `${root}identity%20(restored)/`],
+    ['the inbox', `${root}inbox/`, `${root}inbox%20(restored)/`],
+    ['the settings in another letter case', `${root}Settings/`, `${root}Settings%20(restored)/`],
+  ])('restores next to %s when that place is free, and never creates the place itself', async (_label, target, beside) => {
+    const pod = await seed(target);
 
-      const result = await restoreTrashedFolder({
-        trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
-      });
+    const result = await restoreTrashedFolder({
+      trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
+    });
 
-      expect(result).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
-      expect(pod.writes().slice(writesBefore)).toEqual([]);
-      expect(pod.has(target)).toBe(false);
-    }
+    expect(result).toEqual({ ok: true, restoredContainerUri: beside, aclRestored: false, restoredBesideReservedPlace: true });
+    expect(pod.urlsWithBody(PHOTO)).toEqual([`${beside}photo.jpg/photo.jpg`]);
+    expect(pod.has(target)).toBe(false);
   });
 
   it('reports an existing protected folder as occupied, and refuses to replace it', async () => {
@@ -117,15 +119,6 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
-  });
-
-  it.each([`${root}inbox/`, `${root}Settings/`])('refuses to create %s in place on a Pod that does not have it', async (target) => {
-    const pod = await seed(target);
-    const writesBefore = pod.writes().length;
-
-    expect(await restore(pod)).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
-    expect(pod.writes().slice(writesBefore)).toEqual([]);
-    expect(pod.has(target)).toBe(false);
   });
 
   it('refuses to replace the inbox, so the inbox and its access rule stay where they are', async () => {

@@ -10,7 +10,7 @@ This protection matters on servers that use case-insensitive file systems. For e
 
 Both take a `context` that requires `storageRootUri` and optionally accepts `webId` and `catalogUri`. Both throw if `storageRootUri` is missing or invalid. This prevents callers from treating an unknown storage root as permission to create a resource.
 
-The same list decides what link:../../../features/file-explorer/services/deleteProtection/[deleteProtection] refuses to delete and where a restore may write (link:../../../features/file-explorer/services/resourceBoundaries/[resourceBoundaries]), so that nothing can be moved to the Recycle Bin that cannot be restored to its place.
+The same list decides what link:../../../features/file-explorer/services/deleteProtection/[deleteProtection] refuses to delete and where a restore may write (link:../../../features/file-explorer/services/resourceBoundaries/[resourceBoundaries]). A restore never writes to one of these places: an item whose old place is one of them comes back next to it instead.
 
 [cols="1,3", options="header"]
 |===

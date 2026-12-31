@@ -120,22 +120,17 @@ describe('restoreTrashedFile with a tombstone that names a container the Pod nee
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
   });
 
-  it('refuses an empty container the app needs, so that no saved rule lands on it', async () => {
+  it('restores next to an empty container the app needs, so that no saved rule lands on it', async () => {
     const pod = await seed({ originalContainerUri: `${root}my-solid-app/`, hasAclSnapshot: true });
     // A rule that would pass the owner check and give a third agent control over the app container.
     pod.write(getAclSnapshotUri(trashItem), `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
 <#o> a acl:Authorization; acl:agent <${owner}>, <${mallory}>; acl:accessTo <${root}my-solid-app/>; acl:default <${root}my-solid-app/>;
   acl:mode acl:Read, acl:Write, acl:Control.`, 'text/turtle');
-    const writesBefore = pod.writes().length;
 
     const result = await restore(pod);
 
-    expect(result).toEqual({
-      ok: false, reason: 'failed',
-      detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
-      targetProblem: 'protected',
-    });
-    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(result).toMatchObject({ ok: true, restoredContainerUri: `${root}my-solid-app%20(restored)/`, restoredBesideReservedPlace: true });
+    expect(pod.descendants(`${root}my-solid-app/`)).toEqual([]);
     expect(pod.has(`${root}my-solid-app/.acl`)).toBe(false);
     expect(pod.accessModes(mallory, `${root}my-solid-app/`)).toEqual([]);
   });
@@ -175,29 +170,19 @@ async function seedWithInbox(originalContainerUri: string, messages: string[] = 
 }
 
 describe("restoring a file whose Recycle Bin entry names one of the Pod's own folders", () => {
-  it('refuses to restore into an empty inbox, writes nothing, and keeps the rule that lets anyone send to it', async () => {
-    const pod = await seedWithInbox(`${root}inbox/`);
-    const writesBefore = pod.writes().length;
+  it.each([
+    ['an empty inbox', `${root}inbox/`, `${root}inbox%20(restored)/`],
+    ['an empty inbox written in another letter case', `${root}Inbox/`, `${root}Inbox%20(restored)/`],
+  ])('restores next to %s, writes nothing into it, and keeps the rule that lets anyone send to it', async (_label, original, beside) => {
+    const pod = await seedWithInbox(original);
 
     const result = await restore(pod);
 
-    expect(result).toEqual({
-      ok: false, reason: 'failed',
-      detail: 'The Recycle Bin entry names a folder that the Pod or the app needs, so nothing is restored into it.',
-      targetProblem: 'protected',
-    });
-    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(result).toMatchObject({ ok: true, restoredContainerUri: beside, restoredBesideReservedPlace: true });
+    expect(pod.body(`${beside}note.txt`)).toBe(PAYLOAD);
+    expect(pod.descendants(`${root}inbox/`)).toEqual([`${root}inbox/.acl`]);
     expect(pod.body(`${root}inbox/.acl`)).toBe(INBOX_RULE);
     expect(pod.accessModes(mallory, `${root}inbox/`)).toEqual(['Append']);
-  });
-
-  it('refuses an empty inbox whose name is written in another letter case, and writes nothing', async () => {
-    const pod = await seedWithInbox(`${root}Inbox/`);
-    const writesBefore = pod.writes().length;
-
-    expect(await restore(pod)).toMatchObject({ ok: false, reason: 'failed' });
-    expect(pod.writes().slice(writesBefore)).toEqual([]);
-    expect(pod.body(`${root}inbox/.acl`)).toBe(INBOX_RULE);
   });
 
   it('with keep both, restores the file next to an inbox that holds messages and leaves the inbox and its rule unchanged', async () => {

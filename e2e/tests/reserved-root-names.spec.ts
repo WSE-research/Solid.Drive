@@ -12,14 +12,15 @@ import { TEST_TIMEOUTS, UI_TIMEOUTS } from "../config";
  * Solid Server: a file or a folder named like one of the Pod's own folders
  * is refused there with a message that says why, and nothing is written.
  * The same names inside a folder still work. A Recycle Bin entry that points
- * at the inbox is not restored into it, and the Recycle Bin says why.
+ * at the inbox comes back next to the inbox, never into it, and the Recycle
+ * Bin says so.
  * Nothing is moved into a `trash` folder that holds the user's own files.
  */
 
 const english = JSON.parse(readFileSync(resolve(process.cwd(), "src/app/locales/en.json"), "utf8"));
 const podNameMessage: string = english.fileExplorer.nameProblem["pod-system-name"];
 const uploadSuccessMessage: string = english.fileUpload.uploadSuccess;
-const restoreRefusedMessage: string = english.oneDriveLayout.trashView.toast.restoreRefused.protected;
+const restoredBesideMessage: string = english.oneDriveLayout.trashView.toast.restoredBesideReservedPlace;
 const trashNotRecycleBinMessage: string = english.fileExplorer.deleteTrashNotRecycleBin;
 
 /** The inbox's access rule, after checking that it really lets others send to the inbox. */
@@ -165,7 +166,7 @@ test("accepts a folder named Settings and a file named inbox inside another fold
   await close();
 });
 
-test("refuses to restore a Recycle Bin entry into the inbox, says why, and leaves the inbox and its access rule as they were", async ({ browser, peach }) => {
+test("restores a Recycle Bin entry that points at the inbox next to the inbox, says so, and leaves the inbox and its access rule as they were", async ({ browser, peach }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);
   const fileName = `holiday-${Date.now()}.png`;
   const seeded = await seedFile({
@@ -190,8 +191,10 @@ test("refuses to restore a Recycle Bin entry into the inbox, says why, and leave
   await expect(trashRow).toBeVisible({ timeout: UI_TIMEOUTS.medium });
   await trashRow.getByRole("button", { name: /^Restore/ }).click();
 
-  await expect(page.getByText(restoreRefusedMessage)).toBeVisible({ timeout: UI_TIMEOUTS.medium });
-  await expect(trashRow).toBeVisible();
+  await expect(page.getByText(restoredBesideMessage.replace("{{name}}", "Holiday Snapshot"))).toBeVisible({ timeout: UI_TIMEOUTS.medium });
+  await expect(trashRow).toHaveCount(0);
+  const besideInbox = `${peach.pod.storageRoot}inbox%20(restored)/`;
+  expect(await statusOf(peach, `${besideInbox}${encodeURIComponent(fileName)}`)).toBe(200);
   expect(await statusOf(peach, `${peach.pod.inboxUri}index.ttl`)).toBe(404);
   expect(await statusOf(peach, `${peach.pod.inboxUri}${encodeURIComponent(fileName)}`)).toBe(404);
   expect(await bodyOf(peach, `${peach.pod.inboxUri}.acl`)).toBe(inboxRuleBefore);
@@ -199,7 +202,7 @@ test("refuses to restore a Recycle Bin entry into the inbox, says why, and leave
   await close();
 });
 
-test("moves nothing to the Recycle Bin when the trash folder holds the user's own file, says why, and leaves both files as they were", async ({ browser, peach }) => {
+test("moves nothing to the Recycle Bin when the trash folder holds the user's own file, says why, keeps the photo in place, and leaves the user's own file unchanged", async ({ browser, peach }) => {
   test.setTimeout(TEST_TIMEOUTS.medium);
   const seeded = await seedFile({
     authedFetch: peach.authedFetch,
