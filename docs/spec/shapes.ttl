@@ -27,8 +27,8 @@
   a owl:Ontology ;
   rdfs:label "Solid.Drive soft-delete and catalog shapes"@en ;
   rdfs:comment "SHACL Core shapes for the documents of the Solid.Drive soft-delete and catalog data model: the resource description (index.ttl), the catalog and its rows, the tombstone of a trash entry, and the deletion log."@en ;
-  owl:versionInfo "0.11.0" ;
-  owl:versionIRI <https://purl.org/solid-drive/shapes/0.11.0> ;
+  owl:versionInfo "0.12.0" ;
+  owl:versionIRI <https://purl.org/solid-drive/shapes/0.12.0> ;
   dcterms:created "2026-11-18"^^xsd:date ;
   dcterms:license <https://creativecommons.org/licenses/by/4.0/> ;
   rdfs:seeAlso <https://github.com/WSE-research/Solid.Drive/blob/main/docs/spec/soft-delete.md> .
