@@ -194,7 +194,7 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
   // The storage root itself, also when written `root//`, which a server on a disk reads the same way.
   if (namesBelowRoot.every((name) => name === "")) return "protected";
   const isPodSystemResource = podSystemResourceAt(targetContainerUri, context) !== null;
-// Protected, not inside the bin, so an older user folder named `Trash` comes back next to it.
+  // Protected, not inside the bin, so an older user folder named `Trash` comes back next to it.
   if (!isPodSystemResource && podSystemResourceContaining(targetContainerUri, context) === "trash") return "insideTrash";
   return isPodSystemResource || findDeleteProtection(targetContainerUri, context) ? "protected" : null;
 }
