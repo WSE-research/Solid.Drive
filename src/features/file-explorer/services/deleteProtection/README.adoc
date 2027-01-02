@@ -17,11 +17,19 @@ A delete is refused for each of these resources and for every container above it
 | `catalog` | The main catalog (the one the profile links to, and `catalog.ttl` at the storage root) | It lists every file.
 | `appContainer` | `my-solid-app/` | It holds the per-contact shared catalogs.
 | `trash` | `trash/` | It holds every deleted item. Its entries are purged one by one.
+| `inbox` | `inbox/` | Other people can send the owner messages here, such as access requests.
+| `settings` | `settings/` | Stores the owner's preferences and type indexes.
+| `podResource` | `public/`, system files such as `robots.txt`, and Windows short names of the Pod's own names, such as `MY-SOL~1` for `my-solid-app` | Reserved for use by the Pod or Solid.Drive. The `public/` folder also holds the profile picture.
 |===
 
-Everything else stays deletable: files and folders the user created at the storage root, everything inside `my-solid-app/`, every entry inside `trash/`, and other files next to the WebID document.
+All other resources remain deletable. This includes files and folders created by the user at the storage root, everything inside `my-solid-app/`, `inbox/`, `settings/` and `public/`, all entries inside `trash/`, and other files alongside the WebID document.
 
-URIs are compared in one form (no fragment or query, lower-case host, resolved dot segments, uniform percent-encoding), so a differently written URI of a protected container is still recognized.
+URIs are compared in a normalized form: fragments and queries are removed, hosts are converted to lower case, dot segments are resolved, and percent-encoding is made consistent. This ensures that different URI representations of the same protected resource are recognized.
+
+Resource names at the storage root are defined by link:../../../../infrastructure/solid/podSystemResources/[podSystemResources] and follow the same comparison rules: ASCII letters are case-insensitive, and percent-encoded characters are decoded before comparison.
+
+`Trash/` is protected as the Recycle Bin on every server, because on a server that uses a case-insensitive file system it is the Recycle Bin.
+A folder named `profile` remains deletable if the WebID document is stored elsewhere. In that case, the folder belongs to the user rather than the Pod.
 
 == Functions
 
@@ -44,6 +52,7 @@ The deletes that the trash services issue themselves (the purge of an entry, the
 link:../[file-explorer/services]
 
 .Uses
+* link:../../../../infrastructure/solid/podSystemResources/[podSystemResources]
 * link:../../../../infrastructure/solid/sharedCatalog/[sharedCatalog]
 * link:../../../../infrastructure/solid/trashPaths/[trashPaths]
 * link:../../../../config/[config]

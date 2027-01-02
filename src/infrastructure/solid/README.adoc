@@ -10,6 +10,7 @@ link:conditionalWrite/[conditionalWrite/]:: Create a resource or container only 
 link:displayName/[displayName/]:: Resolve a display name from a Solid profile document
 link:fileMetadata/[fileMetadata/]:: Read a file's metadata from its own `index.ttl`, and a container's modified date from its own listing, only
 link:ownStatements/[ownStatements/]:: Read what a resource's own document says about it, from that document's graph only; the base of the profile and file metadata readers
+link:podSystemResources/[podSystemResources/]:: Identify the names in the storage root that are reserved for the Pod and its apps
 link:preconditions/[preconditions/]:: Create a resource only where nothing is, and delete a document only while it is the version that was read
 link:profile/[profile/]:: Patch profile fields (`foaf:name`, `foaf:img`, `foaf:knows`) via N3 Solid Patch
 link:profileFacts/[profileFacts/]:: Read name, avatar, contacts, storage root, and catalog link of a WebID from its own profile document only

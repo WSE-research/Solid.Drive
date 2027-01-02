@@ -42,6 +42,8 @@ export { copyResource, ensureContainer, copyContainerTree } from "./resourceCopy
 export { collectSubtreeCatalogEntries } from "./catalogSubtree";
 export { resolveCatalogRowTarget, checkItemRow, isTargetContainer, rowBinaryUri, isRemovableRow, rowTargetProblemOfReason, ROW_TARGET_REASONS, holdsOnlyTheFile, containerHoldsOnlyTheFile, removeCatalogRow } from "./catalogRowTarget";
 export type { ItemRowCheck, RowTarget, RowTargetContext, RowTargetProblem, RowTargetResult } from "./catalogRowTarget";
+export { podSystemResourceAt, podSystemResourceContaining } from "./podSystemResources";
+export type { PodSystemContext, PodSystemResourceKind } from "./podSystemResources";
 export { CatalogReadError, readWholeCatalog, readTrashCatalogSnapshot, summarizeTrashFolder, readTrashFolderContents, writeCatalogEntry } from "./catalogSnapshot";
 export type { CatalogReadFailure, TrashCatalogSnapshot, TrashFolderContents } from "./catalogSnapshot";
 // Re-export storage config for convenience

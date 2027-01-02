@@ -24,6 +24,8 @@ interface NewFolderDialogProps {
   profileHasCatalog: boolean;
   /** Each folder's URL and title as the catalog lists them. */
   folderTitles: ReadonlyMap<string, string>;
+  /** The Pod's storage root, to refuse names the Pod uses at the top of My Files. */
+  storageRootUri: string;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -38,6 +40,7 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
   catalogUri,
   profileHasCatalog,
   folderTitles,
+  storageRootUri,
   onOpenChange,
 }) => {
   const [translate] = useTranslation();
@@ -71,7 +74,7 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
       return;
     }
     try {
-      await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
+      await createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles, storageRootUri });
       onOpenChange(false);
     } catch (error) {
       const reason = catalogWriteRefusalMessage(error, translate);
@@ -85,6 +88,7 @@ export const NewFolderDialog: FunctionComponent<NewFolderDialogProps> = ({
     catalogUri,
     profileHasCatalog,
     folderTitles,
+    storageRootUri,
     onOpenChange,
     showError,
     translate,

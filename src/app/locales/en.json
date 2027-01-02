@@ -126,7 +126,8 @@
       "control-character": "The name contains a control character, such as a tab or a line break.",
       "reserved": "This name is reserved for internal use by the Pod. Please choose another name.",
       "malformed": "The name contains an invalid character.",
-      "windows-reserved-character": "The name cannot contain any of these characters: : * ? \" < > |"
+      "windows-reserved-character": "The name cannot contain any of these characters: : * ? \" < > |",
+      "pod-system-name": "Your Pod uses this name for its own files in the top level of My Files. Choose a different name or move the item into a folder."
     },
     "searchPlaceholder": "Search your pod",
     "searchClearLabel": "Clear search",
@@ -141,12 +142,15 @@
     "uploadTrayDismiss": "Dismiss",
     "unsupportedFolderDrop": "Folders aren't supported yet. Please drop individual files instead.",
     "uploadDuplicate": "A file named \"{{name}}\" already exists in \"{{folder}}\".",
+    "uploadStorageUnknown": "Your Pod isn't ready yet. The file couldn't be uploaded. Please try again in a moment.",
     "brokenFolderPath": "Couldn't work out the path to \"{{folder}}\": its link to its parent folder is missing or broken.",
     "deleteFolder": "Move to bin",
     "deleteFolderConfirm": "Move this folder and its contents to the Recycle bin?",
     "deleteFolderConfirmPermanent": "Delete this folder and its contents permanently? This cannot be undone.",
     "deleteFolderFail": "Delete failed",
     "deleteHoldsMoreThanOneFile": "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.",
+    "deleteTrashNotRecycleBin": "Nothing was moved. Your Pod already has a folder named \"trash\", but it isn't the Recycle bin. Rename or move that folder with another Pod app or your Pod provider's file view, then try again.",
+    "deleteRecycleBinUnavailable": "Nothing was moved, because the Recycle bin could not be read or created. Try again later.",
     "deleteCatalogNotRead": {
       "unreadable": "The catalog of your files could not be read, so nothing was moved to the Recycle bin. Try again later.",
       "damaged": "Part of the catalog of your files cannot be read, so nothing was moved to the Recycle bin: the titles and descriptions of the files in it would be lost.",
@@ -181,7 +185,10 @@
       "profile": "This holds your WebID profile, which you need to sign in. It cannot be deleted.",
       "catalog": "This holds the catalog of your files. It cannot be deleted.",
       "appContainer": "Solid.drive keeps its own data here. It cannot be deleted.",
-      "trash": "This is the Recycle bin itself. It cannot be deleted."
+      "trash": "This is your Recycle bin. It cannot be deleted.",
+      "inbox": "This is your inbox, where others can send you messages. It cannot be deleted.",
+      "settings": "This folder stores your settings. It cannot be deleted.",
+      "podResource": "Your Pod uses this item for itself. It cannot be deleted."
     }
   },
   "fileCard": {
@@ -620,7 +627,13 @@
       },
       "toast": {
         "restoreSuccess": "\"{{name}}\" restored",
+        "restoredBesideReservedPlace": "\"{{name}}\" restored next to its old place, because your Pod or Solid.Drive uses that place",
         "restoreFail": "Restore failed",
+        "restoreRefused": {
+          "protected": "Restore failed: this item came from a location reserved by your Pod or Solid.Drive. It remains in the Recycle bin.",
+          "outsideStorage": "Restore failed: the original location is outside your Pod. The item remains in the Recycle bin.",
+          "insideTrash": "Restore failed: the original location is inside the Recycle bin. The item remains there."
+        },
         "restoreFailAfterReplace": "Restore failed, but the file that was in the way is now in the Recycle Bin",
         "restoreFailAfterPartialReplace": "Restore failed: the item that was in the way could only partly be moved to the Recycle Bin, because someone else changed it meanwhile or a step failed. What was not moved is still in place, and the Recycle Bin holds a copy of the whole item as it was.",
         "restoredCopiesLeft": "Restore failed, and some restored items were left at the original location, because someone else wrote there at the same time or a step failed. Check that folder; the Recycle Bin still holds the complete copy.",

@@ -1,10 +1,10 @@
 # Solid.Drive Soft Delete and Catalog Data Model
 
-**Version:** 0.11.0
+**Version:** 0.12.0
 
 **Status:** Draft for review. Complete, but not yet stable: terms and rules may change before version 1.0.0 (Section 2).
 
-**Date:** 2026-12-30
+**Date:** 2027-01-02
 
 **Editors:** Andreas Both, Parnian Hajian (to be confirmed in review)
 
@@ -58,17 +58,17 @@ Rules for changing the version:
 - Before 1.0.0, a minor version (0.10.0, 0.11.0, ...) may change or remove terms and MUST-level rules. Every such change is listed in the change log (Section 13).
 - From 1.0.0 on, a major version is needed for an incompatible change: removing or redefining a term, or a new MUST-level rule that documents conforming to the previous version would violate. A minor version adds compatible things, such as an optional term or a SHOULD-level rule. A patch version fixes wording and examples only.
 
-This version is 0.11.0 and not 1.0.0-draft, for three reasons. First, a 1.0.0 would promise a stable contract, but two decisions that change terms are still open (Section 12: the property for the former location, and a content digest). Second, neither client writes the specified trash namespace yet, and Solid.Drive's own `index.ttl` does not conform (Section 11, KG4), so a 1.0.0 would describe a contract that no client meets. Third, a 0.x version can take further reviewed drafts (0.9.1, 0.10.0) in a plain order, whereas a pre-release label such as `1.0.0-draft` announces that the content of 1.0.0 is already fixed. The version becomes 1.0.0 when the review is done, the open questions of Section 12 are decided, both clients read both trash namespaces (Section 9), the `https://purl.org/solid-drive/trash` PURL resolves, and the gaps KG4 and KG5 are fixed or the rules revised.
+This version is 0.12.0 and not 1.0.0-draft, for three reasons. First, a 1.0.0 would promise a stable contract, but two decisions that change terms are still open (Section 12: the property for the former location, and a content digest). Second, neither client writes the specified trash namespace yet, and Solid.Drive's own `index.ttl` does not conform (Section 11, KG4), so a 1.0.0 would describe a contract that no client meets. Third, a 0.x version can take further reviewed drafts (0.9.1, 0.10.0) in a plain order, whereas a pre-release label such as `1.0.0-draft` announces that the content of 1.0.0 is already fixed. The version becomes 1.0.0 when the review is done, the open questions of Section 12 are decided, both clients read both trash namespaces (Section 9), the `https://purl.org/solid-drive/trash` PURL resolves, and the gaps KG4 and KG5 are fixed or the rules revised.
 
 Cite a released version, not the main branch. Each release of the repository receives a DOI from Zenodo; until then the DOI below is a placeholder.
 
 ```bibtex
 @techreport{soliddrive-softdelete-spec,
   author      = {Both, Andreas and Hajian, Parnian},
-  title       = {Solid.Drive Soft Delete and Catalog Data Model, Version 0.11.0},
+  title       = {Solid.Drive Soft Delete and Catalog Data Model, Version 0.12.0},
   institution = {WSE Research, HTWK Leipzig},
   type        = {Specification},
-  year        = {2026},
+  year        = {2027},
   url         = {https://github.com/WSE-research/Solid.Drive/blob/main/docs/spec/soft-delete.md},
   doi         = {10.5281/zenodo.TBD}
 }
@@ -405,9 +405,9 @@ stateDiagram-v2
 
 | Transition | From | To | Precondition | Writes, in this order |
 |---|---|---|---|---|
-| T1 soft delete of a file | Active | Trashed | the trash is owner-only (I6); the client can write and control the binary and write its container | 1. `trash/` and `trash/<id>/`; 2. `acl-snapshot.ttl` if the item has its own access rule (best effort); 3. `payload` (copy of the binary, keeping its validators) and `index.ttl`; 4. `tombstone.ttl`; 5. the row in the trash catalog (fresh tag): the entry is now complete; 6. a conditional `DELETE` of the binary (I2, I4); 7. the rest of the file container, unless the binary is listed again; 8. removal of the row from the original catalog, appending its tag to the deletion log (I5) |
+| T1 soft delete of a file | Active | Trashed | the trash is owner-only (I6); `trash/` does not exist yet, or holds nothing but trash entries named by a UUID, the trash catalog, its deletion log, and access-control and description resources; the item is not a container named in I14; the client can write and control the binary and write its container | 1. `trash/` and `trash/<id>/`; 2. `acl-snapshot.ttl` if the item has its own access rule (best effort); 3. `payload` (copy of the binary, keeping its validators) and `index.ttl`; 4. `tombstone.ttl`; 5. the row in the trash catalog (fresh tag): the entry is now complete; 6. a conditional `DELETE` of the binary (I2, I4); 7. the rest of the file container, unless the binary is listed again; 8. removal of the row from the original catalog, appending its tag to the deletion log (I5) |
 | T1 soft delete of a folder | Active | Trashed | as above, for the folder and its parent | 1. and 2. as above; 3. `payload/` (copy of the subtree) and `catalog-snapshot.ttl` (the rows of the folder and its descendants); 4. `tombstone.ttl`; 5. the folder row in the trash catalog; 6. deletion of the subtree, each document only if it is still the copied version (I2); 7. removal of the rows of the folder and every descendant, appending each tag to the deletion log |
-| T2 restore | Trashed | Active | the tombstone conforms (a tombstone without `trash:kind` as R3 reads it); the entry and every target pass I14; the target location is free, or the user chose to replace what is there or to keep both (I8) | 1. the container; 2. the binary (from `payload`, under the tombstone's `dcterms:title`) and `index.ttl`, or the subtree from `payload/`; 3. the access rule from `acl-snapshot.ttl` if it leaves the restoring user in control, otherwise a rule that admits only that user (I7); 4. for a file, the row in the main catalog (I14) with the values of the trash row, a fresh tag, `sd:hasParent` from `trash:originalParent`, and the restoring user as `dcterms:publisher`; for a folder, every row of the snapshot unchanged except for a fresh tag (and new IRIs when keeping both); 5. deletion of the trash entry; 6. removal of its trash-catalog row, appending its tag to the trash deletion log |
+| T2 restore | Trashed | Active | the tombstone conforms (a tombstone without `trash:kind` as R3 reads it); the entry and every target pass I14; the target location is free, or the user chose to replace what is there or to keep both (I8), or the original location is a protected container and the restore writes next to it under a new name (I14) | 1. the container; 2. the binary (from `payload`, under the tombstone's `dcterms:title`) and `index.ttl`, or the subtree from `payload/`; 3. the access rule from `acl-snapshot.ttl` if it leaves the restoring user in control, otherwise a rule that admits only that user (I7); 4. for a file, the row in the main catalog (I14) with the values of the trash row, a fresh tag, `sd:hasParent` from `trash:originalParent`, and the restoring user as `dcterms:publisher`; for a folder, every row of the snapshot unchanged except for a fresh tag (and new IRIs when restoring under a new name); 5. deletion of the trash entry; 6. removal of its trash-catalog row, appending its tag to the trash deletion log |
 | T3 purge | Trashed | Purged | the owner asked for it, or `dcterms:valid` has passed and the tombstone conforms (I10) | 1. deletion of the entry's resources and its container; 2. removal of its trash-catalog row, appending its tag to the trash deletion log |
 
 If T1 fails before step 5 completes, the writer deletes the partial entry and the original stays (I1). If it is interrupted between steps 5 and 6, the item exists both at its location and in the trash, which is the safe direction: a client MAY purge or restore that entry later. If T2 fails before its step 4 completes, the writer deletes what it restored and the entry stays.
@@ -453,7 +453,7 @@ Every writer MUST keep I1 to I14; every reader MUST keep R1 to R6. The writer ru
 
 **I13. Mark the catalog.** A writer MUST write the marker of Section 5.5 into every catalog it creates. The first time it writes to a catalog without the marker that an earlier version wrote, it MUST add the marker, and the type `dcat:Catalog` if that is missing, and keep every statement of the document. It MUST NOT add the marker to any other document. Any write lets the server re-serialize the document, an N3 Patch as much as a `PUT`, so comments and the layout of the document are lost with it. A client SHOULD therefore not write to a catalog without the marker only to add the marker, without an action of the user, when the document holds comments; it adds the marker with the next write the user starts.
 
-**I14. A restore writes only where the owner's items live.** A tombstone and a trash row are data on the Pod that any agent with write access to the trash could have written, so a restore MUST NOT write wherever they point. Before T2 writes anything, the writer MUST check that the trash entry is a container directly in `trash/` of the storage root, and MUST NOT read from or delete anything else as the entry. Every container it would create or write into MUST lie below the storage root and outside `trash/`, and MUST NOT be or hold the storage root, the owner's WebID profile document, the main catalog, `catalog.ttl` in the storage root, or a container that the client needs for itself (Solid.Drive: its app container `my-solid-app/`). The binary of a file MUST lie directly in the restored file container. A restore MUST write the restored rows into the main catalog it uses (Section 5.5), whatever `trash:originalCatalog` names. If a check fails, the restore MUST stop before it writes anything, keep the entry, and tell the user.
+**I14. A restore writes only where the owner's items live.** A tombstone and a trash row are data on the Pod that any agent with write access to the trash could have written, so a restore MUST NOT write wherever they point. Before T2 writes anything, the writer MUST check that the trash entry is a container directly in `trash/` of the storage root, and MUST NOT read from or delete anything else as the entry. Every container it would create or write into MUST lie below the storage root and outside `trash/`, and MUST NOT be or hold the storage root, the owner's WebID profile document, the main catalog, `catalog.ttl` in the storage root, or a container that the client needs for itself (Solid.Drive: its app container `my-solid-app/`). It also MUST NOT be a container that the Pod uses for itself directly in the storage root, compared without regard to letter case (Solid.Drive: `inbox/`, `settings/`, `public/`, `profile/`, `trash/` itself, and their Windows short names). The binary of a file MUST lie directly in the restored file container. A restore MUST write the restored rows into the main catalog it uses (Section 5.5), whatever `trash:originalCatalog` names. If a check fails, the restore MUST stop before it writes anything, keep the entry, and tell the user. The only exception is when the original location is a protected container listed above. The restore MUST NOT write into the container. Should the container be free, the restore SHOULD restore the item next to it under a new free name, as under the keep-both rule (I8), and inform the user. Should the container be occupied, the user can choose to keep both, but a choice to replace it is refused.
 
 **R1.** A reader MUST accept the trash terms in both namespaces of Section 9, and treat them as the same terms.
 
@@ -550,6 +550,11 @@ Decisions this version leaves to the maintainers. This section is informative.
 - **Q9. A versioned marker.** The marker names the specification without a version (Section 5.5). A version IRI would tell which rules a catalog follows, but a client would then not recognize a catalog that a later version marked unless it compared IRIs by prefix, which RDF does not intend. Should a writer add `dcterms:conformsTo <https://purl.org/solid-drive/spec/<version>>` next to the marker, as information only?
 
 ## 13. Change log
+
+### 0.12.0 (2027-01-02)
+
+- I14: A restore never writes into a container that the Pod uses at its storage root, such as `inbox/`, `settings/`, `public/` or `trash/` itself, regardless of letter case. If the original location is one of these protected containers and it is free, the restore no longer stops: it SHOULD place the item next to it under a new name, as when keeping both, and inform the user. T2 allows this.
+- T1: A soft delete never moves anything into a `trash/` container that contains anything other than UUID-named trash entries, the trash catalog, its deletion log, or access-control and description resources. Such a container is treated as the user's own folder, not as the Pod's Recycle Bin. A soft delete also never moves a container protected by I14.
 
 ### 0.11.0 (2026-12-30)
 

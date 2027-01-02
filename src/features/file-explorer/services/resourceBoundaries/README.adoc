@@ -15,7 +15,7 @@ A trash entry's `tombstone.ttl`, the rows of `trash/catalog.ttl`, and the rows o
 | link:../../hooks/useTrashEntries/[useTrashEntries] before it reads a tombstone or purges; link:../restoreTrashedFile/[restoreTrashedFile] and link:../restoreTrashedFolder/[restoreTrashedFolder] before they read from an entry and remove it.
 
 | `findRestoreTargetProblem(targetContainerUri, context)`
-| Returns `null` when the target lies below the storage root, outside the Recycle bin, and is not a container the Pod or the app needs (link:../deleteProtection/[deleteProtection]). Otherwise `outsideStorage`, `insideTrash`, or `protected`; `RESTORE_TARGET_PROBLEMS` holds the failure detail for each.
+| Returns `null` when the target lies below the storage root, outside the Recycle Bin, and is not a container the Pod or the app needs (link:../deleteProtection/[deleteProtection], and the Pod's own folders such as `inbox/` and `settings/` from link:../../../../infrastructure/solid/podSystemResources/[podSystemResources]). A Recycle Bin entry written in another letter case or behind a repeated slash still counts as inside the Recycle Bin. The `trash/` folder itself --regardless of letter case-- is treated as a protected folder, not as part of the Recycle Bin. This ensures that a user's own `Trash` folder, accidentally moved there by an older version, is restored to its original location. Otherwise `outsideStorage`, `insideTrash`, or `protected`; `RESTORE_TARGET_PROBLEMS` holds the failure detail for each.
 | Both restore services, for the original location and for every "keep both" candidate, before any request goes there.
 
 | `isDirectChildOf(resourceUri, containerUri)`
@@ -29,13 +29,27 @@ A trash entry's `tombstone.ttl`, the rows of `trash/catalog.ttl`, and the rows o
 | `isSameResource(first, second)`
 | Both URIs name the same resource, whatever their spelling.
 | `softDeleteFile` to tell the file's two resources from anything else its container lists.
+
+| `isRecycleBinListing(trashContainerUri, children)`
+| Checks whether `trash/` contains a valid Recycle Bin listing. It accepts an empty folder or one containing only the catalog, the catalog's deletion log, access rule and description files, and entries. An entry must be a folder named by a UUID, since Solid.Drive and Solid.Sync name every entry so.
+| `ensureRecycleBin`.
+
+| `ensureRecycleBin(storageRootUri, fetch)`
+| Creates `trash/` if it does not exist. If it already exists, checks its contents. Returns `ready` if it is the Recycle Bin, `notRecycleBin` if it contains something else, such as a user's own file or folder, or `unavailable` if it cannot be read or created. Writes nothing unless it returns `ready`.
+| link:../softDeleteFile/[softDeleteFile] and link:../softDeleteFolder/[softDeleteFolder], before they move anything into the Recycle Bin. Unless the answer is `ready`, they stop with the matching reason from `RECYCLE_BIN_REFUSALS`: `TRASH_NOT_RECYCLE_BIN` or `RECYCLE_BIN_UNAVAILABLE`.
 |===
 
-All comparisons use `toComparableUri` of `deleteProtection` (no fragment or query, lower-case host, resolved dot segments, uniform percent-encoding), so another spelling of a URL is no way around a rule.
+All comparisons use `toComparableUri` of `deleteProtection` (no fragment or query, lower-case host, resolved dot segments, uniform percent-encoding), so another spelling of a URL is no way around a rule. Names at the top of the storage also follow the rules of link:../../../../infrastructure/solid/podSystemResources/[podSystemResources]: letter case, percent-encoding and repeated slashes make no difference.
+
+== When trash/ is not the Recycle Bin
+
+A file uploaded as `trash` before such names were rejected, a user-created folder named `trash`, or a `Trash/` folder on a case-insensitive file system can occupy the same location as the Recycle Bin. An older version of Solid.Drive may also have moved items into one of these folders. To tell them apart, the check looks at the contents of `trash/`. A user's own folder is unlikely to contain only folders named with UUIDs, so it is not treated as the Recycle Bin. An empty folder is treated as the Recycle Bin, since there is nothing to lose.
+
+When `trash/` is not the Recycle Bin, Solid.Drive stops the move before copying any data. It hides `trash/` and does not try to rename or change it. The user must rename or move the folder using another Pod app or the Pod provider's file view. Nothing inside the folder is changed or deleted.
 
 == How a restore applies the target rule
 
-A location outside the storage or inside the Recycle bin is refused right after the tombstone is read, before any request goes there. A protected container is refused as the place the restore is about to write to, that is, after an occupied location has been reported and after "keep both" has picked a location next to it. That order is deliberate: a folder that was moved to the Recycle bin before such folders were protected (for example `my-solid-app/`, which the app creates again at sign-in) still comes back next to the current one through "keep both", instead of staying in the Recycle bin until it expires. "Replace" on a protected location is refused.
+A location outside the storage or inside the Recycle Bin is rejected as soon as the tombstone is read, before any request is sent to that location. Protected locations are never written to. Instead, the item is restored next to them. If the original location is free, the restore chooses a new name, such as `inbox (restored)`. If it is already in use, the user is asked what to do, and choosing "keep both" uses that new name. In either case, the item is not left in the Recycle Bin until it expires just because its original location now belongs to the Pod. This can happen, for example, when a folder was moved there before such folders were protected, or when a user's own `Settings` folder exists on a case-sensitive server. "Replace" is not allowed for protected locations.
 
 == Navigation
 

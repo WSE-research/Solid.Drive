@@ -202,6 +202,7 @@ export async function generateDocuments(n3Patch: boolean): Promise<GeneratedScen
       await act(async () => {
         uri = await folders.current.createFolder({
           parentContainer: container(parent), folderName, catalogUri: CATALOG, profileHasCatalog: true, folderTitles: titles,
+          storageRootUri: ROOT,
         });
       });
       return uri;
@@ -215,6 +216,7 @@ export async function generateDocuments(n3Patch: boolean): Promise<GeneratedScen
           mainContainer: container(parent),
           catalogUri: CATALOG,
           profileHasCatalog: true,
+          storageRootUri: ROOT,
         });
       });
     };

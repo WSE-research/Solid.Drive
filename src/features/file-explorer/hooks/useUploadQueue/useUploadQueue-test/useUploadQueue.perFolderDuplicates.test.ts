@@ -45,7 +45,7 @@ function row(containerUri: string, binaryName: string, title: string): CatalogEn
 }
 
 function dropInto(catalog: CatalogEntry[], destinationUri: string, label: string, names: string[]) {
-  const hook = renderHook(() => useUploadQueue(CATALOG_URI, true, catalog));
+  const hook = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: catalog, storageRootUri: 'https://pod.example/' }));
   act(() => {
     hook.result.current.enqueueInstant(names.map((name) => new File(['x'], name)), destinationUri, label);
   });
@@ -104,7 +104,7 @@ describe('dropping a file whose name the destination folder holds', () => {
 
 describe('the same name twice in one batch', () => {
   it('uploads both when they go to different folders', async () => {
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([new File(['x'], 'notes.txt')], BACKUP, 'Backup');
       result.current.enqueueInstant([new File(['x'], 'notes.txt')], HOLIDAY, 'Holiday Photos');

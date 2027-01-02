@@ -13,12 +13,16 @@ import { useSolidAuth } from "@ldo/solid-react";
 import type { SolidContainer } from "@ldo/connected-solid";
 import { appendFolderToCatalog, linkCatalogToProfile } from "@/infrastructure/solid/catalog";
 import { createContainer, ResourceExistsError } from "@/infrastructure/solid/conditionalWrite";
+import { podSystemResourceAt } from "@/infrastructure/solid/podSystemResources";
 import { childContainerUri, whyNameCannotBeStored } from "@/infrastructure/solid/resourceName";
 import { notifyCatalogChanged } from "@/shared/hooks/useCatalogVersion";
 import { findFolderInFolder } from "@/features/file-explorer/services/catalogNameMatch";
 
 /** Characters that are not allowed in folder names. */
 const INVALID_CHARS_REGEX = /[/\\:*?"<>|]/;
+
+/** Translation key for a name the Pod keeps for itself at the top of My Files. */
+const POD_SYSTEM_NAME_KEY = "fileExplorer.nameProblem.pod-system-name";
 
 /**
  * Validates a folder name and returns an i18n error key, or null if valid.
@@ -87,6 +91,8 @@ interface CreateFolderParams {
   profileHasCatalog: boolean;
   /** Each folder's URL and title as the catalog lists them, to refuse a title the parent already holds. */
   folderTitles: ReadonlyMap<string, string>;
+  /** The Pod's storage root, to refuse names the Pod reserves directly in it. */
+  storageRootUri: string;
 }
 
 /**
@@ -132,14 +138,18 @@ export function useCreateFolder(): UseCreateFolderReturn {
     catalogUri,
     profileHasCatalog,
     folderTitles,
+    storageRootUri,
   }: CreateFolderParams): Promise<string> => {
     if (!session.webId) throw new Error("Not logged in");
     const refusal = validateFolderName(folderName);
     if (refusal) throw new InvalidFolderNameError(folderName, refusal);
     const title = folderName.trim();
+    const folderUri = childContainerUri(parentContainer.uri, title);
+    if (podSystemResourceAt(folderUri, { storageRootUri, webId: session.webId, catalogUri })) {
+      throw new InvalidFolderNameError(folderName, POD_SYSTEM_NAME_KEY);
+    }
     const sameTitle = findFolderInFolder(folderTitles, parentContainer.uri, title);
     if (sameTitle) throw new ResourceExistsError(sameTitle);
-    const folderUri = childContainerUri(parentContainer.uri, title);
     setIsCreating(true);
     try {
       await createContainer(folderUri, solidFetch);

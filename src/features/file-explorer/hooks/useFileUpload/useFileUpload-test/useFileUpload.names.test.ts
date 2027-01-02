@@ -46,6 +46,7 @@ async function upload(name: string, content = `content of ${name}`) {
       mainContainer,
       catalogUri,
       profileHasCatalog: true,
+      storageRootUri: root,
     });
   });
 }

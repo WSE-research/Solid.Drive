@@ -109,3 +109,42 @@ describe('deleteProtectionKindOfReason', () => {
     expect(deleteProtectionKindOfReason('')).toBeNull();
   });
 });
+
+describe('protecting Pod-owned resources at the storage root', () => {
+  it.each([
+    ['the inbox', `${storageRootUri}inbox/`, 'inbox'],
+    ['the settings folder in a different letter case', `${storageRootUri}Settings/`, 'settings'],
+    ['the public folder', `${storageRootUri}public/`, 'podResource'],
+    ['a system file', `${storageRootUri}robots.txt`, 'podResource'],
+    ['a Windows short name for the app container', `${storageRootUri}MY-SOL~1/`, 'podResource'],
+    ['the Recycle Bin in a different letter case', `${storageRootUri}Trash/`, 'trash'],
+    ['the Recycle Bin with a percent-encoded letter', `${storageRootUri}%54rash/`, 'trash'],
+    ['the app container in a different letter case', `${storageRootUri}My-Solid-App/`, 'appContainer'],
+    ['the WebID profile folder in a different letter case', `${storageRootUri}Profile/`, 'profile'],
+  ] as const)('protects %s', (_label, uri, kind) => {
+    expect(findDeleteProtection(uri, context)).toBe(kind);
+  });
+
+  it.each([
+    ['a message inside the inbox', `${storageRootUri}inbox/request-1.ttl`],
+    ['a photo inside the public folder', `${storageRootUri}public/photo.jpg/`],
+    ['a nested folder named inbox', `${storageRootUri}docs/inbox/`],
+    ['a folder name that only resembles a Windows short name', `${storageRootUri}Q1~2024/`],
+  ])('allows deletion of %s', (_label, uri) => {
+    expect(findDeleteProtection(uri, context)).toBeNull();
+  });
+
+  it('allows deletion of a folder named profile when the WebID is stored elsewhere, but protects the folder that holds it', () => {
+    const elsewhere = { storageRootUri, webId: `${storageRootUri}identity/card#me` };
+
+    expect(findDeleteProtection(`${storageRootUri}profile/`, elsewhere)).toBeNull();
+    expect(findDeleteProtection(`${storageRootUri}Profile/`, elsewhere)).toBeNull();
+    expect(findDeleteProtection(`${storageRootUri}Identity/`, elsewhere)).toBe('profile');
+  });
+
+  it('maps each protection reason back to its protection kind', () => {
+    for (const kind of ['inbox', 'settings', 'podResource'] as const) {
+      expect(deleteProtectionKindOfReason(DELETE_PROTECTION_REASONS[kind])).toBe(kind);
+    }
+  });
+});

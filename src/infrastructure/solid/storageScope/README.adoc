@@ -7,10 +7,12 @@ The test runs on parsed URLs, not on strings. The URL parser resolves `.` and `.
 == API
 
 `isInsideStorage(candidate, storageRoot)`:: `true` when both are `http(s)` URLs without user name or password, have the same origin, and the candidate's normalised path starts with the root's path taken as a container. Anything that cannot be parsed is outside.
+`segmentsBelowStorage(candidate, storageRoot)`:: The path segments between the storage root and the candidate, each percent-decoded, so `%74rash/` gives `trash`. A trailing slash adds no empty segment, and the root itself gives an empty list. `undefined` when the candidate is outside the storage or cannot be parsed. A segment with invalid percent-encoding is kept as written, and so is an empty segment within the path.
 
 == See also
 
 * link:../catalog/[catalog] accepts a catalog link from the profile only when it is inside the storage root (`resolveCatalogUri`).
+* link:../podSystemResources/[podSystemResources] reads the names below the storage root to tell the Pod's own resources apart (`segmentsBelowStorage`).
 * link:../../../features/file-explorer/services/driveUrl/[driveUrl] uses it to check a folder taken from the address bar (`isContainerUnderStorage`).
 
 == Navigation

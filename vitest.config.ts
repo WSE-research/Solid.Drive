@@ -34,6 +34,7 @@ export default mergeConfig(viteConfig, defineConfig({
         "src/**/*-test/**",
         "tests/**",
         "src/**/test-setup.ts",
+        "src/**/*.json",
         "src/.ldo/**",
         "**/*.d.ts",
         "**/*.config.*",

@@ -42,13 +42,13 @@ describe('useUploadQueue', () => {
   });
 
   it('starts with an empty queue', () => {
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     expect(result.current.items).toEqual([]);
     expect(result.current.hasActive).toBe(false);
   });
 
   it('does not enqueue anything when enqueueInstant is called with no files', () => {
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([], DESTINATION_URI, 'My Drive');
     });
@@ -57,7 +57,7 @@ describe('useUploadQueue', () => {
   });
 
   it('enqueues files in queued state, then processes them sequentially to success', async () => {
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('a.txt'), makeFile('b.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -72,7 +72,7 @@ describe('useUploadQueue', () => {
         ? { valid: false, violations: [{ label: 'Title', localName: 'name', path: 'p', description: '', minCount: 1 }], shape: null }
         : { valid: true, violations: [], shape: null }
     );
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('bad.txt'), makeFile('good.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -87,7 +87,7 @@ describe('useUploadQueue', () => {
 
   it('captures upload errors and surfaces them on the row', async () => {
     mockUpload.mockRejectedValueOnce(new Error('403 Forbidden'));
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('boom.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -96,7 +96,7 @@ describe('useUploadQueue', () => {
   });
 
   it('removes a settled row on dismiss', async () => {
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('x.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -108,7 +108,7 @@ describe('useUploadQueue', () => {
 
   it('retries an errored item by flipping it back to queued', async () => {
     mockUpload.mockRejectedValueOnce(new Error('temporary')).mockResolvedValueOnce(undefined);
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('flap.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -124,7 +124,7 @@ describe('useUploadQueue', () => {
   it('hasActive is true while items are queued or uploading and false when all settle', async () => {
     let resolveUpload: (() => void) | undefined;
     mockUpload.mockReturnValue(new Promise<void>((resolve) => { resolveUpload = () => resolve(); }));
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('slow.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -135,7 +135,7 @@ describe('useUploadQueue', () => {
 
   it('marks an item as error when validation throws (e.g. shape fetch failure)', async () => {
     mockValidateFile.mockRejectedValueOnce(new Error('shape unreachable'));
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('thrower.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -146,7 +146,7 @@ describe('useUploadQueue', () => {
 
   it('marks an item as error when the destination resource is not a container', async () => {
     mockGetResource.mockReturnValue({ uri: 'https://pod.example/photos/notes.txt' });
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('a.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -169,7 +169,7 @@ describe('useUploadQueue', () => {
         accessURL: 'https://pod.example/photos/%E0%A4%A/odd.txt',
       },
     ];
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, existingCatalog));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: existingCatalog, storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('odd.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -192,7 +192,7 @@ describe('useUploadQueue', () => {
         accessURL: 'https://pod.example/photos/duplicate.txt/duplicate.txt',
       },
     ];
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, existingCatalog));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: existingCatalog, storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('duplicate.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -236,7 +236,7 @@ describe('useUploadQueue concurrency', () => {
       active--;
     });
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant(
         Array.from({ length: 8 }, (_, index) => makeFile(`concurrent-${index}.txt`)),
@@ -277,7 +277,7 @@ describe('useUploadQueue concurrency', () => {
       });
     });
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant(
         ['a.txt', 'b.txt', 'c.txt', 'd.txt'].map(makeFile),
@@ -297,7 +297,7 @@ describe('useUploadQueue concurrency', () => {
   it('rejects a second file of the same name in the same batch', async () => {
     // The catalog prop cannot catch it: within a batch it is always at least
     // one upload stale.
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant(
         [makeFile('a b.txt'), makeFile('a b.txt')],
@@ -313,7 +313,7 @@ describe('useUploadQueue concurrency', () => {
   });
 
   it('still uploads a file of the same name into a different destination', async () => {
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('a b.txt')], DESTINATION_URI, 'My Drive');
       result.current.enqueueInstant([makeFile('a b.txt')], 'https://pod.example/other/', 'Other');
@@ -335,7 +335,7 @@ describe('useUploadQueue concurrency', () => {
       })
       .mockResolvedValue(undefined);
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant(
         [makeFile('fails-first.txt'), makeFile('slow.txt')],
@@ -367,7 +367,7 @@ describe('useUploadQueue concurrency', () => {
       await gate.promise;
     });
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('first.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -390,7 +390,7 @@ describe('useUploadQueue concurrency', () => {
       await gate.promise;
     });
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('running.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -436,7 +436,7 @@ describe('useUploadQueue robustness', () => {
       throw new Error('resource graph unavailable');
     });
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('boom.txt')], DESTINATION_URI, 'My Drive');
     });
@@ -455,7 +455,7 @@ describe('useUploadQueue robustness', () => {
       await gate.promise;
     });
 
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant(
         Array.from({ length: 5 }, (_, index) => makeFile(`slot-${index}.txt`)),
@@ -486,7 +486,7 @@ describe('useUploadQueue robustness', () => {
     // "dismissed" indistinguishable from "failed" if the name release consults
     // the model. Releasing it would let the next upload of the same name
     // overwrite the container that already exists on the Pod.
-    const { result } = renderHook(() => useUploadQueue(CATALOG_URI, true, []));
+    const { result } = renderHook(() => useUploadQueue({ catalogUri: CATALOG_URI, profileHasCatalog: true, catalogEntries: [], storageRootUri: 'https://pod.example/' }));
     act(() => {
       result.current.enqueueInstant([makeFile('keeper.txt')], DESTINATION_URI, 'My Drive');
     });

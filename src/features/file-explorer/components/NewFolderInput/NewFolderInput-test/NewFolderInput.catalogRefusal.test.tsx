@@ -27,7 +27,7 @@ const catalogUri = 'https://pod.example/catalog.ttl';
 const parentContainer = { uri: 'https://pod.example/my-solid-app/' } as unknown as SolidContainer;
 
 async function createFolderNamed(name: string) {
-  render(<NewFolderInput parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog folderTitles={new Map()} onDone={vi.fn()} />);
+  render(<NewFolderInput parentContainer={parentContainer} catalogUri={catalogUri} profileHasCatalog folderTitles={new Map()} storageRootUri="https://pod.example/" onDone={vi.fn()} />);
   fireEvent.change(screen.getByRole('textbox'), { target: { value: name } });
   fireEvent.click(screen.getByRole('button', { name: 'Create' }));
 }

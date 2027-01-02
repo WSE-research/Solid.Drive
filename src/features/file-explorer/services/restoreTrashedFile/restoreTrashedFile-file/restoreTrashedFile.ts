@@ -49,6 +49,7 @@ import {
   isDirectChildOf,
   isTrashEntryContainer,
 } from "@/features/file-explorer/services/resourceBoundaries";
+import type { RestoreTargetProblem } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFile } from "@/features/file-explorer/services/softDeleteFile";
 import type { CatalogEntry } from "@/types/catalog";
 import type { FetchFn } from "@/types/solid";
@@ -137,14 +138,15 @@ export interface RestoreFailureNotes {
  * that was in the way; that move isn't undone, so the failure leaves it
  * sitting in the Recycle Bin rather than back where it was. "occupied"
  * can carry them too: another client then wrote to the place after the
- * check.
+ * check. `restoredBesideReservedPlace` says the item came back next to its
+ * old place, because that place belongs to the Pod and was free.
  *
  * @public
  */
 export type RestoreTrashedFileResult =
-  | { ok: true; restoredContainerUri: string; aclRestored: boolean }
+  | { ok: true; restoredContainerUri: string; aclRestored: boolean; restoredBesideReservedPlace?: true }
   | ({ ok: false; reason: "occupied"; conflict: RestoreConflict } & RestoreFailureNotes)
-  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string } & RestoreFailureNotes);
+  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string; targetProblem?: RestoreTargetProblem } & RestoreFailureNotes);
 
 /**
  * What one restore has written so far, so that a rollback can remove
@@ -394,6 +396,8 @@ async function replaceOccupant(
 export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<RestoreTrashedFileResult> {
   const { trashItemContainerUri, storageRootUri, entry, ownerWebId, catalogUri, fetch, resolution } = args;
   const refused = (detail: string): RestoreTrashedFileResult => ({ ok: false, reason: "failed", detail });
+  const refusedTarget = (targetProblem: RestoreTargetProblem): RestoreTrashedFileResult =>
+    ({ ok: false, reason: "failed", detail: RESTORE_TARGET_PROBLEMS[targetProblem], targetProblem });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
   if (!isTrashEntryContainer(trashItemContainerUri, storageRootUri)) return refused(NOT_A_TRASH_ENTRY);
@@ -409,12 +413,12 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
   // The tombstone is data on the Pod, so where it sends the restore is
   // checked before any request goes there. A location outside the storage
-  // or inside the Recycle Bin is refused at once. A container the Pod or
-  // the app needs is refused as a target below, after "keep both" had its
-  // chance to pick a location next to it.
+  // or inside the Recycle Bin is refused at once. For a container the Pod
+  // or the app needs, the restore picks a location next to it: always when
+  // the place is free, and through "keep both" when it is occupied.
   const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
-  if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
+  if (originalProblem && originalProblem !== "protected") return refusedTarget(originalProblem);
   // The tombstone keeps the readable name; every URL below encodes it the same way.
   const binaryName = tombstone.originalBinaryName;
   const nameRefusal = binaryNameRefusal(binaryName);
@@ -427,11 +431,13 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   let targetContainerUri = tombstone.originalContainerUri;
   let targetInstanceUri = tombstone.originalInstanceUri;
   let occupantMovedToTrash = false;
+  let besideReservedPlace: boolean;
 
   try {
     const original = await inspectLocation(tombstone.originalContainerUri, binaryName, fetch);
+    besideReservedPlace = originalProblem === "protected" && !original.occupied;
 
-    if (original.occupied && resolution === "keepBoth") {
+    if ((original.occupied && resolution === "keepBoth") || besideReservedPlace) {
       targetContainerUri = await resolveKeepBothLocation(
         tombstone.originalContainerUri,
         async (candidate) => {
@@ -466,7 +472,7 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
 
     // Before the first write: the place the restore is about to write to.
     const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
-    if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
+    if (targetProblem) return refusedTarget(targetProblem);
 
     if (occupant) {
       const notMoved = await replaceOccupant(
@@ -600,5 +606,10 @@ export async function restoreTrashedFile(args: RestoreTrashedFileArgs): Promise<
   notifyCatalogChanged(catalogUri);
   notifyAclChanged(targetContainerUri);
 
-  return { ok: true, restoredContainerUri: targetContainerUri, aclRestored };
+  return {
+    ok: true,
+    restoredContainerUri: targetContainerUri,
+    aclRestored,
+    ...(besideReservedPlace && { restoredBesideReservedPlace: true as const }),
+  };
 }

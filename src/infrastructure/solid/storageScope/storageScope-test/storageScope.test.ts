@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isInsideStorage } from "../storageScope-file/storageScope";
+import { isInsideStorage, segmentsBelowStorage } from "../storageScope-file/storageScope";
 
 const ROOT = "https://pod.example/alice/";
 
@@ -120,5 +120,48 @@ describe("isInsideStorage", () => {
     expect(isInsideStorage("https://pod.example/alice/..%2f..%2fbob/x", ROOT)).toBe(true);
     expect(isInsideStorage("https://pod.example/alice/%2e%2e%2fbob/x", ROOT)).toBe(true);
     expect(isInsideStorage("https://pod.example/alice/x/..;/..;/bob", ROOT)).toBe(true);
+  });
+});
+
+describe("segmentsBelowStorage", () => {
+  it("returns the path segments between the storage root and a resource", () => {
+    expect(segmentsBelowStorage(`${ROOT}photos/beach.jpg`, ROOT)).toEqual(["photos", "beach.jpg"]);
+  });
+
+  it("omits the empty segment of a trailing slash, returning an empty list for the root itself", () => {
+    expect(segmentsBelowStorage(`${ROOT}photos/`, ROOT)).toEqual(["photos"]);
+    expect(segmentsBelowStorage(ROOT, ROOT)).toEqual([]);
+  });
+
+  it("returns undefined for the storage root written without its trailing slash", () => {
+    expect(segmentsBelowStorage("https://pod.example/alice", ROOT)).toBeUndefined();
+    expect(isInsideStorage("https://pod.example/alice", ROOT)).toBe(false);
+  });
+
+  it("decodes percent-encoded characters in each path segment", () => {
+    expect(segmentsBelowStorage(`${ROOT}%74rash/`, ROOT)).toEqual(["trash"]);
+    expect(segmentsBelowStorage(`${ROOT}Notes%3A%20draft.txt`, ROOT)).toEqual(["Notes: draft.txt"]);
+    expect(segmentsBelowStorage(`${ROOT}a%2Fb/`, ROOT)).toEqual(["a/b"]);
+  });
+
+  it("preserves path segments containing invalid percent-encoding", () => {
+    expect(segmentsBelowStorage(`${ROOT}100%/`, ROOT)).toEqual(["100%"]);
+  });
+
+  it("decodes percent-encoded characters in the storage root path", () => {
+    expect(segmentsBelowStorage(`${ROOT}inbox/`, "https://pod.example/%61lice")).toEqual(["inbox"]);
+  });
+
+  it("preserves empty segments within a path", () => {
+    expect(segmentsBelowStorage(`${ROOT}inbox//`, ROOT)).toEqual(["inbox", ""]);
+  });
+
+  it("returns undefined for resources outside the storage root, URLs with credentials, or invalid URLs", () => {
+    expect(segmentsBelowStorage("https://pod.example/bob/inbox/", ROOT)).toBeUndefined();
+    expect(segmentsBelowStorage("https://pod.example/alice-other/", ROOT)).toBeUndefined();
+    expect(segmentsBelowStorage(`${ROOT}../bob/`, ROOT)).toBeUndefined();
+    expect(segmentsBelowStorage("http://pod.example/alice/inbox/", ROOT)).toBeUndefined();
+    expect(segmentsBelowStorage("https://user:secret@pod.example/alice/inbox/", ROOT)).toBeUndefined();
+    expect(segmentsBelowStorage("not a url", ROOT)).toBeUndefined();
   });
 });

@@ -53,7 +53,7 @@ describe('dropping a batch with one refused name', () => {
   it.each(['Notes: draft.txt', 'Why?.txt', 'a*b.txt', 'say "hi".txt'])(
     'refuses only %j, says why, and uploads the other files',
     async (refusedName) => {
-      const { result } = renderHook(() => useUploadQueue(catalogUri, true, []));
+      const { result } = renderHook(() => useUploadQueue({ catalogUri: catalogUri, profileHasCatalog: true, catalogEntries: [], storageRootUri: root }));
       act(() => {
         result.current.enqueueInstant(
           ['Track #1.mp3', refusedName, '日本語.txt'].map((name) => new File([`content of ${name}`], name)),

@@ -113,10 +113,15 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
     (item: TrashEntry, result: RestoreTrashedFileResult | RestoreTrashedFolderResult) => {
       if (result.ok) {
         showSuccess(
-          translate('oneDriveLayout.trashView.toast.restoreSuccess', {
-            defaultValue: '"{{name}}" restored',
-            name: item.entry.title,
-          }),
+          result.restoredBesideReservedPlace
+            ? translate('oneDriveLayout.trashView.toast.restoredBesideReservedPlace', {
+                defaultValue: '"{{name}}" restored next to its old place, because your Pod or Solid.Drive uses that place',
+                name: item.entry.title,
+              })
+            : translate('oneDriveLayout.trashView.toast.restoreSuccess', {
+                defaultValue: '"{{name}}" restored',
+                name: item.entry.title,
+              }),
         );
         const accessRulesNotRestored = 'accessRulesNotRestored' in result ? result.accessRulesNotRestored ?? [] : [];
         if (accessRulesNotRestored.length > 0) {
@@ -155,6 +160,10 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
       }
       if (result.reason === 'occupied') return;
       if (reportFailureNotes(result)) return;
+      if (result.targetProblem) {
+        showError(translate(`oneDriveLayout.trashView.toast.restoreRefused.${result.targetProblem}`));
+        return;
+      }
       showError(translate('oneDriveLayout.trashView.toast.restoreFail', 'Restore failed'));
     },
     [showSuccess, showError, translate, reportFailureNotes],
@@ -163,7 +172,15 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
   const handleRestore = useCallback(
     async (item: TrashEntry) => {
       setBusyContainerUri(item.containerUri);
-      const result = await restore(item).finally(() => setBusyContainerUri(undefined));
+      let result: RestoreTrashedFileResult | RestoreTrashedFolderResult;
+      try {
+        result = await restore(item);
+      } catch {
+        showError(translate('oneDriveLayout.trashView.toast.restoreFail', 'Restore failed'));
+        return;
+      } finally {
+        setBusyContainerUri(undefined);
+      }
 
       if (!result.ok && result.reason === 'occupied') {
         setConflict({ item, conflict: result.conflict });
@@ -172,7 +189,7 @@ export const TrashView: FunctionComponent<TrashViewProps> = ({ catalogUri }) => 
       }
       reportRestoreOutcome(item, result);
     },
-    [restore, reportRestoreOutcome, reportFailureNotes],
+    [restore, reportRestoreOutcome, reportFailureNotes, showError, translate],
   );
 
   const handleResolveConflict = useCallback(

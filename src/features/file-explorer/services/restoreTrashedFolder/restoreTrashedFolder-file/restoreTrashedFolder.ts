@@ -54,6 +54,7 @@ import {
   findRestoreTargetProblem,
   isTrashEntryContainer,
 } from "@/features/file-explorer/services/resourceBoundaries";
+import type { RestoreTargetProblem } from "@/features/file-explorer/services/resourceBoundaries";
 import { softDeleteFolder } from "@/features/file-explorer/services/softDeleteFolder";
 import type {
   RestoreConflict,
@@ -98,6 +99,8 @@ export interface RestoreTrashedFolderArgs {
  * could, and the files of the others are back without their titles and
  * descriptions. `catalogSnapshotNotACatalog` is present instead when the
  * saved rows are not a catalog at all: every file is back without them.
+ * `restoredBesideReservedPlace` is present when the folder came back next
+ * to its old place, because that place belongs to the Pod and was free.
  *
  * @public
  */
@@ -109,9 +112,10 @@ export type RestoreTrashedFolderResult =
       accessRulesNotRestored?: string[];
       catalogSnapshotDamaged?: true;
       catalogSnapshotNotACatalog?: true;
+      restoredBesideReservedPlace?: true;
     }
   | ({ ok: false; reason: "occupied"; conflict: RestoreConflict } & RestoreFailureNotes)
-  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string } & RestoreFailureNotes);
+  | ({ ok: false; reason: "missing-tombstone" | "failed"; detail?: string; targetProblem?: RestoreTargetProblem } & RestoreFailureNotes);
 
 /**
  * A resource that a restore wrote, with the trash resource it is a copy of.
@@ -367,6 +371,8 @@ async function restoreNestedRules(
 export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Promise<RestoreTrashedFolderResult> {
   const { trashItemContainerUri, storageRootUri, catalogUri, ownerWebId, fetch, resolution, trashedModified } = args;
   const refused = (detail: string): RestoreTrashedFolderResult => ({ ok: false, reason: "failed", detail });
+  const refusedTarget = (targetProblem: RestoreTargetProblem): RestoreTrashedFolderResult =>
+    ({ ok: false, reason: "failed", detail: RESTORE_TARGET_PROBLEMS[targetProblem], targetProblem });
 
   // The entry comes from a row of the trash catalog: read and remove only a real trash entry.
   if (!isTrashEntryContainer(trashItemContainerUri, storageRootUri)) return refused(NOT_A_TRASH_ENTRY);
@@ -382,22 +388,25 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
   // The tombstone is data on the Pod, so where it sends the restore is
   // checked before any request goes there. A location outside the storage
-  // or inside the Recycle Bin is refused at once. A container the Pod or
-  // the app needs is refused as a target below, after "keep both" had its
-  // chance to pick a location next to it; that keeps a folder restorable
-  // that was moved to the Recycle Bin before such folders were protected.
+  // or inside the Recycle Bin is refused at once. For a container the Pod
+  // or the app needs, the restore picks a location next to it: always when
+  // the place is free, and through "keep both" when it is occupied. That
+  // keeps a folder restorable that was moved to the Recycle Bin before
+  // such folders were protected.
   const targetContext = { storageRootUri, webId: ownerWebId, catalogUri };
   const originalProblem = findRestoreTargetProblem(tombstone.originalContainerUri, targetContext);
-  if (originalProblem && originalProblem !== "protected") return refused(RESTORE_TARGET_PROBLEMS[originalProblem]);
+  if (originalProblem && originalProblem !== "protected") return refusedTarget(originalProblem);
 
   let targetContainerUri = tombstone.originalContainerUri;
   let occupantMovedToTrash = false;
+  let besideReservedPlace: boolean;
   let snapshot: TrashCatalogSnapshot;
   let savedNestedRules: string[];
 
   try {
     const isOccupied = await isContainerOccupied(tombstone.originalContainerUri, fetch);
-    if (isOccupied && resolution === "keepBoth") {
+    besideReservedPlace = originalProblem === "protected" && !isOccupied;
+    if ((isOccupied && resolution === "keepBoth") || besideReservedPlace) {
       targetContainerUri = await resolveKeepBothLocation(
         tombstone.originalContainerUri,
         (candidate) => {
@@ -415,7 +424,7 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
 
     // Before the first write: the place the restore is about to write to.
     const targetProblem = findRestoreTargetProblem(targetContainerUri, targetContext);
-    if (targetProblem) return refused(RESTORE_TARGET_PROBLEMS[targetProblem]);
+    if (targetProblem) return refusedTarget(targetProblem);
 
     // Also before the first write: what the entry keeps besides the
     // payload. The restore deletes the entry when it is done, so rows or
@@ -534,5 +543,6 @@ export async function restoreTrashedFolder(args: RestoreTrashedFolderArgs): Prom
     ...(accessRulesNotRestored.length > 0 && { accessRulesNotRestored }),
     ...(snapshot.damaged && { catalogSnapshotDamaged: true as const }),
     ...(snapshot.notACatalog && { catalogSnapshotNotACatalog: true as const }),
+    ...(besideReservedPlace && { restoredBesideReservedPlace: true as const }),
   };
 }

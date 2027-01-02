@@ -43,16 +43,17 @@ import { NewFolderInput } from '../NewFolderInput-file/NewFolderInput';
 const root = 'https://pod.example/';
 const files = `${root}files/`;
 const catalogUri = `${root}catalog.ttl`;
-const container = { uri: files, read: vi.fn(async () => undefined) } as unknown as SolidContainer;
+const containerAt = (uri: string) => ({ uri, read: vi.fn(async () => undefined) }) as unknown as SolidContainer;
 
-function submit(name: string, folderTitles: ReadonlyMap<string, string> = new Map()) {
+function submit(name: string, folderTitles: ReadonlyMap<string, string> = new Map(), parentUri = files) {
   const onDone = vi.fn();
   render(
     <NewFolderInput
-      parentContainer={container}
+      parentContainer={containerAt(parentUri)}
       catalogUri={catalogUri}
       profileHasCatalog
       folderTitles={folderTitles}
+      storageRootUri={root}
       onDone={onDone}
     />,
   );
@@ -81,6 +82,31 @@ describe('NewFolderInput (integration)', () => {
     expect(catalogRows()).toEqual([expect.objectContaining({ uri: `${files}My%20Project%20Docs/`, title: 'My Project Docs' })]);
   });
 
+  it('creates nothing while the user types, and only Enter submits the name', async () => {
+    const onDone = vi.fn();
+    render(
+      <NewFolderInput
+        parentContainer={containerAt(files)}
+        catalogUri={catalogUri}
+        profileHasCatalog
+        folderTitles={new Map()}
+        storageRootUri={root}
+        onDone={onDone}
+      />,
+    );
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'Reports' } });
+    fireEvent.keyDown(input, { key: 'a' });
+    fireEvent.keyDown(input, { key: 'Escape' });
+
+    expect(pod.writes()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce());
+    expect(pod.has(`${files}Reports/`)).toBe(true);
+  });
+
   it('blocks submission and shows validation error for names with illegal characters', () => {
     const onDone = submit('bad/name');
 
@@ -93,6 +119,14 @@ describe('NewFolderInput (integration)', () => {
     const onDone = submit('..');
 
     expect(screen.getByText('fileExplorer.nameProblem.dot-segment')).toBeInTheDocument();
+    expect(pod.writes()).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('shows an error and stays open when the name is reserved by the Pod at the top of My Files', async () => {
+    const onDone = submit('Inbox', new Map(), root);
+
+    await waitFor(() => expect(mockShowError).toHaveBeenCalledWith('fileExplorer.nameProblem.pod-system-name'));
     expect(pod.writes()).toEqual([]);
     expect(onDone).not.toHaveBeenCalled();
   });

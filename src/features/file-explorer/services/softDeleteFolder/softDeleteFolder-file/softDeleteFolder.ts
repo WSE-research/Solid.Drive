@@ -35,12 +35,12 @@ import { collectSubtreeCatalogEntries } from "@/infrastructure/solid/catalogSubt
 import { listContainerChildren } from "@/infrastructure/solid/containerListing";
 import { versionStateSince } from "@/infrastructure/solid/preconditions";
 import { copyContainerTree, ensureContainer, type CopiedTree } from "@/infrastructure/solid/resourceCopy";
+import { RECYCLE_BIN_REFUSALS, ensureRecycleBin } from "@/features/file-explorer/services/resourceBoundaries";
 import { readWholeCatalog, writeCatalogEntry } from "@/infrastructure/solid/catalogSnapshot";
 import {
   getAclSnapshotUri,
   getTombstoneUri,
   getTrashCatalogUri,
-  getTrashContainerUri,
   getTrashFolderPayloadContainerUri,
   getTrashItemContainerUri,
   getTrashCatalogSnapshotUri,
@@ -274,7 +274,6 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   const modified = rootEntry?.modified || now.toISOString();
   const originalParentUri = rootEntry?.parentUri ?? parentContainerUri;
 
-  const trashContainerUri = getTrashContainerUri(storageRootUri);
   const trashItemContainerUri = getTrashItemContainerUri(storageRootUri, trashItemId);
   const trashCatalogUri = getTrashCatalogUri(storageRootUri);
   const trashPayloadContainerUri = getTrashFolderPayloadContainerUri(trashItemContainerUri);
@@ -282,7 +281,8 @@ export async function softDeleteFolder(args: SoftDeleteFolderArgs): Promise<Soft
   let copied: CopiedTree;
 
   try {
-    await ensureContainer(trashContainerUri, fetch);
+    const recycleBin = await ensureRecycleBin(storageRootUri, fetch);
+    if (recycleBin !== "ready") return { ok: false, reason: RECYCLE_BIN_REFUSALS[recycleBin] };
     await ensureContainer(trashItemContainerUri, fetch);
 
     // The trash entry keeps the only copy of the folder's own access rule.

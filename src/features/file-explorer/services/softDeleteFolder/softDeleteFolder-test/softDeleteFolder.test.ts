@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { softDeleteFolder } from '../softDeleteFolder-file/softDeleteFolder';
 import { CATALOG_NOT_READ_REASONS } from '@/features/file-explorer/services/catalogReadFailure';
 import { ROW_TARGET_REASONS } from '@/infrastructure/solid/catalogRowTarget';
+import { DELETE_PROTECTION_REASONS } from '@/features/file-explorer/services/deleteProtection';
 import type { FetchFn } from '@/types/solid';
 
 const mockAppendToCatalog = vi.fn().mockResolvedValue(undefined);
@@ -201,8 +202,8 @@ describe('softDeleteFolder', () => {
     });
 
     it.each([
-      ['the inbox', 'https://pod.example/inbox/', ROW_TARGET_REASONS.inbox],
-      ['the settings', 'https://pod.example/settings/', ROW_TARGET_REASONS.settings],
+      ['the inbox', 'https://pod.example/inbox/', DELETE_PROTECTION_REASONS.inbox],
+      ['the settings', 'https://pod.example/settings/', DELETE_PROTECTION_REASONS.settings],
       ['a folder in the Recycle Bin', 'https://pod.example/trash/abc123/', ROW_TARGET_REASONS.trash],
       ['a folder named with a dot segment', 'https://pod.example/holidays/./', ROW_TARGET_REASONS.notInLayout],
     ])('refuses %s, which is no folder of the owner in the app\'s layout, without reading or writing anything', async (_label, containerUri, reason) => {

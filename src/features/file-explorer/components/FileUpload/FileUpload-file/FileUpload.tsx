@@ -25,6 +25,8 @@ type FileUploadProps = {
   mainContainer: SolidContainer;
   catalogUri: string;
   profileHasCatalog: boolean;
+  /** The Pod's storage root, to refuse names the Pod uses at the top of My Files. */
+  storageRootUri: string;
   /** Catalog entries used to detect duplicate file names within the target folder. */
   catalogEntries: readonly CatalogEntry[];
   onUploadSuccess?: () => void;
@@ -43,6 +45,7 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({
   mainContainer,
   catalogUri,
   profileHasCatalog,
+  storageRootUri,
   catalogEntries,
   onUploadSuccess,
   prefilledFile,
@@ -137,7 +140,8 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({
         title, description,
         mainContainer,
         catalogUri,
-        profileHasCatalog
+        profileHasCatalog,
+        storageRootUri,
       });
       onUploadSuccess?.();
       resetForm();
@@ -158,6 +162,7 @@ export const FileUpload: FunctionComponent<FileUploadProps> = ({
     mainContainer,
     catalogUri,
     profileHasCatalog,
+    storageRootUri,
     catalogEntries,
     onUploadSuccess,
     resetForm,

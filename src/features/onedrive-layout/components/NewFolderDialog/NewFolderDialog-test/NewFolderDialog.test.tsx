@@ -32,7 +32,7 @@ const parentContainer = {
   uri: 'https://pod.example/my-solid-app/',
 } as unknown as SolidContainer;
 const catalogUri = 'https://pod.example/catalog.ttl';
-const dialogProps = { catalogUri, profileHasCatalog: true, folderTitles: new Map<string, string>() };
+const dialogProps = { catalogUri, profileHasCatalog: true, folderTitles: new Map<string, string>(), storageRootUri: 'https://pod.example/' };
 
 describe('NewFolderDialog', () => {
   beforeEach(() => {
@@ -142,6 +142,7 @@ describe('NewFolderDialog', () => {
         catalogUri,
         profileHasCatalog: true,
         folderTitles: dialogProps.folderTitles,
+        storageRootUri: dialogProps.storageRootUri,
       });
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });
@@ -169,6 +170,7 @@ describe('NewFolderDialog', () => {
         catalogUri,
         profileHasCatalog: true,
         folderTitles: dialogProps.folderTitles,
+        storageRootUri: dialogProps.storageRootUri,
       });
       expect(onOpenChange).toHaveBeenCalledWith(false);
     });

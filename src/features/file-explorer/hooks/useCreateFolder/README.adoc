@@ -41,6 +41,7 @@ If creating the folder itself fails, that error is thrown too; the caller is res
 | `catalogUri`        | `string`         | Address of the catalog to register the new folder in
 | `profileHasCatalog` | `boolean`        | Whether the user's profile already links to that catalog
 | `folderTitles`      | `ReadonlyMap<string, string>` | The catalog's folder addresses and titles, used to detect duplicate names within the same parent folder, including folders that use legacy naming conventions.
+| `storageRootUri`    | `string`         | The Pod's storage root; used to reject names reserved by the Pod, such as `inbox` or `Trash`, at the top level of My Files before writing anything.
 |===
 
 == Returns

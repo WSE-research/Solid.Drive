@@ -100,7 +100,7 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
     enqueueInstant,
     dismiss: dismissUpload,
     retry: retryUpload,
-  } = useUploadQueue(safeCatalogUri, profileHasCatalog, catalogEntries);
+  } = useUploadQueue({ catalogUri: safeCatalogUri, profileHasCatalog, catalogEntries, storageRootUri });
   const isOverPanel = dragState === "over-panel";
 
   const currentFolderLabel =
@@ -306,11 +306,12 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
         />
       ) : (
         <>
-          {showUpload && isSolidContainer(currentContainer) && catalogUri && (
+          {showUpload && isSolidContainer(currentContainer) && catalogUri && storageRootUri && (
             <FileUpload
               mainContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
+              storageRootUri={storageRootUri}
               catalogEntries={catalogEntries}
               onUploadSuccess={handleUploadDone}
               prefilledFile={prefilledFile}
@@ -376,12 +377,13 @@ export const FileExplorer: FunctionComponent<FileExplorerProps> = ({
             </div>
           </files-section-header>
 
-          {showNewFolder && isSolidContainer(currentContainer) && catalogUri && (
+          {showNewFolder && isSolidContainer(currentContainer) && catalogUri && storageRootUri && (
             <NewFolderInput
               parentContainer={currentContainer}
               catalogUri={catalogUri}
               profileHasCatalog={profileHasCatalog}
               folderTitles={folderTitles}
+              storageRootUri={storageRootUri}
               onDone={handleNewFolderDone}
             />
           )}

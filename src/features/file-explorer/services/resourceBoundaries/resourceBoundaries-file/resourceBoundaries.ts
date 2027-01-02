@@ -12,8 +12,13 @@
  * file's own container.
  */
 
-import { INDEX_FILE } from "@/config";
+import { CATALOG_TOMBSTONE_LOG_FILENAME, DEFAULT_CATALOG_FILENAME, INDEX_FILE } from "@/config";
+import { listContainerChildren } from "@/infrastructure/solid/containerListing";
+import { createContainerIfAbsent } from "@/infrastructure/solid/resourceCopy";
 import { getTrashContainerUri } from "@/infrastructure/solid/trashPaths";
+import type { FetchFn } from "@/types/solid";
+import { podSystemResourceAt, podSystemResourceContaining } from "@/infrastructure/solid/podSystemResources";
+import { segmentsBelowStorage } from "@/infrastructure/solid/storageScope";
 import { findDeleteProtection, toComparableUri } from "@/features/file-explorer/services/deleteProtection";
 import type { DeleteProtectionContext } from "@/features/file-explorer/services/deleteProtection";
 
@@ -59,6 +64,52 @@ export const NOT_A_TRASH_ENTRY = "This is not an entry of the Recycle Bin, so it
  */
 export const HOLDS_MORE_THAN_ONE_FILE =
   "This holds more than one file, so it was not deleted as a file. Move it to the Recycle bin instead.";
+
+/**
+ * The failure reason when `trash/` at the storage root contains
+ * something other than the Recycle Bin, such as a user's file or folder.
+ *
+ * @public
+ */
+export const TRASH_NOT_RECYCLE_BIN =
+  "There is a folder named trash at the top of your Pod that is not the Recycle bin, so nothing was moved.";
+
+/**
+ * Explains why a move was not performed: the Recycle Bin at the storage
+ * root could not be read or created.
+ *
+ * @public
+ */
+export const RECYCLE_BIN_UNAVAILABLE = "The Recycle Bin could not be read or created, so nothing was moved.";
+
+/**
+ * Describes the result of checking the Recycle Bin:
+ * - `ready`: the Recycle Bin is available for writing.
+ * - `notRecycleBin`: `trash/` holds something else, such as the user's own files, so it is not the Recycle Bin.
+ * - `unavailable`: the Recycle Bin could not be read or created.
+ *
+ * @public
+ */
+export type RecycleBinCheck = "ready" | "notRecycleBin" | "unavailable";
+
+/**
+ * Maps each Recycle Bin check failure to the reason the move returns. The
+ * UI shows its own translated text for that reason. The `ready` state has
+ * no refusal reason.
+ *
+ * @public
+ */
+export const RECYCLE_BIN_REFUSALS: Readonly<Record<Exclude<RecycleBinCheck, "ready">, string>> = {
+  notRecycleBin: TRASH_NOT_RECYCLE_BIN,
+  unavailable: RECYCLE_BIN_UNAVAILABLE,
+};
+
+/** Document names the Recycle Bin stores alongside its entries. @internal */
+const RECYCLE_BIN_DOCUMENTS = new Set([DEFAULT_CATALOG_FILENAME, CATALOG_TOMBSTONE_LOG_FILENAME]);
+/** Suffixes of access rule and description files that a server may list. @internal */
+const AUXILIARY_SUFFIXES = [".acl", ".meta"];
+/** UUID format used for entry names by both Solid.Drive and Solid.Sync. @internal */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** @internal */
 function asContainer(uri: string): string {
@@ -125,8 +176,10 @@ export function isTrashEntryContainer(containerUri: string, storageRootUri: stri
  * Tells whether a restore may write to `targetContainerUri`, and if not,
  * why. The target must lie below the storage root and outside the Recycle
  * Bin, and must not be a container the Pod or the app needs (see
- * `deleteProtection`): a restore creates the container, writes into it,
- * may write its access rule, and removes what it wrote when it fails.
+ * `deleteProtection` and `podSystemResources`): a restore creates the
+ * container, writes into it, may write its access rule, and removes what
+ * it wrote when it fails. An empty inbox, for example, would otherwise
+ * lose the access rule that lets others send to it.
  *
  * @returns The problem, or null when the restore may write there.
  *
@@ -136,8 +189,86 @@ export function findRestoreTargetProblem(targetContainerUri: string, context: Re
   const storageRootUri = asContainer(context.storageRootUri);
   const target = toComparableUri(asContainer(targetContainerUri));
   const root = toComparableUri(storageRootUri);
-  if (target === null || root === null || !target.startsWith(root)) return "outsideStorage";
-  const trash = toComparableUri(getTrashContainerUri(storageRootUri));
-  if (trash !== null && target.startsWith(trash)) return "insideTrash";
-  return findDeleteProtection(targetContainerUri, context) ? "protected" : null;
+  const namesBelowRoot = segmentsBelowStorage(asContainer(targetContainerUri), storageRootUri);
+  if (target === null || root === null || !target.startsWith(root) || namesBelowRoot === undefined) return "outsideStorage";
+  // The storage root itself, also when written `root//`, which a server on a disk reads the same way.
+  if (namesBelowRoot.every((name) => name === "")) return "protected";
+  const isPodSystemResource = podSystemResourceAt(targetContainerUri, context) !== null;
+// Protected, not inside the bin, so an older user folder named `Trash` comes back next to it.
+  if (!isPodSystemResource && podSystemResourceContaining(targetContainerUri, context) === "trash") return "insideTrash";
+  return isPodSystemResource || findDeleteProtection(targetContainerUri, context) ? "protected" : null;
+}
+
+/**
+ * Checks whether the contents of `trash/` match the Recycle Bin layout.
+ * It accepts an empty folder or one containing only the catalog, the
+ * catalog's deletion log, access rule and description files, and entries.
+ * An entry must be a folder directly inside `trash/` whose name is a
+ * UUID: Solid.Drive and Solid.Sync name every entry so.
+ *
+ * @remarks
+ * A user file uploaded as `trash` is stored as `trash/trash` and
+ * `trash/index.ttl`. A user folder named `trash` holds the user's own
+ * files and folders. Neither passes, also not after an older version of
+ * Solid.Drive wrote a catalog and an entry into such a folder.
+ *
+ * @param trashContainerUri - The URI of the listed `trash/` container.
+ * @param children - The URIs its listing names.
+ * @returns True when `trash/` is the Recycle Bin.
+ *
+ * @public
+ */
+export function isRecycleBinListing(trashContainerUri: string, children: readonly string[]): boolean {
+  const trash = asContainer(trashContainerUri);
+  return children.every((child) => {
+    if (!isDirectChildOf(child, trash)) return false;
+    const name = decodedLastSegment(child);
+    if (child.endsWith("/")) return UUID.test(name);
+    return RECYCLE_BIN_DOCUMENTS.has(name) || AUXILIARY_SUFFIXES.some((suffix) => name.endsWith(suffix));
+  });
+}
+
+/**
+ * Makes sure that `trash/` at the storage root is the Recycle Bin before
+ * anything is moved into it. Creates `trash/` if it does not exist,
+ * or checks its contents if it does.
+ *
+ * @remarks
+ * If `trash/` contains something else, such as a user's file or folder,
+ * it is left unchanged and the result is `notRecycleBin`. This prevents
+ * trashed items from being mixed with the user's own data. If `trash/`
+ * cannot be read or created, the result is `unavailable`: nothing may be
+ * moved then either.
+ * If another client creates `trash/` between the check and the write,
+ * its contents are checked again.
+ *
+ * @public
+ */
+export async function ensureRecycleBin(storageRootUri: string, fetch: FetchFn): Promise<RecycleBinCheck> {
+  const trash = getTrashContainerUri(asContainer(storageRootUri));
+  try {
+    const children = await listContainerChildren(trash, fetch, { missingAsEmpty: true });
+    if (!isRecycleBinListing(trash, children)) return "notRecycleBin";
+    if (children.length > 0 || (await createContainerIfAbsent(trash, fetch))) return "ready";
+    return isRecycleBinListing(trash, await listContainerChildren(trash, fetch)) ? "ready" : "notRecycleBin";
+  } catch {
+    return "unavailable";
+  }
+}
+
+/**
+ * The decoded last path segment of `uri`, or the raw segment when it
+ * cannot be decoded. Call it only for a URI that `isDirectChildOf`
+ * accepted: that URI is known to parse.
+ *
+ * @internal
+ */
+function decodedLastSegment(uri: string): string {
+  const path = new URL(uri).pathname.replace(/\/$/, "");
+  const encoded = path.slice(path.lastIndexOf("/") + 1);
+  try {
+    return decodeURIComponent(encoded);
+  } catch {
+    return encoded;
+  }
 }

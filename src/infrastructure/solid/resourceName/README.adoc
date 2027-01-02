@@ -18,6 +18,8 @@ Turns a file or folder name into the URL of the resource that holds it, and refu
 | `malformed`         | Text that has no UTF-8 form, such as a lone surrogate
 |===
 
+`pod-system-name` is one more reason, which this module does not decide: an upload or a new folder is refused with it for a name the Pod reserves at the top of My Files (see link:../podSystemResources/[podSystemResources]).
+
 `whyNameCannotBeUploaded(name)` is the stricter rule for the name of a file being uploaded. On top of the reasons above it returns `windows-reserved-character` for a name with `: * ? " < > |`. Community Solid Server with its file backend keeps these characters escaped on disk, because Windows file names cannot hold them, and lists them encoded a second time: a file written as `Notes%3A%20draft.txt` is listed as `Notes%253A%20draft.txt`. Solid.Drive compares the two as different URLs, so such a file would show as a folder and could not be moved to the Recycle Bin. The URL functions do not apply this rule, so a file that already has such a name, for example one in the Recycle Bin, can still be restored. Folder names are refused these characters by `validateFolderName` in link:../../../features/file-explorer/hooks/useCreateFolder/[useCreateFolder].
 
 Solid.Sync refuses the first four as well. It also refuses a few names that only its local file system cannot hold, such as `C:notes.txt`, so a file Solid.Drive stores under such a name is not synced.

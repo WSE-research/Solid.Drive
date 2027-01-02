@@ -44,7 +44,7 @@ async function createFolder(folderName: string, profileHasCatalog = true, folder
   const hook = renderHook(() => useCreateFolder());
   let created = '';
   await act(async () => {
-    created = await hook.result.current.createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles });
+    created = await hook.result.current.createFolder({ parentContainer, folderName, catalogUri, profileHasCatalog, folderTitles, storageRootUri: root });
   });
   return { created, hook };
 }
@@ -195,6 +195,16 @@ describe('useCreateFolder', () => {
     const { created } = await createFolder('docs', false);
 
     expect(pod.has(created)).toBe(true);
+  });
+
+  it('still reports the folder as created when the parent folder cannot be read again afterwards', async () => {
+    vi.mocked(parentContainer.read).mockRejectedValueOnce(new Error('listing failed'));
+
+    const { created } = await createFolder('docs');
+
+    expect(created).toBe(`${parent}docs/`);
+    expect(pod.has(created)).toBe(true);
+    expect(catalogRows()).toEqual([expect.objectContaining({ uri: created, title: 'docs' })]);
   });
 
   it('fails when the pod refuses the folder', async () => {

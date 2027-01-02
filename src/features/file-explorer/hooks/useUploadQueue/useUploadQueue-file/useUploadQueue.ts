@@ -46,6 +46,22 @@ export interface UploadQueueItem {
 }
 
 /**
+ * What the upload queue needs to know about the Pod and its catalog.
+ *
+ * @public
+ */
+export interface UploadQueueSettings {
+  /** The catalog that tracks uploaded files. */
+  catalogUri: string;
+  /** Whether the profile already links to the catalog. */
+  profileHasCatalog: boolean;
+  /** Existing catalog entries, used to check for duplicate file names in the target folder. */
+  catalogEntries: CatalogEntry[];
+  /** URI of the Pod's storage root. Until it is known, a dropped file is refused with an error. */
+  storageRootUri: string | undefined;
+}
+
+/**
  * Public surface of the hook.
  *
  * @public
@@ -102,11 +118,12 @@ function uploadRowError(error: unknown, item: UploadQueueItem, translate: TFunct
  *
  * @public
  */
-export function useUploadQueue(
-  catalogUri: string,
-  profileHasCatalog: boolean,
-  catalogEntries: CatalogEntry[]
-): UseUploadQueueReturn {
+export function useUploadQueue({
+  catalogUri,
+  profileHasCatalog,
+  catalogEntries,
+  storageRootUri,
+}: UploadQueueSettings): UseUploadQueueReturn {
   const [items, setItems] = useState<UploadQueueItem[]>([]);
   const { upload } = useFileUpload();
   const { getResource } = useLdo();
@@ -136,11 +153,13 @@ export function useUploadQueue(
   const catalogEntriesRef = useRef(catalogEntries);
   const catalogUriRef = useRef(catalogUri);
   const profileHasCatalogRef = useRef(profileHasCatalog);
+  const storageRootUriRef = useRef(storageRootUri);
   useEffect(() => {
     catalogEntriesRef.current = catalogEntries;
     catalogUriRef.current = catalogUri;
     profileHasCatalogRef.current = profileHasCatalog;
-  }, [catalogEntries, catalogUri, profileHasCatalog]);
+    storageRootUriRef.current = storageRootUri;
+  }, [catalogEntries, catalogUri, profileHasCatalog, storageRootUri]);
 
   const cancelledRef = useRef(false);
   useEffect(() => {
@@ -203,6 +222,11 @@ export function useUploadQueue(
         patchItem(item.id, { status: "error", error: "Destination is not a container" });
         return;
       }
+      const storageRoot = storageRootUriRef.current;
+      if (!storageRoot) {
+        patchItem(item.id, { status: "error", error: translate("fileExplorer.uploadStorageUnknown") });
+        return;
+      }
 
       await upload({
         file: item.file,
@@ -211,6 +235,7 @@ export function useUploadQueue(
         mainContainer: container as SolidContainer,
         catalogUri: catalogUriRef.current,
         profileHasCatalog: profileHasCatalogRef.current,
+        storageRootUri: storageRoot,
         withCatalogLock: (section) => catalogMutexRef.current.run(section),
       });
       succeededNamesRef.current.add(collisionKey(item.destinationUri, item.file.name));

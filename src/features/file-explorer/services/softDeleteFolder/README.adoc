@@ -37,6 +37,7 @@ Nothing here is new. `appendFolderToCatalog` and `writeCatalogEntry` (link:../..
 * If the trash catalog row cannot be removed when the move is undone, the trash copy stays as well, so the Recycle bin never lists an entry without its content.
 * What stays open: a write between a container's last listing and its `DELETE` is not seen when the server deletes a non-empty container (CSS refuses with 409, which stops the delete). With a weak or no entity tag, a document written twice within the same second as the copy is not told apart from the copy; see link:../../../../infrastructure/solid/preconditions/[preconditions].
 * `trash/` isn't dot-prefixed, so any generic pod browser can see it. It's hidden from My Files at the application level (`isVisibleContainer` in link:../fileFilter/[fileFilter]), not by naming convention.
+* Before anything is copied, the service checks that `trash/` really is the Recycle Bin (`ensureRecycleBin` in link:../resourceBoundaries/[resourceBoundaries]). When it holds something else, such as a file or folder of the user named `trash`, nothing is moved and the result says so.
 
 == Navigation
 

@@ -50,7 +50,6 @@ describe('restoreTrashedFolder with a tombstone that leads out of the storage or
     ['another Pod on the same server', 'https://pod.example/bob/photos/', 'outside this Pod storage'],
     ['a container above the storage root', 'https://pod.example/', 'outside this Pod storage'],
     ['another trash entry', `${root}trash/item-y/`, 'inside the Recycle Bin'],
-    ['the Recycle Bin itself', `${root}trash/`, 'inside the Recycle Bin'],
   ])('refuses %s as the original location before any request goes there', async (_label, originalContainerUri, detail) => {
     const pod = await seed(originalContainerUri);
     const requestsBefore = pod.requests.length;
@@ -93,19 +92,22 @@ describe('restoreTrashedFolder with a tombstone that leads out of the storage or
 });
 
 describe('restoreTrashedFolder with a tombstone that names a container the Pod needs', () => {
-  it('refuses to create the folder of the WebID document, or the app container, in place', async () => {
-    for (const target of [`${root}my-solid-app/`, `${root}identity/`]) {
-      const pod = await seed(target);
-      const writesBefore = pod.writes().length;
+  it.each([
+    ['the app container', `${root}my-solid-app/`, `${root}my-solid-app%20(restored)/`],
+    ['the folder of the WebID document', `${root}identity/`, `${root}identity%20(restored)/`],
+    ['the inbox', `${root}inbox/`, `${root}inbox%20(restored)/`],
+    ['the settings in another letter case', `${root}Settings/`, `${root}Settings%20(restored)/`],
+    ['the Recycle Bin folder in another letter case', `${root}Trash/`, `${root}Trash%20(restored)/`],
+  ])('restores next to %s when that place is free, and never creates the place itself', async (_label, target, beside) => {
+    const pod = await seed(target);
 
-      const result = await restoreTrashedFolder({
-        trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
-      });
+    const result = await restoreTrashedFolder({
+      trashItemContainerUri: trashItem, storageRootUri: root, catalogUri, ownerWebId: `${root}identity/me#i`, fetch: pod.fetch,
+    });
 
-      expect(result).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
-      expect(pod.writes().slice(writesBefore)).toEqual([]);
-      expect(pod.has(target)).toBe(false);
-    }
+    expect(result).toEqual({ ok: true, restoredContainerUri: beside, aclRestored: false, restoredBesideReservedPlace: true });
+    expect(pod.urlsWithBody(PHOTO)).toEqual([`${beside}photo.jpg/photo.jpg`]);
+    expect(pod.has(target)).toBe(false);
   });
 
   it('reports an existing protected folder as occupied, and refuses to replace it', async () => {
@@ -113,10 +115,34 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     const writesBefore = pod.writes().length;
 
     expect(await restore(pod)).toMatchObject({ ok: false, reason: 'occupied' });
-    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
+  });
+
+  it('reports the Recycle Bin itself as occupied when an entry names it, and refuses to replace it', async () => {
+    const pod = await seed(`${root}trash/`);
+    const writesBefore = pod.writes().length;
+
+    expect(await restore(pod)).toMatchObject({ ok: false, reason: 'occupied' });
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
+
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${trashItem}payload/photo.jpg/photo.jpg`)).toBe(PHOTO);
+  });
+
+  it('refuses to replace the inbox, so the inbox and its access rule stay where they are', async () => {
+    const inboxRule = `@prefix acl: <http://www.w3.org/ns/auth/acl#>.
+<#anyone> a acl:Authorization; acl:agentClass <http://xmlns.com/foaf/0.1/Agent>; acl:accessTo <${root}inbox/>; acl:mode acl:Append.`;
+    const pod = await seed(`${root}inbox/`);
+    pod.mkdir(`${root}inbox/`);
+    pod.write(`${root}inbox/.acl`, inboxRule, 'text/turtle');
+    const writesBefore = pod.writes().length;
+
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${root}inbox/.acl`)).toBe(inboxRule);
   });
 
   it('still brings back, next to the current one, an app folder that was trashed before such folders were protected', async () => {
@@ -165,7 +191,7 @@ describe('restoreTrashedFolder with a tombstone that names another catalog', () 
     const writesBefore = pod.writes().length;
 
     expect(await restoreWithSessionCatalog(pod)).toMatchObject({ ok: false, reason: 'occupied' });
-    expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL });
+    expect(await restoreWithSessionCatalog(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(sessionCatalog)).toBe('THE CATALOG');

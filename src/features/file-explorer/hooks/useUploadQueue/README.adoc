@@ -9,16 +9,21 @@ Owns the bulk-upload tray queue. Each enqueued file flows through `validateFile`
 . Successful validation flips the row to `uploading`, then to `success` or `error`.
 . `retry` flips `error` back to `queued`. `dismiss` removes a row entirely.
 . `hasActive` is true while any row is `queued` or `uploading`.
+. A file dropped before the storage root is known lands in `error` and can be retried.
+. A file dropped in the storage root with a name the Pod reserves lands in `error`.
 
 == Parameters
 
+The hook takes one settings object: `useUploadQueue({ catalogUri, profileHasCatalog, catalogEntries, storageRootUri })`.
+
 [cols="1,1,3", options="header"]
 |===
-| Parameter           | Type      | Description
+| Key                 | Type      | Description
 
 | `catalogUri`        | `string`  | DCAT catalog URI passed to each upload
 | `profileHasCatalog` | `boolean` | Whether the profile already links the catalog
 | `catalogEntries`    | `CatalogEntry[]` | Current catalog entries; a dropped file is refused before any upload runs when its destination folder already holds a file of that name. The same name in another folder is accepted, as in the single-file upload form.
+| `storageRootUri`    | `string`  | The Pod's storage root, `undefined` while it loads
 |===
 
 == Returns

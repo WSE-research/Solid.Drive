@@ -55,6 +55,7 @@ Apart from the conditional delete of the binary and the search for the Recycle b
 * Classic layout (`FileExplorer`/`FileCard`) shares this service with the OneDrive layout, so soft delete applies there too, even without its own Recycle bin UI. See link:../../../onedrive-layout/components/views/TrashView/[TrashView].
 * `trash/` isn't dot-prefixed on purpose, so any generic pod browser can inspect it. It's hidden from My Files at the application level (`isVisibleContainer` in link:../fileFilter/[fileFilter]), not via a naming convention.
 * `trash/` lives at the pod storage root, not under `my-solid-app/`: it's a pod-wide recycle bin, not scoped to this one app.
+* Before anything is copied, the service checks that `trash/` really is the Recycle Bin (`ensureRecycleBin` in link:../resourceBoundaries/[resourceBoundaries]). When it holds something else, such as a file or folder of the user named `trash`, nothing is moved and the result says so.
 
 == Navigation
 

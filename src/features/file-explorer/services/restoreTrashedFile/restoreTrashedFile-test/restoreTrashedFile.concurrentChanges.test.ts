@@ -22,7 +22,7 @@ const owner = `${root}profile/card#me`;
 const container = `${root}docs/report.txt/`;
 const binary = `${container}report.txt`;
 const index = `${container}index.ttl`;
-const trashItem = `${root}trash/item-1/`;
+const trashItem = `${root}trash/3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b/`;
 const DOCUMENT = 'http://schema.org/DigitalDocument';
 const REPORT = 'the trashed report';
 const THEIRS = 'a report that another client saved meanwhile';
@@ -43,7 +43,7 @@ async function seedTrashedFile(weakTags: boolean): Promise<FakePod> {
     fetch: pod.fetch,
   });
   const deleted = await softDeleteFile({
-    containerUri: container, storageRootUri: root, catalogUri, entry, ownerWebId: owner, fetch: pod.fetch, uniqueSuffix: 'item-1',
+    containerUri: container, storageRootUri: root, catalogUri, entry, ownerWebId: owner, fetch: pod.fetch, uniqueSuffix: '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b',
   });
   expect(deleted).toEqual({ ok: true, trashItemContainerUri: trashItem });
   return pod;
