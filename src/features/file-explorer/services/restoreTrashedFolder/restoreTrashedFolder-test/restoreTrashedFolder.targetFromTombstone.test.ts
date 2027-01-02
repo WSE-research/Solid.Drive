@@ -50,7 +50,6 @@ describe('restoreTrashedFolder with a tombstone that leads out of the storage or
     ['another Pod on the same server', 'https://pod.example/bob/photos/', 'outside this Pod storage'],
     ['a container above the storage root', 'https://pod.example/', 'outside this Pod storage'],
     ['another trash entry', `${root}trash/item-y/`, 'inside the Recycle Bin'],
-    ['the Recycle Bin itself', `${root}trash/`, 'inside the Recycle Bin'],
   ])('refuses %s as the original location before any request goes there', async (_label, originalContainerUri, detail) => {
     const pod = await seed(originalContainerUri);
     const requestsBefore = pod.requests.length;
@@ -98,6 +97,7 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
     ['the folder of the WebID document', `${root}identity/`, `${root}identity%20(restored)/`],
     ['the inbox', `${root}inbox/`, `${root}inbox%20(restored)/`],
     ['the settings in another letter case', `${root}Settings/`, `${root}Settings%20(restored)/`],
+    ['the Recycle Bin folder in another letter case', `${root}Trash/`, `${root}Trash%20(restored)/`],
   ])('restores next to %s when that place is free, and never creates the place itself', async (_label, target, beside) => {
     const pod = await seed(target);
 
@@ -119,6 +119,17 @@ describe('restoreTrashedFolder with a tombstone that names a container the Pod n
 
     expect(pod.writes().slice(writesBefore)).toEqual([]);
     expect(pod.body(`${root}profile/card`)).toBe(WEBID_DOCUMENT);
+  });
+
+  it('reports the Recycle Bin itself as occupied when an entry names it, and refuses to replace it', async () => {
+    const pod = await seed(`${root}trash/`);
+    const writesBefore = pod.writes().length;
+
+    expect(await restore(pod)).toMatchObject({ ok: false, reason: 'occupied' });
+    expect(await restore(pod, 'replace')).toEqual({ ok: false, reason: 'failed', detail: PROTECTED_DETAIL, targetProblem: 'protected' });
+
+    expect(pod.writes().slice(writesBefore)).toEqual([]);
+    expect(pod.body(`${trashItem}payload/photo.jpg/photo.jpg`)).toBe(PHOTO);
   });
 
   it('refuses to replace the inbox, so the inbox and its access rule stay where they are', async () => {
